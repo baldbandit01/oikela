@@ -212,7 +212,8 @@ esac''',
         assert response.status == 200
         password = re.search(rb'id="setup-recovery-password"><code>([^<]+)', page)[1].decode()
         verifier = sha(state / "recovery.sha256")
-        assert request("/claim", code=claims[1])[0].status == 303
+        assert request("/claim", code=claims[1])[0].status == 401
+        assert sha(state / "recovery.sha256") == verifier
         assert request("/auth/source.tar.gz")[0].status == 401
         print("Verified fresh installation, dropped handoff, claim rotation and replay denial.", flush=True)
         GitHub.downloads = 0
