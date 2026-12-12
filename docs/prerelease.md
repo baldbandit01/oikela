@@ -20,7 +20,7 @@ gh auth status --hostname github.com
 gh repo clone baldbandit01/oikela oikela-rc1 -- --depth 1 --branch v0.3.0-rc.1 &&
 cd oikela-rc1 &&
 read -r -p 'Reviewed main commit: ' expected &&
-test "$(git rev-parse HEAD)" = "$expected" &&
+[[ $expected =~ ^[0-9a-f]{40}$ ]] && test "$(git rev-parse HEAD)" = "$expected" &&
 bash bootstrap/select.sh v0.3.0-rc.1 --verify-only
 ```
 

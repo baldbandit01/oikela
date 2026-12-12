@@ -14,4 +14,4 @@ No stable publication, Latest designation, moving latest tag, visibility change 
 
 ## Consequences and validation
 
-Qualify exact bytes, rehearse failure and recovery, verify actual authenticated retrieval and record limitations. Physical and household acceptance can follow an explicitly experimental build needed for those tests. Stable gates remain intact. This supersedes per-build authorization only within this scope. Review channel isolation and publication safeguards with each change. Follow [reconciliation procedures](releases.md#private-candidate-rehearsal) after interruption.
+Qualify exact bytes, rehearse failure and recovery, verify actual authenticated retrieval and record limitations. Physical and household acceptance can follow an explicitly experimental build needed for those tests. Stable gates remain intact. This supersedes per-build authorization only within this scope. Review channel isolation and publication safeguards with each change. Follow [reconciliation procedures](../releases.md#private-candidate-rehearsal) after interruption.
