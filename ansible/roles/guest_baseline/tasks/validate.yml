@@ -1,0 +1,51 @@
+---
+- name: Require an enrolled operator and public keys
+  ansible.builtin.assert:
+    that:
+      - homefold_guest_operator is defined
+      - homefold_guest_operator is string
+      - homefold_guest_operator is match('^[a-z_][a-z0-9_-]{0,30}$')
+      - homefold_guest_operator != 'root'
+      - homefold_guest_operator_public_keys is defined
+      - homefold_guest_operator_public_keys is sequence
+      - homefold_guest_operator_public_keys is not string
+      - homefold_guest_operator_public_keys is not mapping
+      - homefold_guest_operator_public_keys | length > 0
+      - homefold_guest_docker_access is boolean
+      - homefold_guest_passwordless_sudo is boolean
+      - homefold_guest_enforce_key_only is boolean
+    fail_msg: Set a non-root operator name, enrolled public keys, and boolean access preferences in inventory.
+  delegate_to: localhost
+  become: false
+
+- name: Validate one bare OpenSSH public key per entry
+  ansible.builtin.assert:
+    that:
+      - item is string
+      - "'\n' not in item and '\r' not in item"
+      - item is match('^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,2}( [^\r\n]*)?$')
+    fail_msg: Supply a single bare OpenSSH public key per list entry.
+  loop: "{{ homefold_guest_operator_public_keys }}"
+  delegate_to: localhost
+  become: false
+
+- name: Parse enrolled public keys on the controller
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -f, /dev/stdin]
+    stdin: "{{ item }}"
+  loop: "{{ homefold_guest_operator_public_keys }}"
+  changed_when: false
+  check_mode: false
+  delegate_to: localhost
+  become: false
+
+- name: Validate protected recovery hash if supplied
+  ansible.builtin.assert:
+    that:
+      - homefold_guest_recovery_password_hash is string
+      - homefold_guest_recovery_password_hash is match('^\$(6|y)\$[^:\s]+$')
+    fail_msg: Supply a Linux SHA-512-crypt or yescrypt hash through the protected input.
+  when: homefold_guest_recovery_password_hash is defined
+  delegate_to: localhost
+  become: false
+  no_log: true

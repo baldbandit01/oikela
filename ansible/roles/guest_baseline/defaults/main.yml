@@ -1,0 +1,13 @@
+---
+homefold_guest_packages:
+  - ca-certificates
+  - curl
+  - dnsutils
+  - iproute2
+  - openssh-server
+  - python3
+  - sudo
+homefold_guest_extra_packages: []
+homefold_guest_docker_access: false
+homefold_guest_passwordless_sudo: false
+homefold_guest_enforce_key_only: false

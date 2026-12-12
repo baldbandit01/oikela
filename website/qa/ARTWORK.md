@@ -1,0 +1,7 @@
+# Hero artwork
+
+The landscape is original artwork generated for Oikela with the built-in ImageGen tool. It was created separately from the public website layout and approved logo artwork. The supplied landing board guided the composition. The [raster master](../artwork/ridges.png) is 1536 × 1024. The production site uses the checked-in 640, 1200 and 1536 px WebP derivatives. Regenerate them with `python website/scripts/artwork.py` using the Pillow version in `brand/requirements.txt`. The browser chooses a size with `srcset`. CSS handles the fade and dark tint. The SVG ribbons are authored separately in the page markup.
+
+Generation prompt:
+
+> Generate a single full-bleed 3:2 landscape illustration for the right side of Oikela's consumer website hero. This is only the landscape artwork, no typography, no logo, no UI, no frame. Faithful to the attached website's scenic sunrise: porcelain cream sky, softly luminous tiny sun near upper-right, layered hazy mountain ridges in slate blue and muted ocean teal, a foreground of rich dark teal conifers and sloping eucalyptus green ridges. Calm editorial photographic realism with subtle organic softness, atmospheric perspective and natural fine grain. The lower left has pale teal atmospheric fog for an organic transition. Warm honey sunlight near horizon, gentle contrast, retain articulated ridge silhouettes. Avoid brown forest, overly saturated colors, buildings and pink sky.

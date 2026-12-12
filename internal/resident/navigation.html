@@ -1,0 +1,23 @@
+{{define "navigation"}}
+<a class="admin-skip" href="#main">Skip to main content</a>
+<header class="admin-header">
+  <div class="admin-header-inner">
+    <a href="/" class="admin-brand">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/brand/logos/horizontal-dark.svg">
+        <img width="142" src="/brand/logos/horizontal-color.svg" alt="Oikela">
+      </picture>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="/"{{if eq .Current "home"}} aria-current="page"{{end}}>Home</a>
+      <a href="/#history">Activity</a>
+      {{if .Provider}}<a href="/proxmox"{{if eq .Current "proxmox"}} aria-current="page"{{end}}>Proxmox</a>{{end}}
+      <a href="/auth/settings"{{if eq .Current "account"}} aria-current="page"{{end}}>Account</a>
+    </nav>
+    <form method="post" action="/auth/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit">Sign out</button>
+    </form>
+  </div>
+</header>
+{{end}}

@@ -1,0 +1,17 @@
+---
+all:
+  children:
+    homefold_guests:
+      vars:
+        homefold_guest_operator: home-operator
+        homefold_guest_operator_public_keys:
+          - "{{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'HOME') ~ '/.ssh/homefold-operator.pub') }}"
+      hosts:
+        files-example:
+          ansible_host: 192.0.2.20
+          ansible_user: initial-admin
+          homefold_guest_extra_packages:
+            - rsync
+        dns-example:
+          ansible_host: 192.0.2.21
+          ansible_user: initial-admin

@@ -1,0 +1,79 @@
+---
+- name: Validate guest baseline inventory
+  ansible.builtin.import_tasks: validate.yml
+  tags: [always]
+
+- name: Read guest OS information
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", distribution]
+
+- name: Check supported guest OS
+  ansible.builtin.assert:
+    that: ansible_facts['distribution'] == 'Debian'
+    fail_msg: The guest baseline requires Debian with Python and initial SSH access.
+
+- name: Install guest baseline packages
+  ansible.builtin.apt:
+    name: "{{ homefold_guest_packages + homefold_guest_extra_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Confirm Docker group exists when access is requested
+  ansible.builtin.getent:
+    database: group
+    key: docker
+  when: homefold_guest_docker_access
+
+- name: Ensure operator account exists
+  ansible.builtin.user:
+    name: "{{ homefold_guest_operator }}"
+    shell: /bin/bash
+    create_home: true
+    groups: "{{ ['docker'] if homefold_guest_docker_access else omit }}"
+    append: "{{ true if homefold_guest_docker_access else omit }}"
+
+- name: Resolve operator home and primary group
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ homefold_guest_operator }}"
+
+- name: Prepare operator SSH directory
+  ansible.builtin.file:
+    path: "{{ ansible_facts.getent_passwd[homefold_guest_operator][4] }}/.ssh"
+    state: directory
+    owner: "{{ homefold_guest_operator }}"
+    group: "{{ ansible_facts.getent_passwd[homefold_guest_operator][2] }}"
+    mode: "0700"
+
+- name: Install enrolled keys while preserving owner-managed entries
+  ansible.builtin.blockinfile:
+    path: "{{ ansible_facts.getent_passwd[homefold_guest_operator][4] }}/.ssh/authorized_keys"
+    create: true
+    marker: "# {mark} HOMEFOLD ENROLLED KEYS"
+    block: "{{ homefold_guest_operator_public_keys | join('\n') }}"
+    owner: "{{ homefold_guest_operator }}"
+    group: "{{ ansible_facts.getent_passwd[homefold_guest_operator][2] }}"
+    mode: "0600"
+
+- name: Install managed operator sudo policy
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/70-homefold-operator
+    content: "{{ homefold_guest_operator }} ALL=(ALL:ALL) {{ 'NOPASSWD: ' if homefold_guest_passwordless_sudo else '' }}ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Set operator recovery password from protected input
+  ansible.builtin.user:
+    name: "{{ homefold_guest_operator }}"
+    password: "{{ homefold_guest_recovery_password_hash }}"
+  when: homefold_guest_recovery_password_hash is defined
+  no_log: true
+
+- name: Apply explicit guest-wide key-only SSH policy
+  ansible.builtin.import_tasks: ssh.yml
+  when:
+    - homefold_guest_enforce_key_only
+    - not ansible_check_mode

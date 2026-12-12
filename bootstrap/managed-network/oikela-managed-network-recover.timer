@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Oikela managed network recovery deadlines
+
+[Timer]
+OnBootSec=15s
+OnCalendar=*-*-* *:*:00
+Persistent=true
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

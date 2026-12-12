@@ -1,0 +1,39 @@
+name: Development checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  oikela-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify required fixture tooling
+        run: |
+          for tool in bash git curl tar sha256sum python3 perl jq openssl ssh ssh-keygen; do
+            command -v "$tool" >/dev/null || { echo "Missing required tool: $tool"; exit 1; }
+          done
+      - name: Prepare pinned toolchain and verify modules
+        run: bash tests/cloud-development.sh setup
+      - name: Run source checks
+        run: bash tests/cloud-development.sh verify
+      - name: Require capable serial host-key fixtures
+        run: |
+          python3 -B - <<'PY'
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_capture_host_key.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun < 3 or result.skipped or not result.wasSuccessful():
+              raise SystemExit("At least the three serial host-key fixtures must run successfully.")
+          PY
+      - name: Assemble website
+        run: python3 website/scripts/build.py
+      - name: Verify the source checkout remains clean
+        run: test -z "$(git status --porcelain --untracked-files=normal)"

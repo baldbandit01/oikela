@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "profile": "proxmox-controller",
+  "node": "example-pve",
+  "existing_guest_network": "management",
+  "guest_network": "10.77.20.0/24",
+  "guest_gateway": "10.77.20.1",
+  "reserved_networks": [
+    "192.168.50.0/24"
+  ],
+  "guest_storage": "local-zfs",
+  "seed_image_sha512": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "operator": "home-operator",
+  "operator_key_ref": "enrolled-owner",
+  "recovery_ref": "owner-recovery-kit",
+  "guests": {
+    "controller": {
+      "id": 9902,
+      "kind": "vm",
+      "ip": "10.77.20.11",
+      "cores": 2,
+      "memory_mib": 2048,
+      "disk_gib": 16
+    }
+  },
+  "controller_name": "oikela-controller-dev"
+}

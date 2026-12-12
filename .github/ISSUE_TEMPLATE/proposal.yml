@@ -1,0 +1,19 @@
+name: Feature or research question
+description: Describe a household need, engineering improvement or open decision.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Who is affected and what are they trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: What observable result would resolve this?
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies, alternatives or related work

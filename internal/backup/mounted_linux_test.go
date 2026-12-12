@@ -1,0 +1,128 @@
+//go:build linux
+
+package backup
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+func TestMountedDiscoveryExcludesRootAndUnapprovedMounts(t *testing.T) {
+	const inventory = `1 0 8:1 / / rw - ext4 /dev/vda1 rw
+2 1 8:1 / /mnt/system-copy rw - ext4 /dev/vda1 rw
+3 1 8:2 / /mnt/household\040backup rw - ext4 /dev/vdb1 rw
+4 1 8:3 / /media/read-only ro - ext4 /dev/vdc1 rw
+5 1 8:4 /private /mnt/bind rw - ext4 /dev/vdd1 rw
+6 1 0:65 / /mnt/network rw - nfs4 nas:/export rw
+7 1 0:66 / /mnt/temporary rw - tmpfs tmpfs rw
+8 1 8:5 / /boot rw - ext4 /dev/vde1 rw
+`
+	entries, err := readMountedEntries(strings.NewReader(inventory))
+	if err != nil {
+		t.Fatal(err)
+	}
+	available := availableMountedEntries(entries)
+	if len(available) != 2 || available[0].Path != "/mnt/household backup" || available[1].Filesystem != "nfs4" {
+		t.Fatalf("unexpected discovery: %+v", available)
+	}
+}
+
+func TestMountedBackupLifecycle(t *testing.T) {
+	mountPath := os.Getenv("OIKELA_MOUNT_FIXTURE")
+	binary := os.Getenv("OIKELA_KOPIA_FIXTURE")
+	if mountPath == "" || binary == "" {
+		t.Skip("requires a disposable isolated mount and verified Kopia binary")
+	}
+	if !strings.HasPrefix(mountPath, "/mnt/oikela-mounted-rehearsal.") || !digestMatches(binary, binaryDigest) {
+		t.Fatal("unexpected mounted backup fixture")
+	}
+	destinations, err := DiscoverMountedDestinations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mount MountedDestination
+	for _, candidate := range destinations {
+		if candidate.Path == mountPath {
+			mount = candidate
+			break
+		}
+	}
+	if mount.Filesystem != "ext4" || !strings.HasPrefix(mount.Source, "/dev/loop") {
+		t.Fatal("the reviewed test mount is absent")
+	}
+	const repositoryID = "abcdef0123456789abcdef01"
+	const receiptID = "fedcba0123456789abcdef01"
+	binding, err := NewMountedBinding(mount, repositoryID, "fixture-backup-password-is-independent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareMountedRepository(binding); err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	client, err := NewClient(binary, work, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := client.InitializeMounted(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.VerifyDestination(ctx, repositoryID, "mounted-file-verification"); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("independent household backup fixture")
+	receipt, err := client.Capture(ctx, receiptID, "", func(w io.Writer) error {
+		_, err := w.Write(payload)
+		return err
+	}, func(r io.Reader) error {
+		restored, err := io.ReadAll(r)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(restored, payload) {
+			t.Error("restored capture differed")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	recovery, err := NewClient(binary, t.TempDir(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored bytes.Buffer
+	if err := recovery.Retrieve(ctx, receipt.SnapshotID, &restored); err != nil {
+		t.Fatal(err)
+	}
+	if err := recovery.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(restored.Bytes(), payload) {
+		t.Fatal("independent retrieval did not match")
+	}
+	if err := unix.Unmount(mountPath, 0); err != nil {
+		t.Fatal(err)
+	}
+	if fallback, err := NewClient(binary, t.TempDir(), binding); err == nil {
+		fallback.Close()
+		t.Fatal("accepted the absent backup mount")
+	}
+	if _, err := os.Stat(filepath.Join(mountPath, "oikela-backup-"+repositoryID)); !os.IsNotExist(err) {
+		t.Fatal("backup repository appeared on the system disk")
+	}
+}

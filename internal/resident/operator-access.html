@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSH access · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/claim.css">
+  <link rel="stylesheet" href="/navigation.css">
+  <link rel="stylesheet" href="/setup.css">
+</head>
+<body>
+{{template "navigation" .Nav}}
+<main id="main" class="claim-main">
+  <section class="claim-card setup-form" aria-labelledby="ssh-title">
+    <h1 id="ssh-title">SSH access</h1>
+    <p><a href="/auth/settings">Back to account</a></p>
+    {{if .Saved}}<p class="setup-details" role="status">SSH settings saved.</p>{{end}}
+    {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+
+    <h2 class="account-heading">This controller</h2>
+    {{if .ControllerError}}
+      <p>{{.ControllerError}}</p>
+    {{else}}
+      <p>Add your public key to sign in to this controller VM as <strong>{{.ControllerAccount}}</strong>. Updating it replaces only the owner key saved here. Your enrollment key and other existing SSH keys stay in place.</p>
+      <form method="post" action="/auth/ssh">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <p><label>Controller owner SSH public key
+          <textarea name="controller_key" spellcheck="false" required>{{.ControllerKey}}</textarea>
+        </label></p>
+        <button class="claim-action" name="action" value="controller-key">Save controller key</button>
+      </form>
+    {{end}}
+
+    <h2 class="account-heading">Future workloads</h2>
+    <p>Save the non-root account name and Ed25519 public key you want Oikela to suggest for new workloads.</p>
+    <form method="post" action="/auth/ssh">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <p><label>Non-root operator username
+        <input name="operator" value="{{.Defaults.Username}}" autocomplete="off" maxlength="31" required>
+      </label></p>
+      <p><label>Operator SSH public key
+        <textarea name="public_key" spellcheck="false" required>{{.Defaults.PublicKey}}</textarea>
+      </label></p>
+      <button class="claim-action" name="action" value="operator-defaults">Save workload defaults</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

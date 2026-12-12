@@ -1,0 +1,5 @@
+{
+  "version": "0.2.19",
+  "archive_sha256": "e712ac44e2f7d0dede0736297a3598b08dd6905dcc43804801b0b56a76bf7a42",
+  "notes": "The controller checks daily for releases. Review the notes in Account → Controller updates and approve an installation. The controller verifies the package and restores the previous release if its restart fails verification.\n\nProxmox workloads show live progress. Disposable workload planning reuses site and storage choices and places manual network settings under Advanced setup.\n\nManage the controller owner's SSH public key and save workload operator defaults in Account. The host enrollment command displays the matching browser forward after the controller tunnel is ready."
+}

@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+html { color-scheme: light dark; }
+body { max-width: var(--oikela-container); padding: var(--oikela-gutter); margin: auto; background: var(--oikela-page); color: var(--oikela-text); font: var(--oikela-size-body)/var(--oikela-leading-body) var(--oikela-body); }
+h1, h2, h3 { font-family: var(--oikela-display); color: var(--oikela-heading); line-height: var(--oikela-leading-heading); }
+h1 { font-size: var(--oikela-size-title); }
+h2 { font-size: var(--oikela-size-section); margin-block: 2.5rem 1rem; }
+h3 { font-size: var(--oikela-size-subheading); }
+a { color: var(--oikela-link); }
+a:focus-visible { outline: var(--oikela-focus-width) solid var(--oikela-focus); outline-offset: var(--oikela-focus-gap); }
+img { max-width: 100%; height: auto; vertical-align: middle; }
+.grid, .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem),1fr)); gap: var(--oikela-space-4); }
+.swatches { grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); }
+figure { margin: 0; }
+.tile, .sample { padding: var(--oikela-space-5); border-radius: var(--oikela-radius-medium); background: var(--oikela-surface); border: 1px solid var(--oikela-line); }
+.tile img { display: block; width: auto; max-height: 120px; margin: 0 auto 1rem; }
+.paper { background: var(--oikela-color-porcelain); color: var(--oikela-color-lagoon); }
+.lagoon { background: var(--oikela-color-lagoon); color: var(--oikela-color-porcelain); }
+figcaption { text-align: center; font-size: var(--oikela-size-caption); }
+.swatch { display: block; height: 3.5rem; border: 1px solid var(--oikela-line); border-radius: var(--oikela-radius-small); margin-block-end: .4rem; }
+.swatches p { margin: .2rem 0; }
+.icon-list { display: flex; gap: 1rem; flex-wrap: wrap; padding: 0; list-style: none; }
+.icon-list img { width: 32px; padding: 4px; background: var(--oikela-color-mist); border-radius: .35rem; }
+.sample { background: var(--oikela-surface); color: var(--oikela-text); }
+.sample a { display: inline-flex; min-height: 44px; align-items: center; padding-inline: 1rem; border-radius: var(--oikela-radius-pill); background: var(--oikela-action); color: var(--oikela-action-text); }

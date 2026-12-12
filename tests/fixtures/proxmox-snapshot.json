@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "node": "example-pve",
+  "online": true,
+  "available_memory_mib": 32768,
+  "cluster_guest_ids": [100, 200],
+  "allocated_ipv4": ["10.77.20.1", "192.168.50.10"],
+  "allocated_ipv4_networks": ["10.77.20.0/24", "192.168.50.0/24"],
+  "storage": {
+    "local-zfs": {
+      "available": true,
+      "content": ["images", "rootdir"],
+      "available_gib": 200
+    }
+  }
+}

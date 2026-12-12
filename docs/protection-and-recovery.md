@@ -1,0 +1,44 @@
+# Protection, recovery and portability
+
+## Choose and verify protection
+
+Choose a backup location that covers the failure you care about. A separate
+copy on the same machine may help with an application failure. Recovering
+after loss of the machine requires a destination and recovery material
+outside it. Check [the current protection profile](status.md) before
+depending on a particular service or placement.
+
+After the first successful backup and restore check, open **Household
+protection** from the household or **Manage Home**. Check **Most recent
+verified backup** and **Next automatic backup**. Select **Back up now** to
+request a fresh backup when none is running. If the latest attempt was
+interrupted, read its activity details and confirm which older verified
+copy is still available before making changes to the destination.
+
+Select **Download recovery receipt** after a verified backup and save it
+off the controller. Refresh it after later verified backups. The receipt
+identifies the snapshot, its archive checksum, and the verification time.
+Keep the backup connection and delegated credential, and the owner recovery
+password, in independently accessible protected storage. The receipt alone
+does not grant access to the backup repository.
+
+## Recover after an outage or loss
+
+- If ordinary sign-in is unavailable and the controller is reachable, use the previously verified independent recovery path.
+- If the household is lost, start from a clean recovery system. Retrieve the snapshot identified by the receipt, verify the archive, and extract it to a new private directory. The [engineering recovery procedure](resident-controller.md#replacement-recovery-drill) documents the Linux AMD64 recovery command, input format, and prerequisites.
+- Reconstruct or rebind provider access, DNS and networking, identity and application state on the replacement environment. Verify sign-in, restored data, and a fresh backup before relying on it. Treat old provider credentials and identifiers as things to review and rebind.
+
+The [recovery drill](resident-controller.md#remaining-acceptance-gates)
+demonstrated retrieval and database replay after simulated source loss.
+A complete replacement home, native-device trust, and owner acceptance have
+separate qualification gates.
+
+## Move or leave
+
+Independent data and configuration recovery are separate tasks. Identify
+application exports, protected user-data backups, and the configuration and
+credentials needed to use them. Validate the exported or restored data on
+the destination before removing the old home. The [portability and exit
+requirements](product-specification.md#r-portability-001--infrastructure-portability)
+describe the product commitment. [Current status](status.md) records which
+replacement and detachment flows have been exercised.

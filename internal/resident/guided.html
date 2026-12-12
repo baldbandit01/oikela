@@ -1,0 +1,753 @@
+{{define "connection-checkpoint"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check your network · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  {{with .Provider.State.Job}}{{if eq .Status "running"}}<script src="/workload-progress.js" defer></script>{{end}}{{end}}
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-header" ""}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Connect"}}
+    <section class="dd-panel" aria-labelledby="connection-title">
+      <div class="dd-intro">
+      <h1 id="connection-title">{{if .Error}}Network check unavailable{{else if .GuestVerified}}Environment connection verified{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "review")}}Review your environment preparation{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "running")}}Verifying your environment{{else if not .Provider.CanCheckSite}}Environment verification needs attention{{else if and .Result .Result.Ready}}Connection checks passed{{else if .Result}}Your network needs a check{{else}}Hardware connection saved{{end}}</h1>
+      <p>Your hardware connection is saved. You keep control of your network and firewall.</p>
+      </div>
+      {{if .Error}}
+        <p class="dd-alert" role="alert">{{.Error}}</p>
+      {{end}}
+      {{if .GuestVerified}}
+        <p>Oikela verified that it can reach the environment it will use to prepare your digital home.</p>
+      {{else if .Provider.State.Job}}
+        {{with .Provider.State.Job}}
+        {{if eq .Status "review"}}
+          {{if .EnvironmentVerification}}
+          {{if .ManagedTrial}}<p>Oikela will try the reserved dedicated network and attach a verification guest. The host removes both if the trial expires.</p>{{else}}<p>Oikela will prepare a small verification environment on the hardware and network you selected. It will check that the connection works before you continue.</p>{{end}}
+          <div class="dd-options">
+            <section class="dd-option"><h2>What Oikela will do</h2><p>Download and verify a fresh system image, create an isolated guest, start it and check secure access.</p></section>
+            <section class="dd-option"><h2>Resources</h2><p>2 virtual CPUs, 2 GiB memory, system storage on {{.Review.Plan.Storage}} and the reserved address.</p></section>
+            <section class="dd-option"><h2>What stays in place</h2><p>Your existing workloads, network and firewall. Oikela records this environment for recovery and later cleanup.</p></section>
+          </div>
+          <details><summary>Technical verification plan</summary><p>Guest {{.Review.Plan.Name}} ({{.Review.Plan.VMID}}), {{.Review.Plan.Address}}, {{.Review.Plan.ImageURL}}</p><p>SHA-512 <code>{{.Review.Plan.ImageChecksum}}</code></p><p>The image stays staged until scoped image cleanup is available.</p></details>
+          <form method="post" action="/setup">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
+            <div class="dd-actions">
+              <button name="action" value="discard-review" class="dd-button dd-secondary">Change details</button>
+              <button name="action" value="apply-environment" class="dd-button">Prepare and verify environment</button>
+            </div>
+          </form>
+          {{else}}
+          <p>A separate administrator plan already exists. Open the technical details to review or cancel it.</p>
+          {{end}}
+        {{else if eq .Status "running"}}
+          <p>Oikela is preparing the resources you authorized and checking that they work. You can return to this page later.</p>
+          <div data-workload-progress data-environment-progress>
+            <p role="status"><span data-status>In progress</span> · <span data-phase>Preparing your environment</span></p>
+            <p data-connection>Connecting to progress…</p>
+          </div>
+        {{else if and .ManagedTrial (or (eq .Status "awaiting-household") (eq .Status "interrupted") (eq .Status "rolled-back"))}}
+          <p>{{.Detail}}</p>
+          {{if eq .Status "awaiting-household"}}
+          <p>On a separate household device, open <code>{{.ManagedDeviceURL}}</code>. Enter the code it shows here before the trial expires.</p>
+          <form method="post" action="/setup">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <label>Device check code <input name="device_code" required maxlength="12" autocomplete="off" spellcheck="false"></label>
+            <button name="action" value="keep-managed-trial" class="dd-button">Verify and keep this network</button>
+          </form>
+          {{end}}
+          {{if ne .Status "rolled-back"}}
+          <form method="post" action="/setup">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <button name="action" value="check-managed-trial" class="dd-button dd-secondary">Check trial status</button>
+            <button name="action" value="remove-managed-trial" class="dd-button dd-secondary">Remove trial now</button>
+          </form>
+          {{end}}
+        {{else if eq .Status "interrupted"}}
+          <p>Oikela stopped before it could finish verifying the environment. The operation record has been preserved.</p>
+          {{if .EnvironmentVerification}}
+          <form method="post" action="/setup">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
+            {{if .RetryBeforeSubmission}}
+              <div class="dd-actions dd-end"><button name="action" value="retry-before-submission" class="dd-button">Review and try again</button></div>
+            {{else}}
+              <div class="dd-actions dd-end"><button name="action" value="reconcile" class="dd-button">Check the current environment</button></div>
+            {{end}}
+          </form>
+          {{end}}
+        {{end}}
+        {{end}}
+      {{else if .Provider.ManagedPlacement}}
+        <p>Prepare a trial of the dedicated network. Oikela will check that the controller can reach its verification guest.</p>
+        <form method="post" action="/setup">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button class="dd-button" name="action" value="review-managed-environment">Review dedicated network trial</button>
+        </form>
+      {{else if and .Result .Result.Ready}}
+        <p>Oikela checked the hardware, storage and reserved address. End-to-end connectivity still needs to be verified before you can continue to Make It Yours.</p>
+        <form method="post" action="/setup">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="dd-actions dd-end"><button class="dd-button" name="action" value="review-environment">Review environment preparation</button></div>
+        </form>
+      {{else if .Result}}
+        <p>Use the results below to see what needs attention. Your settings and existing workloads stay in place.</p>
+      {{else}}
+        <p>Oikela will read your hardware settings and check whether the network you manage can support your digital home.</p>
+      {{end}}
+
+      <div class="dd-options">
+        <section class="dd-option"><h2>Oikela checks</h2><p>Access to {{.Provider.Target.Node}}, storage and the reserved address.</p></section>
+        <section class="dd-option"><h2>Oikela preserves</h2><p>Your existing applications and network and firewall settings.</p></section>
+        <section class="dd-option"><h2>Your responsibility</h2><p>Keep your network and firewall available, with a way to recover access if needed.</p></section>
+      </div>
+      {{with .Result}}
+      <h2 id="readiness-result" tabindex="-1">{{if $.Error}}Previous network check results{{else}}Network check results{{end}}</h2>
+      <ul class="dd-checks dd-result-list">
+        {{range .Checks}}
+        <li><strong>{{.Name}}</strong><span class="dd-result-status" data-status="{{.Status}}">{{.Status}}</span><p>{{.Detail}}</p></li>
+        {{end}}
+      </ul>
+      <p class="dd-helper">Last checked <time datetime="{{.Checked.Format "2006-01-02T15:04:05Z07:00"}}">{{.Checked.Format "02 Jan 2006, 15:04 UTC"}}</time>.</p>
+      {{end}}
+      {{if and .Provider.CanCheckSite (not .Provider.ManagedPlacement)}}
+      <details{{if or (not .Result) (not .Result.Ready) .Error}} open{{end}}>
+        <summary>{{if and .Result .Result.Ready}}Update details or run the checks again{{else}}What your network owner needs to confirm{{end}}</summary>
+        <form action="/setup" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          {{with .Result}}<input type="hidden" name="reviewed_firewall" value="{{.Firewall}}">{{end}}
+          <fieldset class="dd-network-modes">
+            <legend>How should Oikela use your network?</legend>
+            <label class="dd-choice"><input type="radio" name="network_mode" value="independent"{{if ne .Input.Mode "adopt"}} checked{{end}}> Keep managing my own</label>
+            <label class="dd-choice"><input type="radio" name="network_mode" value="adopt"{{if eq .Input.Mode "adopt"}} checked{{end}}> Adopt my existing address plan</label>
+            <div class="dd-adopt-fields"><p>Import the address set aside for your home. Oikela checks it before using it, without changing your router or firewall.</p>
+            <label>Network plan <textarea name="network_plan" maxlength="2048" aria-describedby="network-plan-format">{{.ImportedPlan}}</textarea></label>
+            <p id="network-plan-format" class="dd-helper">Paste the reserved address and prefix, gateway, and any excluded addresses or ranges, separated by spaces. Example: <code>192.0.2.20/24 192.0.2.1 192.0.2.100-192.0.2.200</code>.</p>
+            <label class="dd-choice"><input type="checkbox" name="adopt_reserved" value="yes"{{if and (eq .Input.Mode "adopt") .Input.Reserved}} checked{{end}}> The network owner set aside the imported address and excluded it from automatic assignment.</label></div>
+          </fieldset>
+          <fieldset class="dd-independent-fields">
+            <legend>Fixed address for this installation</legend>
+            <p>Use a fixed address set aside for Oikela in the router or address manager. If someone else manages the network, ask them to fill in this section.</p>
+            <label>Reserved IPv4 address <input name="address" value="{{.Input.Address}}" maxlength="15" placeholder="192.0.2.20" spellcheck="false"></label>
+            <label class="dd-choice"><input type="checkbox" name="reserved" value="yes"{{if and (ne .Input.Mode "adopt") .Input.Reserved}} checked{{end}}> This address is set aside for Oikela and excluded from automatic assignment.</label>
+            <details{{if or (not .Input.Subnet) (not .Input.Gateway)}} open{{end}}>
+              <summary>Address range and gateway</summary>
+              <p>Oikela fills in any details it can find. Ask your network owner for missing values.</p>
+              <label>Network range (IPv4 CIDR) <input name="subnet" value="{{.Input.Subnet}}" maxlength="18" placeholder="192.0.2.0/24" spellcheck="false"></label>
+              <label>Gateway address <input name="gateway" value="{{.Input.Gateway}}" maxlength="15" placeholder="192.0.2.1" spellcheck="false"></label>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend>Firewall and recovery</legend>
+            <p>Ask the network owner to check the firewall rules, including any outside Proxmox, and confirm that Oikela can reach the reserved address.</p>
+            <details><summary>Connection and recovery details</summary><p>Allow the controller’s SSH connection to the reserved address. Confirm you can reach the hardware console independently of this network.</p></details>
+            <label class="dd-choice"><input type="checkbox" name="owner_checked" value="yes"{{if .Input.OwnerChecked}} checked{{end}}> I confirmed that management access is private, Oikela can use its maintenance connection to the reserved address, and I have a way back in if the network fails.</label>
+          </fieldset>
+          <div class="dd-actions dd-end"><button class="dd-button" type="submit">{{if .Result}}Check again{{else}}Check my network{{end}}</button></div>
+        </form>
+      </details>
+      {{end}}
+      <details>
+        <summary>Technical connection and verification details</summary>
+        <dl class="dd-secret">
+          <div><dt>Computer</dt><dd>{{.Provider.Target.Node}}</dd></div>
+          <div><dt>Network</dt><dd>{{.Provider.Target.Bridge}}</dd></div>
+          <div><dt>System storage</dt><dd>{{.Provider.Target.DiskStorage}}</dd></div>
+          <div><dt>Setup file storage</dt><dd>{{.Provider.Target.ImageStorage}}</dd></div>
+        </dl>
+        <p><a href="/proxmox">Open technical tools</a></p>
+      </details>
+      <p class="dd-helper">Household services, backup protection and permanent owner access are still pending. Keep your setup recovery password to sign in again.</p>
+      <div class="dd-actions"><a href="/auth/settings">Manage setup access</a>{{if .GuestVerified}}<a class="dd-button" href="/setup/home">Continue to Make It Yours</a>{{end}}</div>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "dd-mark"}}
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="/brand/logos/horizontal-dark.svg">
+  <img src="/brand/logos/horizontal-color.svg" alt="Oikela">
+</picture>
+{{end}}
+
+{{define "dd-home-header"}}
+<header class="dd-header">
+  <div class="dd-header-inner">
+    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if ne .Status "ready"}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
+    {{if eq .Status "ready"}}<span class="dd-badge">Protected &amp; ready</span>
+    {{else if eq .Status "preparing"}}<span class="dd-header-status">Safe to close and resume anytime</span>
+    {{else}}<span class="dd-header-status">Progress saves automatically</span>{{end}}
+  </div>
+</header>
+{{end}}
+
+{{define "dd-header"}}
+<header class="dd-header">
+  <div class="dd-header-inner">
+    <div class="dd-brand">
+      {{template "dd-mark" .}}
+      <span>Digital Home Setup</span>
+    </div>
+    {{if eq . "claim"}}<a href="/auth/local">Resume existing setup</a>{{end}}
+  </div>
+</header>
+{{end}}
+
+{{define "dd-steps"}}
+<nav class="dd-steps" aria-label="Setup stages">
+  <ol>
+    {{if eq . "Claim"}}
+    <li aria-current="step"><span aria-hidden="true">1</span><span>Claim</span></li>
+    {{else}}
+    <li class="dd-complete"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>1. Claim</span><span class="dd-sr-only">complete</span></li>
+    {{end}}
+    {{if or (eq . "Make It Yours") (eq . "Prepare") (eq . "Welcome")}}
+    <li class="dd-complete"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>2. Connect</span><span class="dd-sr-only">complete</span></li>
+    {{else}}
+    <li{{if eq . "Connect"}} aria-current="step"{{end}}><span aria-hidden="true">2</span><span>Connect</span></li>
+    {{end}}
+    {{if or (eq . "Prepare") (eq . "Welcome")}}
+    <li class="dd-complete"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>3. Make It Yours</span><span class="dd-sr-only">complete</span></li>
+    {{else}}<li{{if eq . "Make It Yours"}} aria-current="step"{{end}}><span aria-hidden="true">3</span><span>Make It Yours</span></li>{{end}}
+    {{if eq . "Welcome"}}<li class="dd-complete"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>4. Prepare</span></li>{{else}}<li{{if eq . "Prepare"}} aria-current="step"{{end}}><span aria-hidden="true">4</span><span>Prepare</span></li>{{end}}
+    <li{{if eq . "Welcome"}} aria-current="step"{{end}}><span aria-hidden="true">5</span><span>Welcome</span></li>
+  </ol>
+</nav>
+{{end}}
+
+
+{{define "home-setup"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Name your digital home · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Make It Yours"}}
+    <div class="dd-columns">
+      <section class="dd-panel">
+        <div class="dd-intro">
+          <h1>Name your digital home &amp; give it an address</h1>
+          <p>Choose a name your family will recognize, who will own your home, and how your family will reach it.</p>
+        </div>
+        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Saved}}<p class="dd-info" role="status">Your choices are saved. {{if and .DNS (eq .DNS.Phase "verified")}}Oikela verified your delegated DNS authority.{{else}}Domain authority still needs to be established.{{end}} Permanent owner access is pending.</p>{{end}}
+        <form action="/setup/home" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="dd-pairs">
+            <label>Home name <input name="home_name" value="{{.Home.Name}}" maxlength="80" required autocomplete="off"></label>
+            <label>Primary owner name <input name="owner_name" value="{{.Home.Owner}}" maxlength="100" required autocomplete="name"></label>
+          </div>
+          <fieldset>
+            <legend>Choose your home's web address</legend>
+            {{if .AssignedDomain}}
+            <div class="dd-option">
+              <label class="dd-choice"><input type="radio" name="address_mode" value="assigned" {{if or (eq .Home.AddressMode "assigned") (not .Saved)}}checked{{end}}> Use the address from {{.AssignedProvider}}</label>
+              <p>{{.AssignedDomain}}</p>
+              <p>Oikela will check that the address works privately and request a trusted certificate.</p>
+              {{if and .AssignedTerms (ne .Home.AddressMode "assigned")}}
+              <label class="dd-choice"><input type="checkbox" name="assigned_terms_accepted" value="yes"> I accept the <a href="{{.AssignedTerms}}" target="_blank" rel="noopener">certificate authority terms</a>.</label>
+              {{end}}
+            </div>
+            {{end}}
+            <div class="dd-option">
+              {{if .AssignedDomain}}<label class="dd-choice"><input type="radio" name="address_mode" value="existing" {{if and .Saved (ne .Home.AddressMode "assigned")}}checked{{end}}> Connect a different address</label>{{else}}
+              <h2>Connect an existing home address</h2>
+              {{end}}
+              <p>Use a domain you own or a name delegated by a provider you choose.</p>
+              <label>Domain name <input name="domain" value="{{if ne .Home.AddressMode "assigned"}}{{.Home.Domain}}{{end}}" maxlength="253" {{if not .AssignedDomain}}required{{end}} spellcheck="false"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>How you want to use your home</legend>
+            <label class="dd-choice"><input name="access" type="radio" value="private" {{if eq .Home.Access "private"}}checked{{end}} required> Private access for my household</label>
+            <label class="dd-choice"><input name="access" type="radio" value="remote" disabled> Access away from home</label>
+            <p>Your services stay on a private network. Guided access away from home is unavailable in this version.</p>
+          </fieldset>
+          <div class="dd-actions"><a href="/setup">Back</a><button class="dd-button" name="action" value="save-home">Save home details</button></div>
+        </form>
+        {{if .Saved}}
+        <section class="dd-option">
+          <h2>Connect your domain provider</h2>
+          {{if and .DNS (eq .DNS.Phase "verified")}}
+            <p>Your provider accepted a scoped verification record. Oikela checked it and removed it. Actual service addresses will be checked during preparation.</p>
+            {{if eq .Home.CertificateMode "acme"}}
+              <p>Trusted certificate settings are saved. Oikela will request and verify the certificate during preparation.</p>
+            {{else}}
+              <details>
+                <summary>Use publicly trusted HTTPS</summary>
+                <p>Connect a certificate authority and a DNS provider that can publish certificate validation records for the home address. Your private service addresses stay in your private DNS.</p>
+                <form method="post" action="/setup/home">
+                  <input type="hidden" name="csrf" value="{{.CSRF}}">
+                  <label>ACME directory URL <input name="ca_directory" type="url" required></label>
+                  <label>Certificate authority terms URL <input name="ca_terms" type="url"></label>
+                  <label class="dd-choice"><input name="ca_terms_accepted" type="checkbox" value="yes" required> I reviewed and accept the authority’s current terms.</label>
+                  <label>Validation DNS server <input name="acme_dns_server" required></label>
+                  <label>Delegated validation key name <input name="acme_dns_key" required></label>
+                  <label>Validation key secret <input name="acme_dns_secret" type="password" required autocomplete="off"></label>
+                  <label>Validation resolver IP address (optional) <input name="acme_resolver" spellcheck="false"></label>
+                  <button class="dd-button" name="action" value="configure-certificate">Save trusted certificate settings</button>
+                </form>
+              </details>
+              <p>Without a trusted authority connection, this advanced configuration uses a private household certificate that must be trusted on your devices.</p>
+            {{end}}
+            <div class="dd-actions dd-end"><a class="dd-button" href="/setup/storage">Continue to storage and protection</a></div>
+          {{else}}
+            {{if eq .Home.AddressMode "assigned"}}<p>Oikela will check the authority your provider assigned to this home.</p>{{else}}<p>Oikela uses your delegated DNS authority to configure the address. Ask your domain administrator for a key scoped to this home.</p>{{end}}
+            <form method="post" action="/setup/home">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              {{if and .DNS (or (ne .DNS.Phase "checking") (eq .Home.AddressMode "assigned"))}}
+                <p>Oikela saved an unfinished verification at {{.DNS.Server}}. It will check that exact record before continuing.</p>
+                <button class="dd-button" name="action" value="retry-domain">Resume domain verification</button>
+              {{else if eq .Home.AddressMode "assigned"}}
+                <button class="dd-button" name="action" value="verify-domain">Check the assigned address</button>
+              {{else}}
+                {{if .DNS}}<p>The previous attempt couldn't confirm provider access. You can enter the connection details again.</p>{{end}}
+                <details open><summary>Dynamic DNS connection details</summary>
+                  <label>Authoritative DNS server <input name="dns_server" {{with .DNS}}value="{{.Server}}"{{end}} required></label>
+                  <label>Delegated key name <input name="dns_key_name" {{with .DNS}}value="{{.KeyName}}"{{end}} required></label>
+                  <label>Key secret <input name="dns_secret" type="password" required autocomplete="off"></label>
+                </details>
+                <button class="dd-button" name="action" value="verify-domain">Verify domain access</button>
+              {{end}}
+            </form>
+          {{end}}
+        </section>
+        {{end}}
+      </section>
+      <aside class="dd-panel dd-context">
+        <h2>Your digital home</h2>
+        {{if .Home.Name}}<p><strong>{{.Home.Name}}</strong></p>{{end}}
+        {{if .Home.Domain}}<p>{{.Home.Domain}} · {{if and .DNS (eq .DNS.Phase "verified")}}DNS authority verified{{else}}Domain verification pending{{end}}</p>{{end}}
+        <p>Hardware connection verified on {{.Target}}.</p>
+        <p>Oikela will establish permanent owner access, storage and backup before your home is ready. Apps are optional and come later.</p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
+{{end}}
+
+
+{{define "home-storage"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Storage and protection · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Make It Yours"}}
+    <section class="dd-panel">
+      <div class="dd-intro">
+        <h1>Where your information lives &amp; how it’s protected</h1>
+        <p>Choose where your information lives and connect a backup destination before Oikela prepares your home.</p>
+      </div>
+      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      <form method="post" action="/setup/storage">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <fieldset>
+          <legend>Primary storage</legend>
+          {{if .Storage.ID}}
+          <label class="dd-option dd-selected">
+            <span class="dd-choice"><input name="primary_storage" value="{{.Storage.ID}}" type="radio" checked required> Storage on your hardware</span>
+            <span>{{.Storage.FreeSpace}} · {{.Storage.ID}}</span>
+            <span>Oikela will check that this storage has enough room for your home.</span>
+          </label>
+          {{else}}
+          <p>Oikela could not find available storage in its approved scope. Check your hardware and try again.</p>
+          {{end}}
+        </fieldset>
+        <fieldset>
+          <legend>Backup protection (required)</legend>
+          {{if and .Backup (eq .Backup.Phase "verified")}}
+            <div class="dd-info"><h2>Backup destination verified</h2><p>Oikela stored a verification file and restored its contents successfully. Your household data will be protected after your home is prepared and its first backup has been verified.</p></div>
+            <p>{{.Backup.Destination}}</p>
+          {{else}}
+            <div class="dd-option dd-selected"><h2>Connect an existing backup service</h2><p>Use a backup service you control. Oikela will save and restore a test copy before continuing. Ask the person who manages the service for the connection details below.</p></div>
+            {{if and .Backup (eq .Backup.Phase "verifying")}}
+            <p>Oikela saved an unfinished verification. It will check the recorded snapshot before retrying.</p>
+            {{else}}
+            {{if .Mounts}}
+            <details>
+              <summary>Use storage already attached to Oikela</summary>
+              <p>Oikela found these mounted filesystems. It will create an encrypted backup repository on your chosen storage and restore a test copy. Separate physical equipment has to be confirmed independently.</p>
+              <label>Backup storage <select name="backup_mount"><option value="">Choose storage</option>{{range .Mounts}}<option value="{{.Path}}">{{.Path}} · {{.Filesystem}}</option>{{end}}</select></label>
+              <label>Backup password <input name="mount_password" type="password" autocomplete="new-password"></label>
+              <label>Confirm backup password <input name="mount_password_confirm" type="password" autocomplete="new-password"></label>
+              <label class="dd-choice"><input type="checkbox" name="mount_password_saved" value="yes"> I have saved the backup password separately from this computer.</label>
+              <button class="dd-button" name="action" value="verify-mounted-backup" formnovalidate>Verify this storage</button>
+            </details>
+            {{end}}
+            <details open>
+              <summary>Advanced connection details (Kopia)</summary>
+              <label>Backup server address <input name="backup_url" type="url" {{with .Backup}}value="{{.Destination}}"{{end}} required></label>
+              <details><summary>Use a private server certificate</summary>
+                <p>Leave this blank to check the server’s certificate automatically. For a private certificate, use a fingerprint supplied by its administrator. If the server changes its certificate, backup will pause rather than silently trusting a different one.</p>
+                <label>Trusted certificate fingerprint <input name="backup_fingerprint" spellcheck="false"></label>
+              </details>
+              <div class="dd-pairs">
+                <label>Backup account name <input name="backup_username" {{with .Backup}}value="{{.Username}}"{{end}} required></label>
+                <label>Backup account device <input name="backup_hostname" {{with .Backup}}value="{{.Hostname}}"{{end}} required></label>
+              </div>
+              <label>Backup account password <input name="backup_password" type="password" required autocomplete="off"></label>
+            </details>
+            {{end}}
+            <p class="dd-helper">A copy on the same physical equipment does not protect against loss of that equipment. Choose an independent destination for the protection you need.</p>
+            <details>
+              <summary>Other places you will be able to keep a backup</summary>
+              <p>Additional connection methods depend on the storage already available to your controller.</p>
+              <ul>
+                <li><strong>Online backup:</strong> a separate off-site copy can survive loss of equipment or the home, subject to provider availability.</li>
+                <li><strong>Separate internal drive:</strong> can protect against a main drive failure, but not loss of the computer.</li>
+                <li><strong>External drive:</strong> can protect against loss of the main drive or computer; if kept at home, it may not survive theft, fire or flood.</li>
+                <li><strong>Network drive or NAS:</strong> can protect against loss of the main computer; same-location equipment may fail together in a disaster.</li>
+              </ul>
+              <p>Every option requires a verified backup and restore. A second copy elsewhere may be needed for whole-location loss. If the destination fails or is unavailable, new backups must be retried and checked.</p>
+            </details>
+          {{end}}
+        </fieldset>
+        <p class="dd-helper">You can choose optional household apps after setup is complete.</p>
+        <div class="dd-actions">
+          <a href="/setup/home">Back</a>
+          {{if and .Backup (eq .Backup.Phase "verified")}}
+            {{if eq .Home.Access "private"}}<a class="dd-button" href="/setup/prepare">Review your home</a>{{else}}<p>Remote access preparation is pending. <a href="/setup/home">Review access choices</a></p>{{end}}
+          {{else if and .Backup (eq .Backup.Phase "verifying")}}
+            <button class="dd-button" name="action" value="retry-backup">Resume protection check</button>
+          {{else if .Storage.ID}}
+            <button class="dd-button" name="action" value="verify-backup">Verify backup destination</button>
+          {{end}}
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-prepare"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if and .Operation (or (eq .Operation.Status "running") (and .Plan.CoreOnly (eq .Operation.Phase "access-verification")))}}<meta http-equiv="refresh" content="5">{{end}}
+  <title>Prepare your home · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Prepare"}}
+    <section class="dd-panel">
+      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Warning}}<p class="dd-alert" role="alert">{{.Warning}}</p>{{end}}
+      {{if not .Operation}}
+      <div class="dd-intro">
+        <h1>Review {{.Plan.Home.Name}} before we build it</h1>
+        <p>Confirm your choices below. Oikela will prepare your household access, storage and protection.</p>
+      </div>
+      <div class="dd-pairs dd-review">
+        <div class="dd-option"><div><p>Home identity &amp; owner</p><h2>{{.Plan.Home.Name}}</h2><p>Primary owner: {{.Plan.Home.Owner}}</p></div><a href="/setup/home">Edit</a></div>
+        <div class="dd-option"><div><p>Address &amp; access</p><h2>{{.Plan.Home.Domain}}</h2><p>Private access · {{if eq .Plan.Home.CertificateMode "acme"}}Trusted certificate authority{{else}}Private household certificate{{end}}</p></div><a href="/setup/home">Edit</a></div>
+        <div class="dd-option"><div><p>Primary storage</p><h2>Storage on your hardware</h2><p>{{.Plan.Home.PrimaryStorage}}</p></div><a href="/setup/storage">Review</a></div>
+        <div class="dd-option"><div><p>Backup protection</p><h2>Backup destination verified</h2><p>First household backup will be verified during preparation.</p></div><a href="/setup/storage">Review</a></div>
+        {{if not .Plan.CoreOnly}}<div class="dd-option dd-wide"><div><p>Starting application (previously reviewed)</p><h2>Photos</h2></div></div>{{end}}
+      </div>
+      <form class="dd-form" method="post" action="/setup/prepare">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="digest" value="{{.Digest}}">
+        <div class="dd-actions">
+          <details><summary>View technical provisioning plan</summary><p>Expand the verified environment VM to {{.Plan.MemoryMiB}} MiB RAM and {{.Plan.DiskGiB}} GiB storage. {{if not .Plan.CoreOnly}}Prepare Immich {{.Plan.PhotosVersion}}.{{end}} Enable automatic household startup after access and protection are verified.</p></details>
+          <div class="dd-action-group"><a class="dd-button dd-secondary" href="/setup/storage">Back</a><button class="dd-button" name="action" value="prepare">Create {{.Plan.Home.Name}}</button></div>
+        </div>
+      </form>
+      {{else}}
+      <div class="dd-intro">
+        <h1>{{if eq .Operation.Status "interrupted"}}Setup paused — your help is needed{{else}}Preparing {{.Plan.Home.Name}}{{end}}</h1>
+        <p>Your progress is saved. You can close this tab and resume with your setup password.</p>
+      </div>
+      {{if eq .Operation.Status "interrupted"}}<div class="dd-alert" role="alert"><strong>Preparation needs attention</strong><p>Oikela will check the recorded operation before retrying.</p></div>{{end}}
+      <div class="dd-status-list">
+        <div><span>Storage &amp; backup destination verified</span><strong class="dd-good">Ready</strong></div>
+        <div><span>Preparing household hardware</span><strong>{{if ne .Operation.Phase "resources"}}Ready{{else if eq .Operation.Status "running"}}In progress{{else}}Paused{{end}}</strong></div>
+        {{if not .Plan.CoreOnly}}        <div><span>Installing &amp; connecting Photos</span><strong>{{if or (eq .Operation.Phase "access-verification") (eq .Operation.Phase "recovery") (eq .Operation.Phase "backup") (eq .Operation.Phase "retiring")}}Connected{{else if and (or (eq .Operation.Phase "applications") (eq .Operation.Phase "photos-access")) (eq .Operation.Status "running")}}In progress{{else if or (eq .Operation.Phase "applications") (eq .Operation.Phase "photos-access")}}Paused{{else if ne .Operation.Phase "resources"}}Installed{{else}}Waiting{{end}}</strong></div>{{end}}
+        <div><span>Shared sign-in &amp; owner account</span><strong>{{if .OwnerActive}}Ready{{else if eq .Operation.Phase "owner-activation"}}Account activation pending{{else if and (eq .Operation.Phase "identity") (eq .Operation.Status "running")}}In progress{{else if eq .Operation.Phase "identity"}}Paused{{else}}Waiting{{end}}</strong></div>
+        {{if .Plan.CoreOnly}}<div><span>Connecting and confirming your owner access</span><strong>{{if or (eq .Operation.Phase "recovery") (eq .Operation.Phase "backup") (eq .Operation.Phase "retiring")}}Verified{{else if eq .Operation.Phase "access-verification"}}Confirm access{{else if eq .Operation.Phase "core-access"}}{{if eq .Operation.Status "running"}}In progress{{else}}Paused{{end}}{{else}}Waiting{{end}}</strong></div>{{end}}
+        <div><span>Independent recovery</span><strong>{{if or (eq .Operation.Phase "backup") (eq .Operation.Phase "retiring")}}Verified{{else if eq .Operation.Phase "recovery"}}Your action needed{{else}}Waiting{{end}}</strong></div>
+        <div><span>Verifying address &amp; first household backup</span><strong>{{if eq .Operation.Phase "retiring"}}Backup restored{{else if eq .Operation.Phase "backup"}}{{if eq .Operation.Status "running"}}In progress{{else}}Paused{{end}}{{else}}Waiting{{end}}</strong></div>
+      </div>
+      {{if eq .Operation.Phase "access-verification"}}<div class="dd-info">{{if .Plan.CoreOnly}}<h2>Confirm your owner access</h2><p>Sign in to verify that this device and your permanent account can reach your home. Keep this setup tab open for the remaining preparation steps.</p><a class="dd-button" href="{{.HomeURL}}/sign-in" target="_blank" rel="noopener noreferrer">Confirm sign-in</a>{{else if .Portal}}<h2>Open your home with your owner account</h2><p>Sign in to your home and open Photos once. Oikela will check that both accept your household account.</p><a class="dd-button" href="{{.HomeURL}}" target="_blank" rel="noopener noreferrer">Open your home</a>{{else}}<h2>Open Photos with your owner account</h2><p>Sign in to Photos once so Oikela can verify the connection to your household account.</p><a class="dd-button" href="{{.PhotosURL}}" target="_blank" rel="noopener noreferrer">Open Photos</a>{{end}}</div>{{end}}
+      <div class="dd-actions"><details><summary>View activity details</summary><p>{{.Operation.Detail}}</p><p>Last activity: {{.Operation.Updated}}</p></details>
+      {{if eq .Operation.Phase "access-verification"}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="verify-access" class="dd-button">Check access</button></form>{{else if eq .Operation.Phase "recovery"}}<a class="dd-button" href="/setup/recovery">Set up independent recovery</a>{{else if and (eq .Operation.Status "interrupted") (or (eq .Operation.Phase "backup") (eq .Operation.Phase "retiring"))}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="retry-backup" class="dd-button">Retry protection</button></form>{{else if and .OwnerActive (or (eq .Operation.Phase "owner-activation") (and (or (eq .Operation.Phase "photos-access") (eq .Operation.Phase "core-access")) (eq .Operation.Status "interrupted")))}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="connect-photos" class="dd-button">{{if .Plan.CoreOnly}}Continue preparing your home{{else}}Continue preparing Photos{{end}}</button></form>{{else if or (eq .Operation.Status "interrupted") (and (eq .Operation.Status "waiting") (or (eq .Operation.Phase "applications") (eq .Operation.Phase "identity") (eq .Operation.Phase "owner")))}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="digest" value="{{.Digest}}"><button name="action" value="retry" class="dd-button">Retry step</button></form>{{else if eq .Operation.Status "running"}}<p>No action needed right now</p>{{else if and (eq .Operation.Phase "owner-activation") (not .OwnerActive)}}<a class="dd-button" href="/setup/owner">Activate your owner account</a>{{else}}<p>Preparation is saved. Household protection remains pending.</p>{{end}}
+      </div>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-owner"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activate your owner account · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Prepare"}}
+    <div class="dd-columns">
+      <section class="dd-panel">
+        <div class="dd-intro"><h1>Activate your owner account</h1><p>Sign in to {{.Home}} with the details below. You’ll choose your permanent password during sign-in.</p></div>
+        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        <dl class="dd-secret">
+          <div><dt>Owner sign-in name</dt><dd>{{.Username}}</dd></div>
+          <div><dt>One-time activation password</dt><dd><input aria-label="One-time activation password" type="password" value="{{.Activation}}" readonly autocomplete="off"></dd></div>
+        </dl>
+        <details><summary>Show the activation password</summary><p class="dd-secret">{{.Activation}}</p></details>
+        <form method="post" action="/setup/owner">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <div class="dd-actions"><a href="/setup/prepare">Back</a><button class="dd-button" name="action" value="activate-owner">Activate owner account</button></div>
+        </form>
+      </section>
+      <aside class="dd-panel dd-context">
+        <h2>Connect this device</h2>
+        {{if .SystemTrust}}<p>Your home uses a certificate issued by a trusted provider.</p>{{else}}
+        <p>Private access uses your home’s certificate. Trust it on devices you use to open your home.</p>
+        <p><a href="/setup/household-ca">Download your home’s certificate</a></p>
+        {{end}}
+        <p>Keep your setup recovery password until Oikela confirms your new independent recovery access.</p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-recovery"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Independent recovery · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Prepare"}}
+    <div class="dd-columns">
+      <section class="dd-panel">
+        <div class="dd-intro">
+          {{if .Confirmed}}<h1>Recovery password verified</h1><p>Oikela is restoring a copy of your first household backup. It will retire your temporary setup password after the backup is verified.</p>
+          {{else if .Trial}}<h1>Check your recovery password</h1><p>Enter the password you saved. The recovery check works independently of your household sign-in.</p>
+          {{else}}<h1>Set up independent recovery</h1><p>Choose a separate recovery password so you can reach Oikela if household sign-in is unavailable.</p>{{end}}
+        </div>
+        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Confirmed}}<div class="dd-actions"><a class="dd-button" href="/setup/prepare">Return to preparation</a></div>
+        {{else}}<form class="dd-form" method="post" action="{{if .Trial}}/setup/recovery-check{{else}}/setup/recovery{{end}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <label class="dd-field">Independent recovery password <input name="password" type="password" autocomplete="{{if .Trial}}current-password{{else}}new-password{{end}}" minlength="16" maxlength="128" required></label>
+          {{if not .Trial}}<label class="dd-field">Confirm recovery password <input name="confirm" type="password" autocomplete="new-password" minlength="16" maxlength="128" required></label>{{end}}
+          <div class="dd-actions"><a href="/setup/prepare">Back</a><button class="dd-button">{{if .Trial}}Verify recovery password{{else}}Save recovery password{{end}}</button></div>
+        </form>{{end}}
+      </section>
+      <aside class="dd-panel dd-context"><h2>Keep access to your home</h2><p>Store your recovery password in a safe place. You’ll use it through your trusted controller connection if shared sign-in is unavailable.</p></aside>
+    </div>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-welcome"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome home · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup dd-welcome">
+    {{if .Warning}}<p class="dd-alert" role="alert">{{.Warning}}</p>{{end}}
+    <section class="dd-panel dd-welcome-hero">
+      <div class="dd-intro">
+        <span class="dd-badge">Digital home established, protected &amp; ready</span>
+        <h1 class="dd-display">Welcome to {{.Home.Name}}, {{.Home.Owner}}</h1>
+        <p>Your home is ready at <strong>{{.Home.Domain}}</strong>, your first household backup was restored and checked, and your permanent owner account is active.</p>
+      </div>
+      <a href="{{.HomeURL}}{{if .CoreOnly}}/sign-in{{end}}" class="dd-button">Enter {{.Home.Name}}</a>
+    </section>
+    <div class="dd-welcome-note"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><p>Your temporary setup password has been retired. Sign in with your owner account, and keep your independent recovery password somewhere safe.</p></div>
+    <section class="dd-welcome-next" aria-labelledby="settle-in">
+      <h2 id="settle-in">Make yourself at home</h2>
+      <div class="dd-pairs">
+        {{if .CoreOnly}}<a class="dd-option" href="/home/photos"><h3>Photos</h3><p>Set up or manage your household library.</p></a>{{else}}<a class="dd-option" href="{{.PhotosURL}}"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><h3>Open Photos</h3><p>Start adding photos to your household library.</p></a>{{end}}
+        <a class="dd-option" href="/home/protection"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><h3>Check protection</h3><p>See your most recent verified backup and when Oikela will back up again.</p></a>
+        <a class="dd-option" href="/auth/settings"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><h3>Manage access</h3><p>Review your owner sign-in and independent recovery.</p></a>
+        <a class="dd-option" href="/home/remote"><h3>Access away from home</h3><p>Connect enrolled devices through a private relay you control.</p></a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-protection"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if eq .Protection.Status "running"}}<meta http-equiv="refresh" content="5">{{end}}
+  <title>Household protection · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    <section class="dd-panel">
+      <div class="dd-intro"><h1>Household protection</h1><p>Oikela backs up your photos, sign-in and home settings every day.</p></div>
+      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. Your last verified copy is still available. Oikela will try again at {{.Next}}.</p>{{end}}
+      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home. Photos may briefly pause.</p>{{end}}
+      <div class="dd-status-list"><div><span>Most recent verified backup</span><strong>{{.Verified}}</strong></div><div><span>Next automatic backup</span><span>{{.Next}}</span></div></div>
+      {{if eq .Protection.Status "interrupted"}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
+      <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
+      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-photos"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if and .Operation (eq .Operation.Status "running")}}<meta http-equiv="refresh" content="5">{{end}}
+  <title>Photos · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    <section class="dd-panel">
+      <div class="dd-intro"><h1>Photos</h1><p>Add a private photo library to {{.Header.Name}}.</p></div>
+      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{with .Operation}}
+        {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
+        {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
+      {{end}}
+      {{if and .Operation (eq .Operation.Status "ready")}}
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="{{.URL}}">Open Photos</a></div>
+      {{else if and .Operation (eq .Operation.Status "running")}}
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
+      {{else if not .OwnerSession}}
+        <p>Sign in as the household owner to manage Photos.</p>
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="/auth/oidc">Sign in as owner</a></div>
+      {{else}}
+        <form method="post" action="/home/photos">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="review" value="{{.Review}}">
+          {{if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}
+            <p><a href="{{.URL}}" target="_blank" rel="noopener">Open Photos in a new tab</a> and use your household sign-in. Return to this page to verify your access and check its backup.</p>
+            <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="protect">Verify and protect Photos</button></div>
+          {{else}}
+            <p>Oikela will install Photos on your household hardware and connect it to your owner account. Your home stays available during setup.</p>
+            <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="install">{{if .Operation}}Resume Photos setup{{else}}Authorize Photos installation{{end}}</button></div>
+          {{end}}
+        </form>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-remote"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {{if and .Operation (eq .Operation.Status "running")}}<meta http-equiv="refresh" content="5">{{end}}
+  <title>Access away from home · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    <section class="dd-panel">
+      <div class="dd-intro"><h1>Access away from home</h1><p>Only devices you enroll can reach your private home through the relay. You still sign in with your household account.</p></div>
+      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{with .Operation}}
+        {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
+        {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
+      {{end}}
+      {{if not .Review}}
+        <p>No private relay is connected. Your home is available through your local connection.</p>
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
+      {{else if and .Operation (eq .Operation.Status "running")}}
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
+      {{else if not .OwnerSession}}
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="/auth/oidc">Sign in as owner</a></div>
+      {{else}}
+        <p>Private relay provider: {{.Provider}}</p>
+        <form method="post" action="/home/remote">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="review" value="{{.Review}}">
+          {{if and .Operation (or (eq .Operation.Status "awaiting-check") (eq .Operation.Status "verified"))}}
+            <p>On an enrolled device away from your home network, open <a href="{{.URL}}">{{.URL}}</a> and sign in again. Then check access here.</p>
+            <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button dd-secondary" name="action" value="disable">Turn off private relay</button><button class="dd-button" name="action" value="verify">Check access away</button></div>
+          {{else}}
+            <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="deploy">Connect private relay</button></div>
+          {{end}}
+        </form>
+      {{end}}
+    </section>
+  </main>
+</body>
+</html>
+{{end}}

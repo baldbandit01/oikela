@@ -1,0 +1,16 @@
+Chromium 159.0.8154.6
+1920×1080 light · 19 responses · 171950 body bytes · LCP 136ms · layout shift sum 0.000 · zero axe violations
+1440×900 light · 19 responses · 148290 body bytes · LCP 120ms · layout shift sum 0.000 · zero axe violations
+1280×800 light · 19 responses · 148290 body bytes · LCP 104ms · layout shift sum 0.000 · zero axe violations
+1024×768 light · 19 responses · 148290 body bytes · LCP 100ms · layout shift sum 0.000 · zero axe violations
+768×1024 light · 19 responses · 118080 body bytes · LCP 104ms · layout shift sum 0.000 · zero axe violations
+390×844 light · 19 responses · 118080 body bytes · LCP 68ms · layout shift sum 0.000 · zero axe violations
+320×568 light · 19 responses · 118080 body bytes · LCP 92ms · layout shift sum 0.000 · zero axe violations
+1920×1080 dark · 19 responses · 171950 body bytes · LCP 124ms · layout shift sum 0.000 · zero axe violations
+1440×900 dark · 19 responses · 148290 body bytes · LCP 104ms · layout shift sum 0.000 · zero axe violations
+1280×800 dark · 19 responses · 148290 body bytes · LCP 124ms · layout shift sum 0.000 · zero axe violations
+1024×768 dark · 19 responses · 148290 body bytes · LCP 88ms · layout shift sum 0.000 · zero axe violations
+768×1024 dark · 19 responses · 118080 body bytes · LCP 124ms · layout shift sum 0.000 · zero axe violations
+390×844 dark · 19 responses · 118080 body bytes · LCP 64ms · layout shift sum 0.000 · zero axe violations
+320×568 dark · 19 responses · 118080 body bytes · LCP 80ms · layout shift sum 0.000 · zero axe violations
+404 return link and metadata assets passed

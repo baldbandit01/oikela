@@ -1,0 +1,7 @@
+---
+- name: Configure enrolled Debian guests
+  hosts: homefold_guests
+  become: true
+  gather_facts: false
+  roles:
+    - guest_baseline

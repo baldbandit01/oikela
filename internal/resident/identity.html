@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administrator access · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/claim.css">
+  {{if or (eq .Mode "local") (eq .Mode "local-recovery") (eq .Mode "owner-retry")}}<link rel="stylesheet" href="/direction-d.css">{{end}}
+  <link rel="stylesheet" href="/setup.css">
+  <link rel="stylesheet" href="/navigation.css">
+</head>
+<body{{if or (eq .Mode "local") (eq .Mode "local-recovery") (eq .Mode "owner-retry")}} class="direction-d"{{end}}>
+{{if or (eq .Mode "local") (eq .Mode "local-recovery") (eq .Mode "owner-retry")}}
+{{template "dd-header" ""}}
+<main class="dd-main">
+  {{if eq .Mode "local"}}{{template "dd-steps" "Claim"}}{{end}}
+  <div class="dd-columns">
+    <section class="dd-panel" aria-labelledby="resume-title">
+      <div class="dd-intro">
+        <h1 id="resume-title">{{if eq .Mode "owner-retry"}}Continue setting up your account{{else if eq .Mode "local-recovery"}}Recover access to your home{{else}}Resume your setup{{end}}</h1>
+        <p>{{if eq .Mode "owner-retry"}}If you already chose your permanent password, keep it. Start the sign-in again and use that password.{{else if eq .Mode "local-recovery"}}Use the independent recovery password you saved when your home was prepared.{{else}}Enter the recovery password you saved when you claimed this installation.{{end}}</p>
+      </div>
+      {{if .Message}}<p class="dd-alert" role="alert">{{.Message}}</p>{{end}}
+      {{if eq .Mode "owner-retry"}}<div class="dd-actions"><a class="dd-button" href="/setup/owner">Continue account setup</a></div>{{else}}
+      <form class="dd-form" method="post" action="/auth/local">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <div class="dd-field">
+          <label for="resume-password">{{if eq .Mode "local-recovery"}}Independent recovery password{{else}}Setup recovery password{{end}}</label>
+          <input id="resume-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <div class="dd-actions dd-end"><button class="dd-button">{{if eq .Mode "local-recovery"}}Use recovery password{{else}}Resume Setup{{end}}</button></div>
+      </form>
+      {{end}}
+    </section>
+    <aside class="dd-panel dd-context">
+      <h2>{{if eq .Mode "local-recovery"}}Independent access{{else}}Saved progress{{end}}</h2>
+      <p>{{if eq .Mode "local-recovery"}}This connection works even when your household sign-in is unavailable.{{else}}This installation has been claimed. Sign in to continue from the last saved step.{{end}}</p>
+    </aside>
+  </div>
+</main>
+{{else}}
+{{if or (eq .Mode "settings") (eq .Mode "linked") (eq .Mode "password")}}
+{{template "navigation" .Nav}}
+{{else}}
+<header class="claim-header">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="/brand/logos/horizontal-dark.svg">
+    <img width="142" src="/brand/logos/horizontal-color.svg" alt="Oikela">
+  </picture>
+</header>
+{{end}}
+<main id="main" class="claim-main">
+  <section class="claim-card setup-form" aria-labelledby="identity-title">
+    {{if eq .Mode "settings"}}
+      <h1 id="identity-title">Administrator account</h1>
+      <div class="setup-actions">
+        <a href="/auth/password">Change recovery password</a>
+        <a href="/auth/ssh">Manage SSH access</a>
+        <a href="/auth/updates">Controller updates</a>
+      </div>
+      <h2 class="account-heading">Set up single sign-on</h2>
+      <p>Use your identity provider for everyday sign-in. Keep your recovery password for local access.</p>
+      {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+      <details class="setup-details">
+        <summary>Information for your identity provider</summary>
+        <p>Register this callback URL with the application at your identity provider.</p>
+        <code>{{.Callback}}</code>
+      </details>
+      <form method="post" action="/auth/settings">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <p><label>Identity provider issuer URL <input name="issuer" type="url" placeholder="https://login.example.com" required></label></p>
+        <p><label>Application client ID <input name="client_id" required></label></p>
+        <p><label>Application client secret (if supplied) <input name="client_secret" type="password" autocomplete="off"></label></p>
+        <div class="setup-actions"><button class="claim-action">Link my sign-in</button><a href="/proxmox">Continue to Proxmox</a></div>
+      </form>
+    {{else if eq .Mode "linked"}}
+      <h1 id="identity-title">Administrator account</h1>
+      <div class="setup-actions">
+        <a href="/auth/password">Change recovery password</a>
+        <a href="/auth/ssh">Manage SSH access</a>
+        <a href="/auth/updates">Controller updates</a>
+      </div>
+      <h2 class="account-heading">Single sign-on is linked</h2>
+      <p>Your local recovery password remains available if the identity provider is offline.</p>
+      <a class="claim-action" href="/proxmox">Continue to Proxmox</a>
+    {{else if eq .Mode "password"}}
+      <h1 id="identity-title">Change recovery password</h1>
+      <p>Use at least 16 characters. Changing the password signs you out of all Oikela sessions.</p>
+      {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+      <form method="post" action="/auth/password">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <p><label>Current recovery password <input name="current" type="password" autocomplete="current-password" required></label></p>
+        <p><label>New recovery password <input name="password" type="password" autocomplete="new-password" required></label></p>
+        <p><label>Confirm new recovery password <input name="confirm" type="password" autocomplete="new-password" required></label></p>
+        <div class="setup-actions"><button class="claim-action">Save password</button><a href="/auth/settings">Cancel</a></div>
+      </form>
+    {{else}}
+      <h1 id="identity-title">Sign in to Oikela</h1>
+      {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+      <div class="setup-actions"><a class="claim-action" href="/auth/oidc">Sign in with your identity provider</a><a href="/auth/local">Use recovery password</a></div>
+    {{end}}
+  </section>
+</main>
+{{end}}
+</body>
+</html>

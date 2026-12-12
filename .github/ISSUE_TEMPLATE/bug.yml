@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible problem using synthetic data.
+body:
+  - type: markdown
+    attributes:
+      value: "For a vulnerability, use the private route in the repository’s SECURITY.md. Omit real hostnames, addresses, credentials, personal data and raw logs."
+  - type: input
+    id: version
+    attributes:
+      label: Version or revision and platform
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened instead?
+    validations:
+      required: true

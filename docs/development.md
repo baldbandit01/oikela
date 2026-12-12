@@ -1,0 +1,26 @@
+# Development and verification
+
+Use [Cloud and local setup](cloud-development.md) for prerequisites, the synthetic operator preview and network requirements. From the owning repository root on Linux x86-64 run:
+
+```sh
+bash tests/cloud-development.sh setup
+bash tests/cloud-development.sh verify
+```
+
+Run setup again when the pinned toolchain or modules change. Use the session context probe only to diagnose a checkout or capability problem. The test suite needs loopback and local Unix stream sockets. A blocked fixture leaves the corresponding behavior unverified. Run that check on a capable runner before claiming coverage.
+
+## Product boundary
+
+Ship Go product binaries and decision logic. Python is for development, fixtures, lab automation and release construction. Household installation and operation must not require Oikela Python helpers. Upstream components may have their own dependencies. Keep the historical Python-backed workload rehearsal behind the `oikela_lab` build tag and use matching helpers staged separately. Product releases use the default build. The serial host-key capture helper remains in the release archive. Use verified fresh upstream images. Preserve scoped access and independent recovery.
+
+## Match evidence to the claim
+
+| Claim | Evidence |
+|---|---|
+| Experiment | A reproducible demonstration with synthetic inputs and explicit limits. |
+| Integrated behavior | Components exercised together through normal entry points. Include meaningful failures, interruption and retry. |
+| Qualified profile | Identify versions and conditions, validate boundaries, operation, recovery and cleanup on the authorized target. |
+| Household usability | An intended participant completes the journey under its stated conditions. Check plain language, keyboard access, focus, contrast and responsive behavior. |
+| Published release | Reviewed build, distribution checks and explicit publication approval. State supported scope separately. |
+
+Verify task-specific behavior as well as regression checks. Cover least privilege, interruptions, retry, cleanup and independent recovery where the change affects them. Distinguish historical results from current runs. Summarize evidence in the PR. Keep raw lab records private. Follow [qualification guidance](controller-enrollment-lab.md) for live environments. Verify target identity, scope and cleanup before using real infrastructure. A previous run confers no access.

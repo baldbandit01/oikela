@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Controller updates · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/claim.css">
+  <link rel="stylesheet" href="/navigation.css">
+  <link rel="stylesheet" href="/setup.css">
+</head>
+<body>
+{{template "navigation" .Nav}}
+<main id="main" class="claim-main">
+  <section class="claim-card setup-form" aria-labelledby="updates-title">
+    <h1 id="updates-title">Controller updates</h1>
+    <p>Installed version <strong>{{.Version}}</strong></p>
+    {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+    {{if .Update.Message}}<p class="setup-details" role="status">{{.Update.Message}}</p>{{end}}
+    {{if .Check.Error}}<p class="claim-error" role="alert">The last update check was unsuccessful. {{.Check.Error}}</p>{{end}}
+    {{if not .Check.At.IsZero}}<p>Last checked {{.Check.At.Format "2006-01-02 15:04 UTC"}}</p>{{end}}
+    {{if .Available}}
+      <h2 class="account-heading">Version {{.Check.Release.Version}} is available</h2>
+      <p class="release-notes">{{.Check.Release.Notes}}</p>
+      {{if .Installable}}
+        <p class="setup-details">Installing restarts the controller. Sign in again when it is ready.</p>
+        <form method="post" action="/auth/updates">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="version" value="{{.Check.Release.Version}}">
+          <input type="hidden" name="sha256" value="{{.Check.Release.SHA256}}">
+          <button class="claim-action" name="action" value="install">Install version {{.Check.Release.Version}}</button>
+        </form>
+      {{end}}
+    {{else if eq .Version "development"}}
+      <p class="setup-details">This development build has no published version to update from.</p>
+    {{else if and .Check.Release.Version (not .Check.Error)}}
+      <p class="setup-details">No newer version is available.</p>
+    {{end}}
+    <form method="post" action="/auth/updates">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="setup-actions"><button class="claim-action" name="action" value="check">Check for updates</button><a href="/auth/settings">Back to account</a></div>
+    </form>
+  </section>
+</main>
+</body>
+</html>

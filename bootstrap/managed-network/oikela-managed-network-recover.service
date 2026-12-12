@@ -1,0 +1,9 @@
+[Unit]
+Description=Recover an unsettled Oikela managed network
+After=pve-cluster.service pve-guests.service network-online.target
+Requires=pve-cluster.service
+ConditionPathExists=/var/lib/oikela/managed-network/operation.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/oikela/managed-host managed-network-host recover

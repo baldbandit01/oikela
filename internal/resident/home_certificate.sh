@@ -1,0 +1,62 @@
+set -euo pipefail
+umask 077
+cd /opt/oikela-household
+test "$(cat operation)" = "$OIKELA_WORKLOAD"
+cd identity
+stage=$(mktemp -d .certificate.XXXXXX)
+replaced=0
+finish() {
+  result=$?
+  trap - EXIT HUP INT TERM
+  if [ "$replaced" = 1 ]; then
+    mv "$stage/old.pem" tls.pem
+    mv "$stage/old.key" tls.key
+    docker compose up -d --no-deps --force-recreate proxy >&2 || result=1
+  fi
+  rm -rf -- "$stage"
+  exit "$result"
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+base64 -d <<<"$OIKELA_LEAF" >"$stage/new.pem"
+base64 -d <<<"$OIKELA_KEY" >"$stage/new.key"
+names=("$OIKELA_DOMAIN" "auth.$OIKELA_DOMAIN")
+curl_trust=(--cacert ca.pem)
+openssl_trust=(-CAfile ca.pem)
+chain=()
+if [ "$OIKELA_SYSTEM_TRUST" = true ]; then
+  test "$(cat ca.pem)" = system
+  curl_trust=()
+  openssl_trust=()
+  chain=(-untrusted "$stage/new.pem")
+fi
+if [ "$OIKELA_PHOTOS_NAME" = true ]; then
+  names+=("photos.$OIKELA_DOMAIN")
+fi
+for name in "${names[@]}"; do
+  openssl verify -x509_strict "${openssl_trust[@]}" "${chain[@]}" -verify_hostname "$name" "$stage/new.pem" >/dev/null
+done
+sha256sum -c --status <<<"$OIKELA_NEW_CERT  $stage/new.pem"
+sha256sum -c --status <<<"$OIKELA_NEW_KEY  $stage/new.key"
+if ! sha256sum -c --status <<<"$OIKELA_NEW_CERT  tls.pem" || ! sha256sum -c --status <<<"$OIKELA_NEW_KEY  tls.key"; then
+  sha256sum -c --status <<<"$OIKELA_OLD_CERT  tls.pem" || sha256sum -c --status <<<"$OIKELA_NEW_CERT  tls.pem"
+  sha256sum -c --status <<<"$OIKELA_OLD_KEY  tls.key" || sha256sum -c --status <<<"$OIKELA_NEW_KEY  tls.key"
+  base64 -d <<<"$OIKELA_PREVIOUS_LEAF" >"$stage/old.pem"
+  base64 -d <<<"$OIKELA_PREVIOUS_KEY" >"$stage/old.key"
+  replaced=1
+  mv "$stage/new.pem" tls.pem
+  mv "$stage/new.key" tls.key
+fi
+docker compose up -d --no-deps --force-recreate proxy >&2
+for attempt in $(seq 1 30); do
+  if curl -fsS --max-time 5 "${curl_trust[@]}" --resolve "auth.$OIKELA_DOMAIN:443:$OIKELA_ADDRESS" "https://auth.$OIKELA_DOMAIN/.well-known/openid-configuration" >/dev/null; then break; fi
+  sleep 1
+done
+curl -fsS --max-time 5 "${curl_trust[@]}" --resolve "auth.$OIKELA_DOMAIN:443:$OIKELA_ADDRESS" "https://auth.$OIKELA_DOMAIN/.well-known/openid-configuration" >/dev/null
+deployed=$(openssl s_client -connect "$OIKELA_ADDRESS:443" -servername "auth.$OIKELA_DOMAIN" -verify_hostname "auth.$OIKELA_DOMAIN" -verify_return_error "${openssl_trust[@]}" </dev/null 2>/dev/null | openssl x509 -outform DER | sha256sum)
+expected=$(openssl x509 -in tls.pem -outform DER | sha256sum)
+test "$deployed" = "$expected"
+if grep -Fq '    household-photos:' routes.yaml; then
+  curl -fsS --max-time 5 "${curl_trust[@]}" --resolve "photos.$OIKELA_DOMAIN:443:$OIKELA_ADDRESS" "https://photos.$OIKELA_DOMAIN/api/server/ping" >/dev/null
+fi
+replaced=0

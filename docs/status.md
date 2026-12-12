@@ -1,0 +1,36 @@
+# Implementation status
+
+This page records what the development snapshot implements and what has
+been qualified. The snapshot follows the v0.2.20 workstation installer
+candidate. It also includes the subsequent source portability work.
+Refer to the [baseline transition](baseline-transition.md) for version lineage
+and distribution, the [roadmap](roadmap.md) for sequencing, and the
+[requirements register](requirements.md) for acceptance.
+
+| Component | Implemented or observed | Remaining |
+|---|---|---|
+| Offline foundation | Python planner, collector and preflight, synthetic inventories and the Ansible guest-baseline rehearsal. | General service apply and arbitrary topology support. Python and Ansible remain development or rehearsal tools. |
+| Installer and provider | Linux workstation, Windows and host entry points. Verified Debian image, scoped enrollment, serial host key, pinned SSH, resumable handoff, claim and recovery. Native controller and disposable VM/LXC rehearsals and synthetic failure cases exist. | Requalify current native Windows, fresh-site installation and full cleanup or revocation under each candidate. |
+| Resident controller | Go service with local protected state, authenticated web actions, backup/recovery, drift review and scoped provider workflow. Local reconstruction and browser/session continuations exercised. | Multi-administrator lifecycle, successor usability and wider drift/replacement scenarios. |
+| Core household | Guided setup for independently managed or reviewed managed networking. Actual private HTTPS, permanent owner authorization, first backup and restore, independent recovery and resumed use exercised in isolated profiles. | Default trusted addressing and device trust, full replacement, intended household-owner walkthrough and production qualification. |
+| Native managed networking | Scoped host worker, reviewed allocation, authenticated transport, exact operation replay, disposable VM attachment and target-local rollback after real reboot. Fresh managed household HTTPS and owner sign-in exercised. | Wider product network profiles and resource-isolation qualification. Verify exact intended paths and denial independently. |
+| Addressing and protection | Connected-domain ACME using a separate validation authority, renewal after restart in local fixtures, provider-assigned-address input, mounted encrypted backup and snapshot replay. | Full live delegated-address and automatically provisioned disk/NAS journeys. |
+| Private access | Isolated CGNAT carried actual household HTTPS, with scoped relay and enrolled device proof. Local access survived revocation and relay disablement. NetBird and Headscale/Tailscale were compared with Linux devices. | Native phones, hosted enrollment and lost-device recovery, current provider economics and operator experience. |
+| Optional Photos | Real post-onboarding install, sign-in, synthetic upload, independently verified archive, matching originals and databases. | Mobile capture, migration/import at scale, provider portability and clean replacement. External Photo Import remains an independent integration dependency. |
+| Brand and site | Approved Soft Spiral geometry, editable and production assets, design-system handoff and static site with historical browser/contrast QA. | Original onboarding/use exports, rights and distribution verification, and live hosting qualification. |
+
+The [qualification guide](controller-enrollment-lab.md) records scope for the
+controller, managed and independent households, optional Photos and relay.
+The [resident record](resident-controller.md) preserves installer,
+authentication, state, updater and backup/recovery details. The early
+Windows work encountered a string-valued console port, delayed first-boot
+key capture, missing direct routes, ambiguous readiness progress and a
+referrer/origin mismatch on claim. Later candidates added compatible ticket
+decoding, independently verified keys, a trusted local forward, progress
+and same-origin submission. Requalification remains version and profile
+specific.
+
+Engineering qualification and intended household acceptance remain separate.
+The design and engineering open items are tracked under the
+[decision register](decisions/README.md) and
+[requirements register](requirements.md).

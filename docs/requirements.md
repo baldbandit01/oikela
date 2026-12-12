@@ -1,0 +1,79 @@
+# Requirements register
+
+Adopted 2026-12-02. The [constitution](product-constitution.md) and
+[original discovery](../brand/reference/Product-discovery-draft-original.md)
+preserve the product requirements. Register labels support traceability.
+Qualification is in [status](status.md); architecture and alternatives in the
+[decision register](decisions/README.md).
+
+## Existing hard requirements
+
+All R-* entries originate in discovery §11 and are preserved by the
+constitution. The evidence column describes a future acceptance test, not a
+claim of completion.
+
+| ID | Status | Requirement and acceptance intent |
+|---|---|---|
+| R-DOMAIN-001 | Non-negotiable | Stable namespace; guide acquisition or connection where needed. Private access need not require public domain ownership; default supported devices use trusted HTTPS without manual CA installation. No normal managed production solely on unstable IP. |
+| R-DNS-001 | Non-negotiable | Manage authoritative/delegated DNS with appropriately scoped provider credentials; normal service creation needs no manual records. |
+| R-BACKUP-001 | Non-negotiable | Block production-ready setup with zero valid backup destinations; explain weaker protection, limitations and residual risk. |
+| R-BACKUP-002 | Decided capability | Schedule, execute, retry, monitor capacity/availability and backup health, verify recoverability and alert when intervention needed; demonstrate actual restore. |
+| R-SECRETS-001 | Non-negotiable | Built-in creation, distribution, secure storage and rotation; controlled technical retrieval, no plaintext configuration history. |
+| R-UPGRADE-001 | Non-negotiable | Test compatibility, upgrade and recovery before upstream promotion; intentional unapproved versions outside managed guarantee. |
+| R-NONTECH-001 | Non-negotiable | Nontechnical setup, onboarding, administration, app selection, daily operation, backup, updates, remote use, monitoring and routine recovery. Observe real journeys, not just API success. |
+| R-CONFIGREC-001 | Decided capability; storage open | Reconstruct sufficient managed configuration independently of user-data backup; user-selected storage, optional encrypted hosted recovery. |
+| R-REMOTE-001 | Decided capability | Validate service use from intended remote endpoint, including client acquisition, authentication, device enrollment and connectivity; mere tunnel reachability insufficient. |
+| R-PORTABILITY-001 | Requirement; implementation open | Move capabilities between supported home/VPS/hosted/hybrid/multi-node placements without manual reconstruction or identity change. |
+| R-PROVIDER-001 | Requirement; implementation open | Replace providers where feasible preserving data, metadata, identity, permissions, relationships and intent; capability distinct from provider. |
+| R-SUCCESSION-001 | Decided capability; trust model open | Authorized successor can operate/recover/control without sharing original personal password or introducing an unreviewed backdoor. |
+| R-EXIT-001 | Non-negotiable | Export, migrate, detach and leave without artificial penalty; underlying apps independently operable where practical. |
+| R-HOSTED-001 | Future principle | Hosted convenience must preserve viable self-management and migration; economics unresolved. |
+
+## Functional requirements and architecture-derived gates
+
+| Traceability label | Source and status | Required outcome / qualification intent |
+|---|---|---|
+| F-BOOT | [Approved installer milestone](controller-bootstrap.md#approved-installer-milestone-complete-single-command-enrollment) | Single guided controller workflow; verified current release and dated seed; operator key choices, read-only discovery, reviewed allocations, automatic selection and durable recording of managed static guest IPs without DHCP, create/validate/boot, SSH/sudo, runtime verification and read-only provider inspection; safe offline staged recovery and a host-verified, single-use browser claim. No Oikela software or operator SSH session on Proxmox is required for native controller creation. |
+| F-IMAGE | [Accepted fresh-image ADR](decisions/adr-fresh-image-infrastructure-provisioning.md) | Fresh upstream VM image or LXC distribution archive, not local golden template/clone. Resolve current supported release/arch, authenticate and checksum exact artifact, bind approval/record provenance, automate first boot, validate identity/readiness/security, repeat and recover. Verified caching permissible subject to freshness and integrity. |
+| F-ENROLL | [Control-plane decisions](control-plane-design.md), controller bootstrap; required direction | Provider-specific enrollment behind common workflow; distinct read-only and scoped management authority; verify guest access independently, no operator private-key transfer, temporary identity cleanup, later guided API setup. Provision the same installer-selected non-root operator username and public key across VMs and LXCs. VM Cloud-Init and separately qualified LXC path. |
+| F-MANAGE | Discovery §§19–20; documented requirement | Inventory, health, plan/review, ownership, observed vs desired settings, safe changes, progress/task status, retry/interruption/recovery; detect drift and offer adopt/restore/detach, preserve unknown state; auditable recoverable history. State implementation open. |
+| F-PEOPLE | Discovery §§14,16,24; requirement | Common people, groups, identity, authorization intent, invitations, onboarding, lifecycle and delegated administration mapped to applications; verify separation and successor access. |
+| F-APPS | Discovery §§7–8,18,26; requirement | Zero optional apps is a valid completed core home. Independent post-onboarding capability installation must not block core readiness; lifecycle through replaceable integration contract; prerequisites, placement, dependencies, health, identity, network, DNS/TLS, storage, secrets, protection, compatibility, rollback, migration/export, branding, navigation and limitations. Contract schema open. |
+| F-IMPORT | [Control-plane decisions](control-plane-design.md), discovery §15; accepted boundary | Controller schedules, disposable importer parses; read-only source, scoped destination, bounded staging, persistent checkpoints/reports, explicit decisions and recoverable failures. Verify albums, metadata, duplicates, sources and restart/resume. |
+| F-ADMIN | Discovery §§14,19,34–36; documented user need | Understand environment readiness, health, pending work, protection, services, users and actionable failures; technical mode exposes reviewed details. No general-purpose hypervisor console implied. Prove identity linking to the existing administrator, independent recovery during an issuer outage, household-only denial, and audit attribution. Site setup uses discovered options and explains the infrastructure prerequisites in operator language. |
+| F-UX | Discovery §§3–6,17,31–37 and [brand](../brand/README.md); documented requirement | Coherent navigation, plain language, accessible responsive experience, truthful risk/limitations; evaluate nontechnical users, attention burden, recovery, portability and exit. Environment branding where practical. |
+
+## Non-functional and trust requirements
+
+| Label | Source | Acceptance intent |
+|---|---|---|
+| N-SEC | Discovery §25; constitution | Foundational threat model, least privilege, separated user/admin/provider/deployment identities, protected secrets and keys, trusted release/image verification, secure defaults, audit, compromise recovery and succession. Verify denial, not just allowed access. |
+| N-ROLLBACK | [Accepted control-plane decision](control-plane-design.md#require-target-side-rollback-for-management-changes) | Confirmed target-local rollback before disruptive management changes; fresh intended controller/operator access, timeout/reboot/controller interruption exercises, independent console and preserve unrelated settings. |
+| N-RUNTIME | [Control-plane decisions](control-plane-design.md) | Go primary bootstrap/controller/CLI/recovery/web backend; initial Linux AMD64 standalone executable. No required controller Ansible or Python runtime. External transitional tooling allowed within scope; guest Cloud-Init may use Python. |
+| N-REPRO | [Bootstrap contract](bootstrap.md), fresh-image ADR | Deterministic reviewed plan tied to exact artifacts and allocation, fail closed on conflict, ownership/readback, inspect ambiguous partial state before retry; portable recovery bundle independent of installed stack. |
+| N-ISOLATE | [Architecture](architecture.md), [development](development.md) | Separate household, management, CI, storage and development trust boundaries; least privilege and preserve unrelated workloads/source data; qualified unprivileged LXC, VM where needed. |
+| N-OPS | Discovery §§10,12–13,36–37; constitution | Safe automation, actionable alerts only when attention needed, truthful qualification, protection health, known restore age/time and dependencies, storage/capacity/failure handling. No unapproved numeric availability or performance SLA. |
+| N-ACCESS | [Brand handoff](../brand/reference/START-HERE.md), development agreement | WCAG 2.2 AA target, keyboard/focus, contrast, responsive and non-color-only status; test representative devices and assistive technology before claiming coverage. |
+
+The first profile's storage, network, TLS, identity, native AMD64 application,
+backup and recovery gates remain in [architecture](architecture.md) and
+[bootstrap](bootstrap.md#acceptance-gates); they are profile-specific, not
+universal requirements. Stable 1.0 means a complete usable ownership lifecycle
+for claimed capabilities, not a count of supported applications (discovery §27).
+
+
+## Owner-approved onboarding refinement acceptance gates (2026-12-09)
+
+See the [living specification](product-specification.md#appendix-d--approved-onboarding-refinement-2026-12-09)
+and [decision record](decisions/adr-onboarding-refinement.md).
+
+| Gate | Required evidence |
+|---|---|
+| F-SETUP-STATE | Claim, session expiry/recovery, reauthorization, browser close/restart, saved stage/choices, selective invalidation, duplicate submission, interrupted owner activation, actionable errors. No polling activity renewal. |
+| F-SETUP-CORE | Complete a protected home with no optional apps; actual owner auth/authorization, connectivity, storage, backup restore and independent recovery; temporary access retired/restricted; no premature Welcome. |
+| F-SETUP-NET | Managed/adopted/independently managed paths; evidence-based discovery and recommendations; explicit ownership, authorized modifications, rollback and effective isolation checks. |
+| F-SETUP-ACCESS | Local and remote private access and custom domains; trusted browser/native app access on supported systems, renewal/deployment, failure detection and recovery, private DNS, no unnecessary public exposure; external outage behavior. |
+| F-SETUP-PROTECT | Guided online/internal/USB/NAS/existing service destination paths; accurate distinct loss scenarios, actual write/restore, first protected household capture, outage and restart recovery. |
+| F-SETUP-APPS | Photos install after completed core, SSO and protected data, failure/retry without impairing core, preserve legacy regression and recoverability. |
+| F-SETUP-UX | Five-stage Direction D, outcome-oriented language, progressive disclosure, accessibility and real owner walkthrough, branded failure states; engineering and usability acceptance separate. |
+| N-DEV-LIFECYCLE | Reproduce scenarios from preserved evidence/configuration, scoped disposable environment reset and teardown including operation-owned resources, no orphans, no unrelated changes. |

@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{if $.Guided}}Connect your hardware{{else}}Proxmox{{end}} · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  {{if $.Guided}}
+  <link rel="stylesheet" href="/direction-d.css">
+  {{else}}
+  <link rel="stylesheet" href="/preview.css">
+  <link rel="stylesheet" href="/navigation.css">
+  <link rel="stylesheet" href="/setup.css">
+  {{end}}
+  {{with .Provider.State.Job}}{{if eq .Status "running"}}<script src="/workload-progress.js" defer></script>{{end}}{{end}}
+  {{if .Provider.Recovery}}<script src="/setup-secrets.js" defer></script>{{end}}
+  {{if .Guided}}<script src="/setup-session.js" defer></script>{{end}}
+</head>
+<body{{if $.Guided}} class="direction-d"{{end}}>
+  {{if $.Guided}}{{template "dd-header" ""}}{{else}}{{template "navigation" .Nav}}{{end}}
+  <main class="{{if $.Guided}}dd-main dd-setup{{else}}wrap setup-page setup-form{{end}}" id="main">
+    {{if $.Guided}}
+      {{template "dd-steps" "Connect"}}
+    {{else}}
+      <h1 class="setup-title">Proxmox</h1>
+      <p><a class="button" href="/setup/resume">Return to setup</a></p>
+      {{if .Provider.SetupLabel}}<p class="setup-step">Setup · {{.Provider.SetupLabel}}</p>{{end}}
+    {{end}}
+    {{if .Provider.Error}}<p class="{{if $.Guided}}dd-alert{{end}}" role="alert">{{.Provider.Error}}</p>{{end}}
+    {{if .Provider.Target}}
+      {{with .Provider.Target}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
+        <h2>Provider connection</h2>
+        <p>Read-only and workload identities verified for {{.Node}}.</p>
+        <dl>
+          <div><dt>Workload VM ID</dt><dd>{{.VMID}}</dd></div>
+          <div><dt>Installer images</dt><dd>{{.ImageStorage}}</dd></div>
+          <div><dt>Future ISOs</dt><dd>{{if .ISOStorage}}{{.ISOStorage}}{{else}}Choose later{{end}}</dd></div>
+          <div><dt>VM disk storage</dt><dd>{{.DiskStorage}}</dd></div>
+          <div><dt>Network</dt><dd>{{.Bridge}}</dd></div>
+        </dl>
+      </section>
+      {{end}}
+      {{with .Provider.State.Job}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
+        <h2>{{.Review.Plan.Name}} · VM {{.Review.Plan.VMID}}</h2>
+        <dl>
+          <div><dt>Status</dt><dd>{{.Status}}</dd></div>
+          <div><dt>Static address</dt><dd>{{.Review.Plan.Address}} via {{.Review.Plan.Gateway}}</dd></div>
+          <div><dt>Operator</dt><dd>{{.Review.Plan.Operator}}</dd></div>
+          <div><dt>Debian image</dt><dd>{{.Review.Plan.ImageURL}}</dd></div>
+          <div><dt>SHA-512</dt><dd><code>{{.Review.Plan.ImageChecksum}}</code></dd></div>
+          <div><dt>Staged volume</dt><dd>{{.Review.ImageVolume}}</dd></div>
+          {{if .Phase}}<div><dt>Last phase</dt><dd>{{.Phase}}</dd></div>{{end}}
+          {{if .Task}}<div><dt>Last provider task</dt><dd>{{.Task}}</dd></div>{{end}}
+          {{if .HostKey}}<div><dt>Verified SSH host fingerprint</dt><dd><code>{{.HostFingerprint}}</code></dd></div>
+            <div><dt>SSH host public key</dt><dd><code>{{.HostKey}}</code></dd></div>{{end}}
+        </dl>
+        {{if .Detail}}<p>{{.Detail}}</p>{{end}}
+        {{if eq .Status "review"}}
+          <p>Oikela will stage the verified image, create the VM stopped, confirm its configuration, start it, then verify the guest over SSH using a separate controller key.</p>
+          <form method="post" action="{{$.Provider.SetupPath}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
+            <div class="setup-actions">
+              <button name="action" value="apply">Approve and create VM</button>
+              <button class="setup-secondary-action" name="action" value="discard-review">Discard review</button>
+            </div>
+          </form>
+        {{else if eq .Status "running"}}
+          <div data-workload-progress>
+            <p role="status" aria-live="polite"><span data-status>{{.Status}}</span> · <span data-phase>{{.Phase}}</span></p>
+            <p data-connection>Connecting to live progress…</p>
+            <noscript><p><a href="/proxmox">Refresh progress</a></p></noscript>
+          </div>
+        {{else if eq .Status "interrupted"}}
+          <form method="post" action="{{$.Provider.SetupPath}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            {{if .RetryBeforeSubmission}}
+              <input type="hidden" name="digest" value="{{.Review.Digest}}">
+              <button name="action" value="retry-before-submission">Review the same plan again</button>
+            {{else}}
+              <button name="action" value="reconcile">Check current VM state</button>
+            {{end}}
+          </form>
+        {{end}}
+      </section>
+      {{else}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}" id="workload-plan">
+        <h2>Plan your first workload</h2>
+        {{if and .Provider.RequiresReadiness (not (and .Provider.State.SiteReadiness .Provider.State.SiteReadiness.Ready))}}
+        <p>Check your network in Guided Setup before planning the test workload.</p>
+        <a href="/setup">Go to Guided Setup</a>
+        {{else}}
+        <p>Your Proxmox connection is ready. This optional step plans a separate Debian VM for a workload. It uses reserved VM number {{.Provider.Target.VMID}} and creates the VM only after you review and approve the plan.</p>
+        <details class="setup-details"{{if or .Provider.Error .Provider.State.SiteReadiness}} open{{end}}>
+          <summary>Enter workload details</summary>
+        <form method="post" action="{{$.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <p><label>Non-root operator username <input name="operator" required value="{{.Provider.Defaults.Get "operator"}}"></label></p>
+          <p><label>Operator Ed25519 public key <textarea name="public_key" required>{{.Provider.Defaults.Get "public_key"}}</textarea></label></p>
+          <p>Planned VM name <strong>{{.Provider.WorkloadName}}</strong>{{if .Provider.Network.CIDR}} on <strong>{{.Provider.Network.CIDR}}</strong>{{end}}.</p>
+          {{if and .Provider.State.SiteReadiness .Provider.State.SiteReadiness.Ready}}
+          <p>This plan uses <strong>{{.Provider.State.SiteReadiness.Address}}</strong>, the address you confirmed in Guided Setup.</p>
+          {{else}}
+          <p>Use Advanced setup to confirm a reserved static address, or confirm the complete list of addresses Oikela must avoid.</p>
+          <details class="setup-details setup-storage-editor"{{if .Provider.Error}} open{{end}}>
+            <summary>Advanced setup</summary>
+            <p><label>VM name <input name="name" placeholder="{{.Provider.WorkloadName}}" value="{{.Provider.Defaults.Get "name"}}"></label></p>
+            <p><label>IPv4 subnet <input name="network" placeholder="{{if .Provider.Network.CIDR}}{{.Provider.Network.CIDR}}{{else}}192.0.2.0/24{{end}}" value="{{or (.Provider.Defaults.Get "network") .Provider.Network.CIDR}}"></label></p>
+            <p><label>IPv4 gateway <input name="gateway" value="{{or (.Provider.Defaults.Get "gateway") .Provider.Network.Gateway}}"></label></p>
+            <p><label>Reserved IPv4 address (optional) <input name="address" placeholder="192.0.2.21" value="{{.Provider.Defaults.Get "address"}}"></label></p>
+            {{if .Provider.Network.DHCPRanges}}<p>Proxmox DHCP exclusions {{range .Provider.Network.DHCPRanges}}<code>{{.}}</code> {{end}}</p>{{end}}
+            <p><label>Additional addresses and ranges to avoid <textarea name="reservations">{{.Provider.Defaults.Get "reservations"}}</textarea></label></p>
+            <p><label><input name="allocation_confirmed" type="checkbox" value="yes"{{if eq (.Provider.Defaults.Get "allocation_confirmed") "yes"}} checked{{end}}> I confirmed the reserved address, or supplied all additional DHCP ranges and site reservations so Oikela can choose one.</label></p>
+          </details>
+          {{end}}
+          <button name="action" value="review">Review VM plan</button>
+        </form>
+        </details>
+        {{end}}
+      </section>
+      {{end}}
+    {{else if .Provider.State.EnrollmentPending}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}"><div class="dd-intro"><h1>Connection needs attention</h1></div>
+        {{if .Provider.Recovery}}
+        <p>Recover the connection to <strong>{{.Provider.Recovery.Target.Origin}}</strong> for {{.Provider.Recovery.Target.Node}} and workload VM {{.Provider.Recovery.Target.VMID}}.</p>
+        <p>Run these commands on the Proxmox host as root. They reuse the recorded users and roles.</p>
+        <h3>Create replacement tokens</h3>
+        <p>Skip this block if you already created these tokens and still have their values. Proxmox displays each value once.</p>
+        <pre class="setup-commands"><code>{{.Provider.Recovery.CreateCommands}}</code></pre>
+        <h3>Attach the recorded permissions</h3>
+        <pre class="setup-commands"><code>{{.Provider.Recovery.AssignCommands}}</code></pre>
+        <h3>Verify and save the tokens</h3>
+        <p>Copy each <code>value</code> from Proxmox into its matching field. The value is visible while you edit it and masked when you leave the field.</p>
+        <form method="post" action="{{$.Provider.SetupPath}}" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <fieldset>
+            <legend>Read-only identity</legend>
+            <label>Token ID <input name="audit_id" value="{{.Provider.Recovery.AuditTokenID}}" readonly></label>
+            <label>Token value <input name="audit_value" type="password" data-reveal-on-focus spellcheck="false" autocomplete="off" required></label>
+          </fieldset>
+          <fieldset>
+            <legend>Workload identity</legend>
+            <label>Token ID <input name="workload_id" value="{{.Provider.Recovery.WorkloadTokenID}}" readonly></label>
+            <label>Token value <input name="workload_value" type="password" data-reveal-on-focus spellcheck="false" autocomplete="off" required></label>
+          </fieldset>
+          <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="recover-enrollment">Verify and save replacement tokens</button>
+        </form>
+        {{else}}
+        <p>Check the recorded users, tokens, and grants in Proxmox before starting another enrollment.</p>
+        {{end}}
+        <details class="setup-details">
+          <summary>Show recorded changes</summary>
+          <ol>{{range .Provider.State.Enrollment}}<li>{{.}}</li>{{end}}</ol>
+        </details>
+      </section>
+    {{else if .Provider.Draft}}
+      {{$prior := .Provider.Draft.Preferences}}
+      {{$sameNode := eq $prior.Node .Provider.Draft.Target.Node}}
+      {{if not .Provider.Draft.Target.Node}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
+        <div class="dd-intro"><h1>Choose the computer Oikela should use</h1></div>
+        <form method="post" action="{{$.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+          <p><label>Proxmox host <select name="node" required>{{range .Provider.Draft.Nodes}}<option>{{.}}</option>{{end}}</select></label></p>
+          <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-node">Continue</button>
+        </form>
+      </section>
+      {{else if not .Provider.Draft.Target.DiskStorage}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
+        <div class="dd-intro"><h1>Choose a network for your home</h1></div>
+        <p>Choose an existing network. During the connection check, you can import an address plan or enter the reserved address yourself.</p>
+        <details class="setup-details" {{if .Provider.Draft.ManagedPreview}}open{{end}}>
+          <summary>Preview a dedicated network</summary>
+          <p>A reviewed host enrollment lets Oikela try a dedicated network with automatic rollback.</p>
+          <form method="post" action="{{$.Provider.SetupPath}}">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+            <label>Reserved IPv4 network <input name="delegated_network" required {{with .Provider.Draft.ManagedPreview}}value="{{.Subnet}}"{{end}}></label>
+            <button name="action" value="preview-managed-network">Preview network</button>
+          </form>
+          {{with .Provider.Draft.ManagedPreview}}
+          <dl><dt>Network</dt><dd>{{.Subnet}}</dd><dt>Gateway</dt><dd>{{.Gateway}}</dd><dt>Home address</dt><dd>{{.Household}}</dd></dl>
+          <p>Confirm with whoever manages your router that this range is reserved for Oikela.</p>
+          {{end}}
+          {{with .Provider.Draft.ManagedHostPhase}}
+          {{if eq . "not-started"}}<p>The enrolled host confirmed that the reviewed operation has not started.</p>
+          {{else if eq . "rolled-back"}}<p>The enrolled host confirmed that the managed segment was removed.</p>
+          {{else}}<p>The enrolled host has an unsettled managed network operation.</p>
+          <form method="post" action="{{$.Provider.SetupPath}}">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="draft" value="{{$.Provider.Draft.ID}}">
+            <input type="hidden" name="operation" value="{{$.Provider.Draft.ManagedOperation}}">
+            <p>Removing this trial also removes its test VM, if attached. Other networks and VMs are not part of this operation.</p>
+            <button name="action" value="cancel-managed-network">Remove trial network</button>
+          </form>{{end}}
+          {{end}}
+        </details>
+        <form method="post" action="{{$.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+          <p><label for="network-choice">Network</label>
+          <select id="network-choice" name="network_choice" required>
+            <option value="">Choose a network</option>
+            {{if eq .Provider.Draft.ManagedHostPhase "not-started"}}<option value="managed">Try the reviewed dedicated network</option>{{end}}
+            {{range .Provider.Draft.Networks}}
+              <option value="{{.Zone}}/{{.Bridge}}" {{if or (eq (len $.Provider.Draft.Networks) 1) (and $sameNode (eq .Zone $prior.Zone) (eq .Bridge $prior.Bridge))}}selected{{end}}>{{.Bridge}} ({{.Zone}})</option>
+            {{end}}
+          </select></p>
+          {{if eq .Provider.Draft.ManagedHostPhase "not-started"}}<p><label><input type="checkbox" name="reservation_reviewed" value="yes"> The network owner reserved the dedicated range for Oikela.</label></p>{{end}}
+          <details>
+            <summary>System storage and advanced settings</summary>
+            <p>Oikela suggests a system storage location and an available identifier.</p>
+            <p><label>System disk storage <select name="disk_storage" required>{{range $i, $disk := .Provider.Draft.Disks}}<option value="{{$disk.ID}}" {{if and $sameNode (eq $prior.DiskStorage $disk.ID)}}selected{{end}}>{{$disk.ID}} · {{$disk.FreeSpace}}{{if eq $i 0}} (most free space){{end}}</option>{{end}}</select></label></p>
+            <p><label>Workload number <input name="vmid" type="number" min="100" max="999999999" required value="{{.Provider.Draft.SuggestedID}}"></label></p>
+          </details>
+          <div class="dd-actions dd-end"><button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-site">Continue with this network</button></div>
+        </form>
+      </section>
+      {{else}}
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}"><div class="dd-intro"><h1>{{if .Provider.Draft.Target.ImageStorage}}Review how Oikela will prepare your home{{else}}Choose where setup files go{{end}}</h1></div>
+        {{if not .Provider.Draft.Target.ImageStorage}}
+        <p>Oikela needs a separate location for the setup files it needs to prepare your home. The choices below came from your hardware.</p>
+        <p>The recommended option for each purpose is the compatible location with the most free space.</p>
+        <form method="post" action="{{$.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+          <p><label>Installer images <select name="image_storage" required>
+            {{range $i, $store := .Provider.Draft.Stores}}<option value="{{$store.ID}}" {{if or (eq $store.ID $.Provider.Draft.Target.ImageStorage) (and (not $.Provider.Draft.Target.ImageStorage) $sameNode (eq $store.ID $prior.ImageStorage))}}selected{{end}}>{{$store.ID}} · {{$store.FreeSpace}}{{if eq $i 0}} (recommended){{end}}</option>{{end}}
+          </select></label></p>
+          {{if .Provider.Draft.ISOs}}
+          <details><summary>Optional storage settings</summary>
+          <p><label>Future ISOs <select name="iso_storage">
+            {{range $i, $store := .Provider.Draft.ISOs}}<option value="{{$store.ID}}" {{if or (eq $store.ID $.Provider.Draft.Target.ISOStorage) (and (not $.Provider.Draft.Target.ImageStorage) $sameNode (eq $store.ID $prior.ISOStorage))}}selected{{end}}>{{$store.ID}} · {{$store.FreeSpace}}{{if eq $i 0}} (recommended){{end}}</option>{{end}}
+            <option value="" {{if or (and .Provider.Draft.Target.ImageStorage (not .Provider.Draft.Target.ISOStorage)) (and (not .Provider.Draft.Target.ImageStorage) $sameNode (not $prior.ISOStorage))}}selected{{end}}>Choose later</option>
+          </select></label></p>
+          </details>
+          {{end}}
+          <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-staging">Review connection permissions</button>
+        </form>
+        {{if .Provider.Draft.Disks}}
+        <details class="setup-details setup-storage-editor">
+          <summary>Change VM disk location</summary>
+        <form method="post" action="{{$.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+          <input type="hidden" name="network_choice" value="{{.Provider.Draft.Target.Zone}}/{{.Provider.Draft.Target.Bridge}}">
+          <input type="hidden" name="vmid" value="{{.Provider.Draft.Target.VMID}}">
+          <p><label>Storage for VM disks <select name="disk_storage">{{range .Provider.Draft.Disks}}<option value="{{.ID}}" {{if eq .ID $.Provider.Draft.Target.DiskStorage}}selected{{end}}>{{.ID}} · {{.FreeSpace}}</option>{{end}}</select></label></p>
+          <button class="{{if $.Guided}}dd-button dd-secondary{{else}}setup-secondary-action{{end}}" name="action" value="select-site">Update disk location</button>
+        </form>
+        </details>
+        {{end}}
+        {{end}}
+        {{if .Provider.Draft.Target.ImageStorage}}
+        {{with .Provider.Draft}}
+        <div class="dd-options">
+          <section class="dd-option"><h2>Oikela will connect</h2><p>Computer <strong>{{.Target.Node}}</strong></p><p>System storage <strong>{{.Target.DiskStorage}}</strong></p><p>Setup files <strong>{{.Target.ImageStorage}}</strong></p></section>
+          <section class="dd-option"><h2>Oikela will preserve</h2><p>Your current applications, network and firewall settings.</p></section>
+          <section class="dd-option"><h2>Your responsibility</h2><p>Keep <strong>{{.Target.Bridge}}</strong> and its firewall under your control.</p></section>
+        </div>
+        {{with .ObservedNetwork}}
+        <details>
+          <summary>What Oikela found on this network</summary>
+          {{if .CIDR}}
+          <p>Proxmox reported {{.CIDR}}{{if .Gateway}} with gateway {{.Gateway}}{{end}}. Address reservations, firewall policy and workload connectivity still need to be verified.</p>
+          {{else}}
+          <p>Proxmox did not report a usable address range. The network owner will need to confirm address allocation.</p>
+          {{end}}
+        </details>
+        {{end}}
+        {{end}}
+        <p>{{if .Provider.Draft.Create}}Oikela will create two limited credentials. One reads inventory. The other is limited to the selected network, storage and preparation scope.{{else}}Oikela will verify that your existing credentials match these limits.{{end}} Your current applications, network and firewall settings stay as they are.</p>
+        <details class="setup-details">
+          <summary>See exact permissions</summary>
+        <section class="setup-grants" aria-labelledby="audit-grants-title">
+          <h3 id="audit-grants-title">Read only</h3>
+          <p>View the node, guest inventory, and selected storage.</p>
+          <dl>{{range .Provider.Draft.Target.AuditGrants}}
+            <div><dt>{{.Path}}</dt><dd><ul>{{range .Privileges}}<li><code>{{.}}</code></li>{{end}}</ul></dd></div>
+          {{end}}</dl>
+        </section>
+        <section class="setup-grants" aria-labelledby="workload-grants-title">
+          <h3 id="workload-grants-title">Workload</h3>
+          <p>Manage the reviewed VM using the selected network and storage.</p>
+          <dl>{{range .Provider.Draft.Target.ManagementGrants}}
+            <div><dt>{{.Path}}</dt><dd><ul>{{range .Privileges}}<li><code>{{.}}</code></li>{{end}}</ul></dd></div>
+          {{end}}</dl>
+        </section>
+        </details>
+        <form method="post" action="{{$.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+          <input type="hidden" name="reviewed_scope" value="{{.Provider.Draft.ReviewScope}}">
+          <input type="hidden" name="image_storage" value="{{.Provider.Draft.Target.ImageStorage}}">
+          <input type="hidden" name="iso_storage" value="{{.Provider.Draft.Target.ISOStorage}}">
+          <div class="{{if $.Guided}}dd-actions{{else}}setup-actions{{end}}">
+            <button class="{{if $.Guided}}dd-button dd-secondary{{else}}setup-secondary-action{{end}}" name="action" value="edit-storage">Change storage choices</button>
+            {{if .Provider.Draft.Create}}
+            <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="enroll">Approve connection permissions</button>
+            {{else}}
+            <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="enroll">Verify connection permissions</button>
+            {{end}}
+          </div>
+        </form>
+        {{end}}
+      </section>
+      {{end}}
+    {{else}}
+      <div class="dd-columns">
+      <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
+        <div class="dd-intro">
+          <h1>Connect Oikela to your home hardware</h1>
+          <p>Give Oikela permission to look for available computers, networks and storage. You can review the permissions before anything changes.</p>
+        </div>
+        <form method="post" action="{{$.Provider.SetupPath}}" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <p><label>Proxmox address <input name="origin" placeholder="pve.example:8006" required value="{{.Provider.Defaults.Get "origin"}}"></label></p>
+          <fieldset class="dd-auth-method">
+            <legend>Authorization path</legend>
+            <label class="dd-choice"><input type="radio" name="method" value="create" {{if ne (.Provider.Defaults.Get "method") "existing"}}checked{{end}}> Automatic setup</label>
+            <label class="dd-choice"><input type="radio" name="method" value="existing" {{if eq (.Provider.Defaults.Get "method") "existing"}}checked{{end}}> Use existing credentials</label>
+          </fieldset>
+          <div class="dd-auth-auto">
+            <div class="dd-info"><strong>Recommended: Automatic scoped access</strong><p>Sign in once as an administrator. Oikela uses this password to request setup access and does not save it.</p></div>
+            <div class="dd-pairs">
+              <label>Proxmox administrator (including realm) <input name="bootstrap_user" placeholder="root@pam" autocomplete="off"></label>
+              <label>Administrator password <input type="password" name="bootstrap_password" autocomplete="new-password"></label>
+            </div>
+            <details><summary>Use temporary administrator API token instead</summary>
+              <p><label>Administrator token ID and secret <input type="password" name="bootstrap_token" autocomplete="new-password" placeholder="user@realm!token=secret"></label></p>
+            </details>
+          </div>
+          <div class="dd-auth-existing">
+              <div class="dd-option"><strong>Use existing API credentials</strong><p>Oikela checks that both credentials match the scope you review.</p></div>
+              <p><label>Read-only token ID and secret <input type="password" name="audit" autocomplete="new-password" placeholder="user@realm!token=secret"></label></p>
+              <p><label>Workload token ID and secret <input type="password" name="workload" autocomplete="new-password" placeholder="user@realm!token=secret"></label></p>
+              <details><summary>Enter the scope for existing tokens</summary>
+                <p>Use the host, VM ID, network and disk storage authorized for these tokens.</p>
+          <p><label>Node <input name="node" value="{{.Provider.Defaults.Get "node"}}"></label></p>
+          <p><label>Reserved VM ID <input name="vmid" type="number" min="100" max="999999999" value="{{.Provider.Defaults.Get "vmid"}}"></label></p>
+          <p><label>SDN zone <input name="zone" value="{{.Provider.Defaults.Get "zone"}}"></label></p>
+          <p><label>Bridge or VNet <input name="bridge" value="{{.Provider.Defaults.Get "bridge"}}"></label></p>
+          <p><label>VM disk storage <input name="disk_storage" value="{{.Provider.Defaults.Get "disk_storage"}}"></label></p>
+              </details>
+            </div>
+          <div class="dd-actions dd-end"><button class="{{if $.Guided}}dd-button{{end}}" name="action" value="discover">Check connection</button></div>
+        </form>
+      </section>
+      <aside class="dd-panel dd-context">
+        <h2>Discovered hardware</h2>
+        <p>Oikela will show the computers, networks and storage it finds after you authorize a check.</p>
+        <p>Your existing applications and files stay in place.</p>
+      </aside>
+      </div>
+    {{end}}
+  </main>
+</body>
+</html>

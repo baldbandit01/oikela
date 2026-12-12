@@ -1,0 +1,341 @@
+package resident
+
+import (
+	"encoding/json"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"oikela/internal/proxmox"
+)
+
+func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
+	target := proxmox.EnrollmentTarget{Node: "home", VMID: 101, Zone: "localnetwork",
+		Bridge: "vmbr0", DiskStorage: "disks", ImageStorage: "images"}
+	grants := func(items []proxmox.Grant) map[string]map[string]int {
+		result := make(map[string]map[string]int)
+		for _, item := range items {
+			result[item.Path] = make(map[string]int)
+			for _, privilege := range item.Privileges {
+				if item.Path == "/vms" {
+					result[item.Path][privilege] = 1
+				} else {
+					result[item.Path][privilege] = 0
+				}
+			}
+		}
+		return result
+	}
+	var writes atomic.Int32
+	var inactive, firewallChanged atomic.Bool
+	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
+		var data any
+		switch {
+		case r.Method == "POST" && path == "/access/ticket":
+			data = map[string]string{"ticket": "PVE:fixture", "username": "root@pam", "CSRFPreventionToken": "provider-csrf"}
+		case r.Method == "GET" && path == "/nodes":
+			data = json.RawMessage(`[{"node":"home","status":"online"}]`)
+		case r.Method == "GET" && path == "/nodes/home/storage":
+			data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+		case r.Method == "GET" && path == "/nodes/home/network":
+			// Real PVE hides local bridges from identities without SDN.Use
+			// or SDN.Audit, even when they can read the node itself.
+			if strings.HasPrefix(r.Header.Get("Authorization"), "PVEAPIToken=oikela-audit-") {
+				data = []map[string]any{}
+				break
+			}
+			data = []map[string]any{{"iface": "vmbr0", "type": "bridge", "active": !inactive.Load(),
+				"cidr": "192.0.2.0/24", "gateway": "192.0.2.1"}}
+		case r.Method == "GET" && path == "/nodes/home/firewall/options":
+			data = map[string]any{"digest": "fixture-firewall", "disabled": false}
+		case r.Method == "GET" && path == "/nodes/home/firewall/rules":
+			data = []map[string]any{}
+			if firewallChanged.Load() {
+				data = []map[string]any{{"pos": 0, "action": "DROP", "type": "in"}}
+			}
+		case r.Method == "GET" && path == "/cluster/resources":
+			data = json.RawMessage(`[{"vmid":102,"node":"home","type":"qemu"}]`)
+		case r.Method == "GET" && path == "/nodes/home/qemu/102/config":
+			data = map[string]string{"ipconfig0": "ip=192.0.2.21/24,gw=192.0.2.1"}
+		case r.Method == "GET" && (path == "/cluster/sdn/vnets" || path == "/cluster/sdn/zones"):
+			data = json.RawMessage(`[]`)
+		case r.Method == "GET" && path == "/cluster/nextid":
+			data = "101"
+		case r.Method == "GET" && path == "/access/permissions":
+			scope := r.URL.Query().Get("path")
+			token := r.Header.Get("Authorization")
+			switch {
+			case scope != "":
+				data = map[string]map[string]int{scope: {"Sys.Modify": 1, "Realm.AllocateUser": 1, "User.Modify": 1, "Permissions.Modify": 1}}
+			case strings.HasPrefix(token, "PVEAPIToken=oikela-audit-"):
+				data = grants(target.AuditGrants())
+			case strings.HasPrefix(token, "PVEAPIToken=oikela-work-"):
+				data = grants(target.ManagementGrants())
+			default:
+				t.Errorf("unexpected permissions request")
+				w.WriteHeader(403)
+				return
+			}
+		case r.Method == "POST" && strings.HasSuffix(path, "/token/controller"):
+			writes.Add(1)
+			user := strings.TrimSuffix(strings.TrimPrefix(path, "/access/users/"), "/token/controller")
+			data = map[string]string{"full-tokenid": user + "!controller", "value": "fixture-token-value"}
+		case r.Method == "POST" && (path == "/access/users" || path == "/access/roles"),
+			r.Method == "PUT" && path == "/access/acl":
+			writes.Add(1)
+		default:
+			t.Errorf("unexpected provider request: %s %s", r.Method, path)
+			w.WriteHeader(404)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})}}
+	api.StartTLS()
+	defer api.Close()
+
+	dir := filepath.Join(t.TempDir(), "controller")
+	c := openFixture(t, dir)
+	defer c.Close()
+	target.Origin = api.URL
+	preferences, err := json.Marshal(proxmox.EnrollmentPreferences{
+		EnrollmentTarget: target,
+		ProviderCA:       pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), preferences); err != nil {
+		t.Fatal(err)
+	}
+	provider, err := openProvider(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer provider.cancel()
+
+	if origin := provider.view("", nil).Defaults.Get("origin"); origin != target.Origin {
+		t.Fatalf("installer-discovered hardware address lost before discovery: %q", origin)
+	}
+	code, err := PrepareClaim(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("OIKELA_GUIDED_BROWSER") != "" {
+		listener := loopbackTestListener(t)
+		host := listener.Addr().String()
+		assets, err := os.ReadFile("../operatorpreview/preview.css")
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := &httptest.Server{Listener: listener, Config: &http.Server{
+			Handler: handlerWithProvider(c, provider, host, "", "fixture", "../../brand/dist", assets),
+		}}
+		app.Start()
+		defer app.Close()
+		cmd := exec.Command("node", "guided_browser.mjs", app.URL)
+		cmd.Env = append(os.Environ(), "OIKELA_FIXTURE_CLAIM="+code)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("browser journey: %v\n%s", err, output)
+		} else {
+			t.Logf("%s", output)
+		}
+	} else {
+		const host = "localhost:18794"
+		handler := handlerWithProvider(c, provider, host, "", "fixture", "", nil)
+		var session *http.Cookie
+		send := func(method, path string, form url.Values) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(method, "http://"+host+path, strings.NewReader(form.Encode()))
+			req.Header.Set("Origin", "http://"+host)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			if session != nil {
+				req.AddCookie(session)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			return rec
+		}
+		post := func(path string, form url.Values, next string) {
+			t.Helper()
+			form.Set("csrf", "fixture")
+			res := send("POST", path, form)
+			if res.Code != 303 || res.Header().Get("Location") != next {
+				t.Fatalf("%s returned %d and redirected to %q\n%s", path, res.Code, res.Header().Get("Location"), res.Body)
+			}
+		}
+		claim := send("POST", "/claim", url.Values{"code": {code}})
+		password := regexp.MustCompile(`<code>([a-f0-9]{64})</code>`).FindStringSubmatch(claim.Body.String())
+		if claim.Code != 200 || len(password) != 2 {
+			t.Fatal("claim did not return setup recovery")
+		}
+		login := send("POST", "/auth/local", url.Values{"csrf": {"fixture"}, "password": {password[1]}})
+		if cookies := login.Result().Cookies(); login.Code != 303 || login.Header().Get("Location") != "/setup" || len(cookies) != 1 {
+			t.Fatal("setup sign-in failed")
+		} else {
+			session = cookies[0]
+		}
+
+		connect := send("GET", "/setup", nil)
+		if connect.Header().Get("Location") != "/proxmox/setup/connect" {
+			t.Fatal("setup did not resume at the next required action")
+		}
+		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {api.URL},
+			"bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
+		draft := provider.view("", nil).Draft.ID
+		post("/proxmox/setup/placement", url.Values{"action": {"preview-managed-network"}, "draft": {draft},
+			"delegated_network": {"10.244.6.0/28"}}, "/proxmox/setup/placement")
+		preview := send("GET", "/proxmox/setup/placement", nil)
+		if preview.Code != 200 || !strings.Contains(preview.Body.String(), "10.244.6.2") || writes.Load() != 0 {
+			t.Fatalf("managed network preview did not show the proposed address without changes: %d", preview.Code)
+		}
+		post("/proxmox/setup/placement", url.Values{"action": {"select-site"}, "draft": {draft}, "vmid": {"101"},
+			"disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}}, "/proxmox/setup/storage")
+		post("/proxmox/setup/storage", url.Values{"action": {"select-staging"}, "draft": {draft}, "image_storage": {"images"}},
+			"/proxmox/setup/review")
+		if writes.Load() != 0 {
+			t.Fatal("provider configuration changed before explicit approval")
+		}
+		// Simulate the temporary authorization timer expiring. The saved plan
+		// remains a preference and must be reviewed under fresh authorization.
+		provider.mu.Lock()
+		provider.draft = nil
+		provider.mu.Unlock()
+		saved := provider.view("", nil)
+		if saved.Defaults.Get("origin") != api.URL || saved.Defaults.Get("method") != "create" {
+			t.Fatal("temporary authorization loss discarded the connection choices")
+		}
+		data, err := os.ReadFile(filepath.Join(dir, setupChoicesFile))
+		if err != nil || strings.Contains(string(data), "fixture-password") || strings.Contains(string(data), "fixture-token-value") {
+			t.Fatal("connection preferences did not preserve the credential boundary")
+		}
+		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {api.URL},
+			"bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
+		fresh := provider.view("", nil).Draft
+		if fresh.ID == draft || fresh.Preferences.DiskStorage != "disks" || fresh.Preferences.Bridge != "vmbr0" ||
+			fresh.Preferences.ImageStorage != "images" || fresh.Preferences.VMID != 101 || writes.Load() != 0 {
+			t.Fatal("reauthorization did not preserve choices or required review")
+		}
+		draft = fresh.ID
+		post("/proxmox/setup/placement", url.Values{"action": {"select-site"}, "draft": {draft}, "vmid": {"101"},
+			"disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}}, "/proxmox/setup/storage")
+		post("/proxmox/setup/storage", url.Values{"action": {"select-staging"}, "draft": {draft}, "image_storage": {"images"}},
+			"/proxmox/setup/review")
+		review := send("GET", "/proxmox/setup/review", nil)
+		if review.Code != 200 || !strings.Contains(review.Body.String(), "See exact permissions") {
+			t.Fatal("review did not show the approved scope")
+		}
+		reviewed := regexp.MustCompile(`name="reviewed_scope" value="([^"]+)"`).FindStringSubmatch(review.Body.String())
+		if len(reviewed) != 2 {
+			t.Fatal("review did not bind approval to the visible scope")
+		}
+		approval := url.Values{"action": {"enroll"}, "draft": {draft}, "image_storage": {"images"}, "csrf": {"fixture"}}
+		approval.Set("reviewed_scope", "stale")
+		if rejected := send("POST", "/proxmox/setup/review", approval); rejected.Code != 409 || writes.Load() != 0 {
+			t.Fatal("stale scope triggered provider writes")
+		}
+		approval.Set("reviewed_scope", reviewed[1])
+		post("/proxmox/setup/review", approval, "/setup")
+		if writes.Load() == 0 {
+			t.Fatal("approval did not create credentials")
+		}
+		checkpoint := send("GET", "/setup", nil)
+		if body := checkpoint.Body.String(); checkpoint.Code != 200 ||
+			!strings.Contains(body, "Hardware connection saved") || !strings.Contains(body, "still pending") ||
+			strings.Contains(body, "fixture-token-value") {
+			t.Fatal("checkpoint did not report the verified boundary safely")
+		}
+		if blocked := send("POST", "/proxmox", url.Values{"csrf": {"fixture"}, "action": {"review"}}); blocked.Code != 409 ||
+			!strings.Contains(blocked.Body.String(), "complete the guided network check") {
+			t.Fatal("workload review was able to bypass guided readiness")
+		}
+		providerWrites := writes.Load()
+		form := url.Values{"address": {"192.0.2.21"}, "reserved": {"yes"}, "owner_checked": {"yes"}}
+		if rejected := send("POST", "/setup", form); rejected.Code != 403 {
+			t.Fatal("accepted check without CSRF protection")
+		}
+		post("/setup", form, "/setup#readiness-result")
+		conflict := send("GET", "/setup", nil)
+		if body := conflict.Body.String(); !strings.Contains(body, "Your network needs a check") ||
+			!strings.Contains(body, "Another guest already uses this address") || strings.Contains(body, "Review a test workload") {
+			t.Fatal("conflicting address did not produce an actionable result")
+		}
+		form.Set("reviewed_firewall", provider.view("", nil).State.SiteReadiness.Firewall)
+		form.Set("address", "192.0.2.20")
+		form.Del("owner_checked")
+		post("/setup", form, "/setup#readiness-result")
+		if result := provider.view("", nil).State.SiteReadiness; result.Ready {
+			t.Fatal("marked ready before the owner confirmed firewall and recovery")
+		}
+		form.Set("owner_checked", "yes")
+		inactive.Store(true)
+		post("/setup", form, "/setup#readiness-result")
+		inactive.Store(false)
+		if result := provider.view("", nil).State.SiteReadiness; result.Ready {
+			t.Fatal("marked ready while the selected network was inactive")
+		}
+		post("/setup", form, "/setup#readiness-result")
+		ready := send("GET", "/setup", nil)
+		if body := ready.Body.String(); ready.Code != 200 || !strings.Contains(body, "Connection checks passed") ||
+			!strings.Contains(body, "End-to-end connectivity still needs to be verified") || !strings.Contains(body, "Owner confirmed") {
+			t.Fatal("passed results omitted the remaining connectivity boundary")
+		}
+		site := provider.view("", nil).State.SiteReadiness
+		firewallChanged.Store(true)
+		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+			t.Fatal("workload recheck accepted drift in the host firewall")
+		}
+		post("/setup", form, "/setup#readiness-result")
+		changed := provider.view("", nil).State.SiteReadiness
+		if changed.Ready || changed.Input.OwnerChecked {
+			t.Fatal("a changed firewall retained the previous owner confirmation")
+		}
+		firewallChanged.Store(false)
+		if err := provider.credentials.recheckSite(t.Context(), site); err != nil {
+			t.Fatalf("recheck rejected an unchanged site: %v", err)
+		}
+		form.Set("reviewed_firewall", changed.Firewall)
+		post("/setup", form, "/setup#readiness-result")
+		form.Set("reviewed_firewall", provider.view("", nil).State.SiteReadiness.Firewall)
+		post("/setup", form, "/setup#readiness-result")
+		adopt := url.Values{"network_mode": {"adopt"}, "network_plan": {"192.0.2.20/24 192.0.2.1 192.0.2.100-192.0.2.200"},
+			"owner_checked": {"yes"}, "adopt_reserved": {"yes"}, "reviewed_firewall": {provider.view("", nil).State.SiteReadiness.Firewall}}
+		post("/setup", adopt, "/setup#readiness-result")
+		result := provider.view("", nil).State.SiteReadiness
+		if result.Ready || result.Input.Mode != "adopt" {
+			t.Fatal("changing network mode did not require a fresh review")
+		}
+		adopt.Set("reviewed_firewall", result.Firewall)
+		post("/setup", adopt, "/setup#readiness-result")
+		result = provider.view("", nil).State.SiteReadiness
+		if !result.Ready || result.Address != "192.0.2.20/24" || result.Input.Exclusions != "192.0.2.100-192.0.2.200" {
+			t.Fatalf("adopted address plan was not verified and saved: %+v", result)
+		}
+		if got := send("GET", "/setup", nil); !strings.Contains(got.Body.String(), adopt.Get("network_plan")) {
+			t.Fatal("returning to setup lost the imported network plan")
+		}
+		if writes.Load() != providerWrites {
+			t.Fatal("independently managed readiness wrote provider configuration")
+		}
+	}
+	reopened, err := openProvider(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.cancel()
+	view := reopened.view("", nil)
+	if view.Target == nil || *view.Target != target {
+		t.Fatalf("verified connection did not survive reopening: %+v", view.Target)
+	}
+	if result := view.State.SiteReadiness; !result.matches(target) || !result.Ready || result.Address != "192.0.2.20/24" {
+		t.Fatalf("readiness did not survive reopening: %+v", result)
+	}
+}

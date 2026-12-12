@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .Password}}Save your setup recovery password{{else}}Claim your installation{{end}} · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+</head>
+<body class="direction-d">
+  {{if .Password}}{{template "dd-header" ""}}{{else}}{{template "dd-header" "claim"}}{{end}}
+  <main class="dd-main">
+    {{template "dd-steps" "Claim"}}
+    <div class="dd-columns">
+      <section class="dd-panel" aria-labelledby="claim-title">
+      {{if .Password}}
+        <div class="dd-intro">
+          <h1 id="claim-title">Save your setup recovery password</h1>
+          <p>Save this password somewhere secure, such as a password manager you can open on another device. This is the only time Oikela shows it.</p>
+        </div>
+        <dl class="dd-secret claim-credentials">
+          <dt>Setup recovery password</dt>
+          <dd id="setup-recovery-password"><code>{{.Password}}</code></dd>
+        </dl>
+        <div class="dd-field">
+          <button type="button" hidden id="copy-recovery">Copy password</button>
+          <button type="button" hidden id="download-recovery">Download recovery information</button>
+          <p id="copy-status" role="status"></p>
+          <p class="dd-helper">The download contains your sensitive setup password. Keep it somewhere secure and delete it when permanent recovery is established.</p>
+        </div>
+        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        <div class="dd-actions">
+          <p>Keep the browser address from your installer.</p>
+          {{if .Error}}<a class="dd-button" href="/auth/local">Reconnect to setup</a>{{else}}<a class="dd-button" href="/setup">Continue setup</a>{{end}}
+        </div>
+      {{else}}
+        <div class="dd-intro">
+          <span class="dd-badge">Oikela is installed and ready to claim</span>
+          <h1 id="claim-title" class="dd-display">Claim your installation</h1>
+          <p id="claim-help">Paste the 32-character claim code shown in your terminal to prove you’re the owner and begin setting up your digital home.</p>
+        </div>
+        <form class="dd-form" action="/claim" method="post">
+          <div class="dd-field">
+            <label for="claim-code">32-Character Claim Code</label>
+            <input class="dd-claim-code" id="claim-code" name="code" type="text" required maxlength="128" autocomplete="off"
+              spellcheck="false" autocapitalize="none" placeholder="Paste your claim code" aria-describedby="claim-help claim-note{{if .Error}} claim-error{{end}}"{{if .Error}} aria-invalid="true"{{end}}>
+            {{if .Error}}<p id="claim-error" class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+            <p class="dd-helper" id="claim-note">The code expires 15 minutes after the installer issues it.</p>
+          </div>
+          <div class="dd-actions">
+            <p>Connected to: {{.Host}}</p>
+            <button class="dd-button" type="submit">Claim Installation</button>
+          </div>
+        </form>
+      {{end}}
+      </section>
+      <aside class="dd-panel dd-context">
+        {{if .Password}}
+        <h2>Temporary vs. permanent recovery</h2>
+        <p>Use this password to come back to setup on this installation.</p>
+        <p>Permanent owner access and recovery for a lost installation are separate steps.</p>
+        {{else}}
+        <h2>What happens next</h2>
+        <ul>
+          <li><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 8a4 4 0 1 1-1 2.7L5 20H2v-3l9-9a4 4 0 0 1 4 0Z"/><circle cx="16" cy="9" r=".6"/></svg><span>You’ll receive a temporary setup recovery password in case your browser closes.</span></li>
+          <li><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 8 4v6c0 4-4 8-8 10-4-2-8-6-8-10V6l8-4Z"/><path d="m8 12 3 3 5-6"/></svg><span>We’ll connect to your home hardware and check what it needs for a safe, private network.</span></li>
+          <li><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m2 11 10-8 10 8M5 9v12h14V9M10 21v-7h4v7"/></svg><span>Then you’ll name your home, protect it, and move in.</span></li>
+        </ul>
+        {{end}}
+      </aside>
+    </div>
+  </main>
+{{if .Password}}<script src="/setup-secrets.js"></script>{{end}}
+</body>
+</html>

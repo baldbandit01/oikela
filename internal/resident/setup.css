@@ -1,0 +1,110 @@
+.setup-form form { display: grid; gap: var(--oikela-space-4); }
+.setup-form form > p { margin: 0; }
+.setup-form label { display: grid; gap: var(--oikela-space-2); font-weight: var(--oikela-semibold); }
+.setup-form label:has(input:is([type="radio"], [type="checkbox"])) {
+  display: flex;
+  align-items: flex-start;
+  min-block-size: 2rem;
+  cursor: pointer;
+}
+.setup-form input:is([type="radio"], [type="checkbox"]) {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex: 0 0 1rem;
+  margin: 0.28em 0 0;
+  accent-color: var(--oikela-focus);
+}
+.setup-form input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]),
+.setup-form select, .setup-form textarea {
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--oikela-space-2) var(--oikela-space-3);
+  border: 1px solid var(--oikela-muted);
+  border-radius: var(--oikela-radius-small);
+  background: var(--oikela-page);
+  color: var(--oikela-text);
+  font: inherit;
+}
+.setup-form textarea { min-block-size: 4.5rem; resize: vertical; }
+.setup-form button { justify-self: start; }
+.setup-form fieldset {
+  display: grid;
+  gap: var(--oikela-space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--oikela-space-4);
+  border: 1px solid var(--oikela-line);
+  border-radius: var(--oikela-radius-medium);
+}
+.setup-form legend { padding-inline: var(--oikela-space-2); }
+.setup-form details > :not(summary) { margin-block-start: var(--oikela-space-3); }
+.setup-form a:not(.claim-action) { color: var(--oikela-link); text-decoration: underline; }
+.setup-form code { overflow-wrap: anywhere; }
+.setup-details { margin-block-start: var(--oikela-space-5); }
+.setup-actions { display: flex; align-items: center; gap: var(--oikela-space-4); flex-wrap: wrap; }
+.setup-actions .claim-action { margin-block-start: 0; }
+.setup-page { max-width: 55rem; }
+.setup-page .setup-title { margin-block: var(--oikela-space-6) var(--oikela-space-3); font-size: var(--oikela-size-title); }
+.setup-step { color: var(--oikela-muted); margin-block-end: var(--oikela-space-4); }
+.setup-page .detail-section {
+  padding: clamp(1rem, 4vw, 2rem);
+  margin-block: var(--oikela-space-5);
+  border: 1px solid var(--oikela-line);
+  border-radius: var(--oikela-radius-large);
+  background: var(--oikela-surface);
+}
+.setup-page .detail-section > h2 { margin-block: 0 var(--oikela-space-3); }
+.setup-page.setup-form form { margin-block-start: var(--oikela-space-4); }
+.setup-page.setup-form form + form { margin-block-start: var(--oikela-space-6); }
+.setup-page [role="alert"] { color: var(--oikela-error); }
+
+.setup-form input::placeholder { color: var(--oikela-muted); opacity: 1; }
+
+.setup-commands {
+  overflow-x: auto;
+  padding: var(--oikela-space-4);
+  border: 1px solid var(--oikela-line);
+  border-radius: var(--oikela-radius-small);
+  background: var(--oikela-page);
+}
+.setup-commands code { overflow-wrap: normal; }
+
+.account-heading {
+  margin-block: var(--oikela-space-6) var(--oikela-space-2);
+  color: var(--oikela-heading);
+  font: var(--oikela-semibold) var(--oikela-size-subheading)/var(--oikela-leading-heading) var(--oikela-display);
+}
+
+.setup-storage-editor {
+  margin-block-start: var(--oikela-space-6);
+  padding-block-start: var(--oikela-space-4);
+  border-block-start: 1px solid var(--oikela-line);
+}
+.setup-actions button { min-height: 2.75rem; }
+.setup-form button.setup-secondary-action {
+  border: 1px solid var(--oikela-line);
+  background: transparent;
+  color: var(--oikela-text);
+}
+.setup-form button.setup-secondary-action:hover { background: var(--oikela-alternate); }
+.setup-grants {
+  margin-block-start: var(--oikela-space-6);
+  padding-block-start: var(--oikela-space-4);
+  border-block-start: 1px solid var(--oikela-line);
+}
+.setup-grants h3 { margin-block: 0 var(--oikela-space-2); }
+.setup-grants dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--oikela-space-4) var(--oikela-space-5);
+}
+.setup-grants dt { overflow-wrap: anywhere; }
+.setup-grants dd ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oikela-space-1) var(--oikela-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.release-notes { white-space: pre-wrap; overflow-wrap: anywhere; }

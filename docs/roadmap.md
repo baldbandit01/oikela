@@ -1,0 +1,121 @@
+# Roadmap
+
+Adopted 2026-12-02. [Strategy](product-strategy.md) owns capability
+priorities; [status](status.md) owns current evidence. These dependency gates leave schedules, releases and support commitments open.
+Use narrow vertical journeys without treating a partial demo as production.
+
+Use this roadmap for development sequencing and milestone acceptance gates.
+See [implementation status](status.md) for the latest capability and
+qualification evidence.
+
+## Capability readiness
+
+The roadmap tracks dependency gates. If a downstream outcome needs a shared
+capability whose requirements, implementation, or evidence are missing, record
+the gap in the foundational milestone that owns it. Update its acceptance
+criteria and exercise the shared capability before advancing downstream.
+Application-specific workarounds do not qualify shared capabilities. Record
+the exact environment, scope, failure and recovery evidence for each gate.
+
+| Gate | Outcome and dependencies | Exit evidence |
+|---|---|---|
+| M0 Foundation | Offline inventory, reference profile, Go controller and recovery artifacts | Deterministic plans, conflict/retry fixtures and reviewed artifact integrity; historical evidence exists. |
+| M1 Controller enrollment and browser handoff | Supported Proxmox API, eligible native storage and network, and temporary infrastructure authority | One guided CLI command on a prepared fresh site discovers choices, creates and verifies the controller VM through the API, pins its first-boot identity, and opens a trusted browser claim. Demonstrate expired or replayed claim denial and recovery from an interrupted request. Complete site setup in the app. |
+| M2 Fresh workloads | M1; owner-confirmed fresh-image ADR, approved scoped provider enrollment, storage/network availability | Independently create fresh VM and unprivileged LXC; verify exact image provenance, first boot, identity, access, denied scope, repeat/recovery, cleanup and revocation. Diskless rehearsal is not completion. |
+| M3a Resident controller foundation | M2 evidence; evaluate existing Go controller before adding components. Start with a simple modular controller. | Minimum durable inventory and operation lifecycle, administrator OIDC linking after local authentication, independent local recovery, denied household identity and attributed sign-in audit. Qualify distinct administrator accounts, credential rotation and revocation, shared guest management identity, secret handling, and restart reconciliation before handing those capabilities to dependent applications. Evaluate embedded persistence and independent configuration recovery. Database, Git-backed desired state and permanent guest agent remain open. |
+| M3b Integrated operator experience | Overlaps M3a as controller evidence and actions become available. Extend the experimental operator preview. | Walk through setup as an operator with no provider CLI experience. Show discovered choices, plain-language guidance for unavailable prerequisites, actual progress, failure, retry and recovery. Use a lightweight disposable reference workload for the full lifecycle. Surface technical details where useful and keep the primary journey focused on household ownership and management. |
+| M4 Managed Photos | M3a and M3b demonstrated; qualified workload/config update path, selected integration/storage/identity/DNS/secrets/protection | Native AMD64 Immich database extension, service deployment, local and remote phone upload, identity/access denial, responsive health, backup and clean restore, detach/export. No production-ready result before protection. |
+| M5 Photo Import | M4 and qualified Immich-Bridge app/runner/processor images from same revision | Synthetic Takeout, scoped destination and read-only source, bounded staging, interruption/resume, duplicate/album/metadata and report checks. Source remains intact. |
+| M6 Household use | M4–M5; stable identity, managed DNS, protected remote access | Invitations, groups, endpoint onboarding, service use away from home, certificate renewal, tenant separation and denied access; nontechnical usability. |
+| M7 Ownership lifecycle | All earlier capabilities; version promotion, desired state, independent configuration recovery, succession trust | Backups monitored and restored, upgrade/rollback, storage interruption, drift/adopt/restore/detach, portable export and successor recovery. Qualify specific supported profile before release approval. |
+
+Site preparation, workload provisioning, and the controller lifecycle
+supply capabilities needed by the core household journey. The following
+approved refinement governs the sequencing of core and optional application
+work. The engineering gates above and operational authorization remain
+separate.
+
+## Onboarding refinement sequence (owner approved 2026-12-09)
+
+The [accepted decision](decisions/adr-onboarding-refinement.md) supersedes
+application-required onboarding. Preserve the existing qualified private
+Photos scenario, then correct persistent setup state and completion; separate
+core platform provisioning/protection from optional app operations; refine
+owner identity and independent recovery; qualify network modes, addressing/TLS
+and backup options; consolidate consumer interactions and exercise the complete
+core and independent application lifecycle. The M4 Photos gate now follows
+completed core onboarding; its failure must not compromise core. Existing
+qualification gates remain in force within their scope.
+
+## M1 site preparation
+
+Qualify two starting points on a supported, already-installed Proxmox node.
+The prepared-site path discovers and reuses eligible storage, networking and
+access. The unconfigured-site path identifies missing prerequisites and
+offers a reviewed plan to fill them. Installing Proxmox itself remains
+outside this gate.
+
+- Storage discovery identifies compatible disk storage and a separate image
+  staging location. When no eligible datastore exists, propose native
+  storage on a reviewed location with enough room, or explain the exact
+  dependency that prevents safe setup. Verify that the same setup can be
+  run again and that cleanup affects only resources it created.
+- Network planning identifies a usable existing network or proposes the
+  missing network, routing, address allocation and firewall policy. Verify
+  management reachability, guest access, static address persistence,
+  denied unintended access and safe recovery without locking out the
+  administrator. Preserve existing site policy on the reuse path.
+- Address allocation uses a trusted source for the network prefix, gateway,
+  reserved ranges, DHCP pools and existing assignments. Read native SDN/IPAM
+  data where available and use a configured authority for external DHCP/IPAM.
+  Reserve and revalidate a static address safely across concurrent requests
+  and retries. Surface incomplete authority before approval. A quiet address
+  and a scan of guest configuration alone do not establish that it is free.
+- The disposable workload validation builds its reviewed plan from the
+  enrolled site, available storage, a generated name and a reserved address.
+  Ask for the non-root operator name and Ed25519 public key. Put optional
+  overrides behind the review. Verify the discoverable path without manual
+  subnet, gateway, DHCP range, storage or VM ID entry.
+- Both paths must reach a trusted browser claim from a nontechnical
+  operator's workstation. Verify the temporary authorization, host-key
+  trust and browser transport alongside missing-prerequisite feedback.
+  A successful prepared-site run does not qualify unconfigured-site
+  provisioning.
+- Qualify a direct controller HTTPS origin behind an administrator-selected
+  reverse proxy. Define trusted proxy and listener boundaries, carry the
+  external origin through cookie, same-origin and OIDC checks, and retain
+  an independent local recovery route. The current loopback browser tunnel
+  qualifies enrollment only.
+
+## Explicitly later / candidate work
+
+- Consumer installer and bare-metal Proxmox unattended install; first target
+  is preinstalled Proxmox, Linux AMD64. Other infrastructure providers, NAS
+  (Unraid/TrueNAS), single-host Compose and hybrid/multi-node portability are
+  design candidates, not qualified offerings.
+- Broader carrier NAT, dynamic IP, IPv6 and blocked-inbound profiles remain
+  candidates. The isolated outbound relay evidence is recorded in
+  [implementation status](status.md). Preserve a stable household namespace
+  under the [approved addressing refinement](decisions/adr-onboarding-refinement.md).
+  The initial one-public-IP architecture remains a reference profile.
+- Files/Nextcloud and separate Collabora after storage/restore qualification;
+  other capabilities (passwords, documents, calendar, etc.) are candidates,
+  not the first release backlog. Tenant service roadmaps govern their own deployments.
+- Agent only if supported APIs/declarative configuration prove insufficient;
+  final adapter schema, Git-backed desired state, secrets backend and
+  release-promotion mechanism are open.
+- Hosted service and pricing, optional encrypted configuration-recovery service,
+  final licensing, broad support/customization policy and universal migration
+  semantics are unresolved. Kopia is reference default; Restic alternative is
+  contingent on backend/append-only qualification.
+- Nested Proxmox qualification requires a separately authorized testbed and
+  reviewed device and network capacity. Synthetic and software-emulated
+  tests cover narrow local behaviors. Compare native qualification results
+  and remaining provider gates in [implementation status](status.md).
+  Production host firewall and external TLS changes remain separate work.
+- Retirement of historical controllers, migration of the historical tenant and
+  infrastructure changes require separate permission and verification.
+
+See [decision register](decisions/README.md) for review questions, and original
+discovery §§28–29 for deliberately unselected OS/container/cluster technologies,
+final provider choices, legal liability and MVP scope.

@@ -1,0 +1,999 @@
+{
+  "version": "1.0.0",
+  "assets": [
+    {
+      "path": "css/tokens.css",
+      "purpose": "Theme tokens and font faces",
+      "format": "css",
+      "provenance": "tokens.json",
+      "usage": "Website and application UI",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "fonts/dm-sans-OFL.txt",
+      "purpose": "Typeface or license",
+      "format": "txt",
+      "provenance": "Google Fonts upstream",
+      "usage": "Local font rendering or redistribution license",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "fonts/dm-sans.woff2",
+      "purpose": "Typeface or license",
+      "format": "woff2",
+      "provenance": "Google Fonts upstream",
+      "usage": "Local font rendering or redistribution license",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "fonts/noto-sans-OFL.txt",
+      "purpose": "Typeface or license",
+      "format": "txt",
+      "provenance": "Google Fonts upstream",
+      "usage": "Local font rendering or redistribution license",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "fonts/noto-sans-greek.woff2",
+      "purpose": "Typeface or license",
+      "format": "woff2",
+      "provenance": "Google Fonts upstream",
+      "usage": "Local font rendering or redistribution license",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "fonts/outfit-OFL.txt",
+      "purpose": "Typeface or license",
+      "format": "txt",
+      "provenance": "Google Fonts upstream",
+      "usage": "Local font rendering or redistribution license",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "fonts/outfit.woff2",
+      "purpose": "Typeface or license",
+      "format": "woff2",
+      "provenance": "Google Fonts upstream",
+      "usage": "Local font rendering or redistribution license",
+      "color": "n/a",
+      "background": "n/a"
+    },
+    {
+      "path": "icons/calendar.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/code.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/feather.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/files.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/key.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/media.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/more.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/notes.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/people.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/photos.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "icons/recipes.svg",
+      "purpose": "Interface icon",
+      "format": "svg",
+      "provenance": "icons.json",
+      "usage": "Capability or principle",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "path": "logos/horizontal-black.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "black",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-color.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "color",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-dark.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "dark",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-lagoon.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "lagoon",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-tagline-black.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "black",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-tagline-color.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "color",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-tagline-dark.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "dark",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-tagline-lagoon.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "lagoon",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-tagline-white.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "white",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/horizontal-white.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "white",
+      "background": "transparent",
+      "viewBox": "0 0 645 211"
+    },
+    {
+      "path": "logos/stacked-black.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "black",
+      "background": "transparent",
+      "viewBox": "0 0 419 350"
+    },
+    {
+      "path": "logos/stacked-color.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "color",
+      "background": "transparent",
+      "viewBox": "0 0 419 350"
+    },
+    {
+      "path": "logos/stacked-dark.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "dark",
+      "background": "transparent",
+      "viewBox": "0 0 419 350"
+    },
+    {
+      "path": "logos/stacked-lagoon.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "lagoon",
+      "background": "transparent",
+      "viewBox": "0 0 419 350"
+    },
+    {
+      "path": "logos/stacked-tagline-black.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "black",
+      "background": "transparent",
+      "viewBox": "0 0 419 385"
+    },
+    {
+      "path": "logos/stacked-tagline-color.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "color",
+      "background": "transparent",
+      "viewBox": "0 0 419 385"
+    },
+    {
+      "path": "logos/stacked-tagline-dark.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "dark",
+      "background": "transparent",
+      "viewBox": "0 0 419 385"
+    },
+    {
+      "path": "logos/stacked-tagline-lagoon.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "lagoon",
+      "background": "transparent",
+      "viewBox": "0 0 419 385"
+    },
+    {
+      "path": "logos/stacked-tagline-white.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "white",
+      "background": "transparent",
+      "viewBox": "0 0 419 385"
+    },
+    {
+      "path": "logos/stacked-white.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "white",
+      "background": "transparent",
+      "viewBox": "0 0 419 350"
+    },
+    {
+      "path": "logos/symbol-black.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "black",
+      "background": "transparent",
+      "viewBox": "0 0 211 211"
+    },
+    {
+      "path": "logos/symbol-color.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "color",
+      "background": "transparent",
+      "viewBox": "0 0 211 211"
+    },
+    {
+      "path": "logos/symbol-dark.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "dark",
+      "background": "transparent",
+      "viewBox": "0 0 211 211"
+    },
+    {
+      "path": "logos/symbol-lagoon.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "lagoon",
+      "background": "transparent",
+      "viewBox": "0 0 211 211"
+    },
+    {
+      "path": "logos/symbol-white.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "white",
+      "background": "transparent",
+      "viewBox": "0 0 211 211"
+    },
+    {
+      "path": "logos/wordmark-black.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "black",
+      "background": "transparent",
+      "viewBox": "0 0 2568 775"
+    },
+    {
+      "path": "logos/wordmark-color.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "color",
+      "background": "transparent",
+      "viewBox": "0 0 2568 775"
+    },
+    {
+      "path": "logos/wordmark-dark.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "dark",
+      "background": "transparent",
+      "viewBox": "0 0 2568 775"
+    },
+    {
+      "path": "logos/wordmark-lagoon.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "lagoon",
+      "background": "transparent",
+      "viewBox": "0 0 2568 775"
+    },
+    {
+      "path": "logos/wordmark-white.svg",
+      "purpose": "Logo vector",
+      "format": "svg",
+      "provenance": "soft-spiral.svg and wordmark.json",
+      "usage": "Scalable identity",
+      "color": "white",
+      "background": "transparent",
+      "viewBox": "0 0 2568 775"
+    },
+    {
+      "path": "platform/apple-touch-icon.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        180,
+        180
+      ]
+    },
+    {
+      "path": "platform/favicon-16.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        16,
+        16
+      ]
+    },
+    {
+      "path": "platform/favicon-32.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        32,
+        32
+      ]
+    },
+    {
+      "path": "platform/favicon-48.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        48,
+        48
+      ]
+    },
+    {
+      "path": "platform/favicon.ico",
+      "purpose": "Platform identity",
+      "format": "ico",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        48,
+        48
+      ]
+    },
+    {
+      "path": "platform/favicon.svg",
+      "purpose": "Platform identity",
+      "format": "svg",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "viewBox": "0 0 211 211"
+    },
+    {
+      "path": "platform/icon-192.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        192,
+        192
+      ]
+    },
+    {
+      "path": "platform/icon-512.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        512,
+        512
+      ]
+    },
+    {
+      "path": "platform/maskable-192.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        192,
+        192
+      ]
+    },
+    {
+      "path": "platform/maskable-512.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        512,
+        512
+      ]
+    },
+    {
+      "path": "platform/profile.png",
+      "purpose": "Platform identity",
+      "format": "png",
+      "provenance": "soft-spiral.svg",
+      "usage": "Favicon, application or profile",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        512,
+        512
+      ]
+    },
+    {
+      "path": "png/horizontal-320.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        320,
+        105
+      ]
+    },
+    {
+      "path": "png/horizontal-640.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        640,
+        209
+      ]
+    },
+    {
+      "path": "png/horizontal-960.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        960,
+        314
+      ]
+    },
+    {
+      "path": "png/horizontal-tagline-320.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        320,
+        105
+      ]
+    },
+    {
+      "path": "png/horizontal-tagline-640.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        640,
+        209
+      ]
+    },
+    {
+      "path": "png/horizontal-tagline-960.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        960,
+        314
+      ]
+    },
+    {
+      "path": "png/stacked-320.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        320,
+        267
+      ]
+    },
+    {
+      "path": "png/stacked-640.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        640,
+        535
+      ]
+    },
+    {
+      "path": "png/stacked-960.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        960,
+        802
+      ]
+    },
+    {
+      "path": "png/stacked-tagline-320.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        320,
+        294
+      ]
+    },
+    {
+      "path": "png/stacked-tagline-640.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        640,
+        588
+      ]
+    },
+    {
+      "path": "png/stacked-tagline-960.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        960,
+        882
+      ]
+    },
+    {
+      "path": "png/symbol-1024.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        1024,
+        1024
+      ]
+    },
+    {
+      "path": "png/symbol-128.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        128,
+        128
+      ]
+    },
+    {
+      "path": "png/symbol-16.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        16,
+        16
+      ]
+    },
+    {
+      "path": "png/symbol-24.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        24,
+        24
+      ]
+    },
+    {
+      "path": "png/symbol-256.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        256,
+        256
+      ]
+    },
+    {
+      "path": "png/symbol-32.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        32,
+        32
+      ]
+    },
+    {
+      "path": "png/symbol-48.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        48,
+        48
+      ]
+    },
+    {
+      "path": "png/symbol-512.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        512,
+        512
+      ]
+    },
+    {
+      "path": "png/symbol-64.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        64,
+        64
+      ]
+    },
+    {
+      "path": "png/wordmark-320.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        320,
+        97
+      ]
+    },
+    {
+      "path": "png/wordmark-640.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        640,
+        193
+      ]
+    },
+    {
+      "path": "png/wordmark-960.png",
+      "purpose": "Logo raster",
+      "format": "png",
+      "provenance": "Generated logo SVG",
+      "usage": "Raster-only placements",
+      "color": "contextual",
+      "background": "transparent",
+      "dimensions": [
+        960,
+        290
+      ]
+    },
+    {
+      "path": "social/banner.png",
+      "purpose": "Brand artwork",
+      "format": "png",
+      "provenance": "soft-spiral.svg, wordmark.json and tokens.json",
+      "usage": "Social sharing or repository banner",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        1500,
+        500
+      ]
+    },
+    {
+      "path": "social/banner.svg",
+      "purpose": "Brand artwork",
+      "format": "svg",
+      "provenance": "soft-spiral.svg, wordmark.json and tokens.json",
+      "usage": "Social sharing or repository banner",
+      "color": "contextual",
+      "background": "opaque",
+      "viewBox": "0 0 1500 500"
+    },
+    {
+      "path": "social/repository.png",
+      "purpose": "Brand artwork",
+      "format": "png",
+      "provenance": "soft-spiral.svg, wordmark.json and tokens.json",
+      "usage": "Social sharing or repository banner",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        1280,
+        320
+      ]
+    },
+    {
+      "path": "social/repository.svg",
+      "purpose": "Brand artwork",
+      "format": "svg",
+      "provenance": "soft-spiral.svg, wordmark.json and tokens.json",
+      "usage": "Social sharing or repository banner",
+      "color": "contextual",
+      "background": "opaque",
+      "viewBox": "0 0 1280 320"
+    },
+    {
+      "path": "social/share.png",
+      "purpose": "Brand artwork",
+      "format": "png",
+      "provenance": "soft-spiral.svg, wordmark.json and tokens.json",
+      "usage": "Social sharing or repository banner",
+      "color": "contextual",
+      "background": "opaque",
+      "dimensions": [
+        1200,
+        630
+      ]
+    },
+    {
+      "path": "social/share.svg",
+      "purpose": "Brand artwork",
+      "format": "svg",
+      "provenance": "soft-spiral.svg, wordmark.json and tokens.json",
+      "usage": "Social sharing or repository banner",
+      "color": "contextual",
+      "background": "opaque",
+      "viewBox": "0 0 1200 630"
+    }
+  ]
+}
