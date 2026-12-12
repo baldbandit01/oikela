@@ -1,5 +1,14 @@
 # Consumer installation refinement
 
+The later [Lake Test decision](decisions/adr-lake-test.md) is binding across
+this journey and every provider. A standalone setup executable removes
+development prerequisites but does not establish workstation independence:
+delegated enrollment still keeps its journal and connection key on the
+initiating computer. Track that gap under [#88](https://github.com/baldbandit01/oikela/issues/88)
+and qualify the complete [loss matrix](controller-enrollment-lab.md#the-lake-test).
+Downloaded private/public release access is separate from management exposure;
+default administration is private HTTPS with guided private away access.
+
 ## Independent journey assessment
 
 Evaluated the current main journey at 3346226 from the perspective of a person

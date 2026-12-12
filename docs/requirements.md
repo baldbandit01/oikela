@@ -25,6 +25,7 @@ claim of completion.
 | R-REMOTE-001 | Decided capability | Validate service use from intended remote endpoint, including client acquisition, authentication, device enrollment and connectivity; mere tunnel reachability insufficient. |
 | R-PORTABILITY-001 | Requirement; implementation open | Move capabilities between supported home/VPS/hosted/hybrid/multi-node placements without manual reconstruction or identity change. |
 | R-PROVIDER-001 | Requirement; implementation open | Replace providers where feasible preserving data, metadata, identity, permissions, relationships and intent; capability distinct from provider. |
+| R-WORKSTATION-001 | Non-negotiable, owner decision 2026-12-12 | The Lake Test: discard the installation computer at any stage; no essential workstation-only state, credential or recovery material. Guided server-authorized private HTTPS continuation and ordinary mobile management, no duplicate/orphan resources or manual tunnels/routes; every provider. See F-SETUP-LAKE and the [binding decision](decisions/adr-lake-test.md). |
 | R-SUCCESSION-001 | Decided capability; trust model open | Authorized successor can operate/recover/control without sharing original personal password or introducing an unreviewed backdoor. |
 | R-EXIT-001 | Non-negotiable | Export, migrate, detach and leave without artificial penalty; underlying apps independently operable where practical. |
 | R-HOSTED-001 | Future principle | Hosted convenience must preserve viable self-management and migration; economics unresolved. |

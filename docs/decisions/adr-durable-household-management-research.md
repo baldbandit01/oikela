@@ -211,12 +211,16 @@ isolation from existing NAT, proxy or provider rules; their actual private
 reachability and denial need separate qualification.
 
 Current follow-up checks passed the complete default suite (Go tests/vet,
-81 Python tests and shell syntax), the full tagged suite with race detection
-and tagged vet (207 passing cases/subtests), and the pinned Kopia recovery
+95 Python tests and shell syntax) after reconciling current main, the full
+tagged suite with race detection and tagged vet (222 passing cases/subtests),
+and the pinned Kopia recovery
 test within that tagged run. The two remaining optional fixtures require a
 loop-mounted disk and an authorized live adoption inventory; neither was
 supplied. The native journal-loss test reproduces a product failure; it is
 not a compliance pass. Test-root TLS, seeded checkpoints and synthetic
 device maps do not qualify public trust issuance, phone usability, provider
 enrollment, kernel private binding, automated private connectivity or live
-infrastructure restart.
+infrastructure restart. The current-main extended fixtures also passed the
+real headless browser claim/Connect/responsive/keyboard checks and independent
+Kopia reconstruction. Those browser checks cover the existing guided setup;
+they are not actual mobile or publicly trusted private management qualification.
