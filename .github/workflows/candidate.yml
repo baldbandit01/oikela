@@ -50,3 +50,18 @@ jobs:
       - name: Exercise native staged Windows enrollment tools
         shell: pwsh
         run: ./tests/windows-candidate.ps1
+  workstation:
+    needs: qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: oikela-v0.3.0-rc.1-${{ github.sha }}
+      - name: Verify downloaded kit without a checkout
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          grep -Fx "binary_revision=$GITHUB_SHA" RELEASE
+          sh ./get-oikela.sh --archive ./oikela-0.3.0-rc.1-linux-amd64.tar.gz --verify-only
+          tar -xzf oikela-0.3.0-rc.1-linux-amd64.tar.gz
+          test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = 0.3.0-rc.1

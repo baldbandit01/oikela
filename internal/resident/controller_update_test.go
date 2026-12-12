@@ -184,3 +184,15 @@ func TestControllerUpdateNoticeShowsReviewedVersionAndNotes(t *testing.T) {
 		t.Fatal("update review must show the notes and restrict installation to the enrolled service")
 	}
 }
+
+func TestPrereleaseHealthIsSeparateFromStableUpdates(t *testing.T) {
+	if !packagedVersion.MatchString("0.3.0-rc.1") || stableVersion.MatchString("0.3.0-rc.1") ||
+		newerRelease("0.3.0-rc.1", "0.3.0") {
+		t.Fatal("prereleases must be identifiable but excluded from stable updates")
+	}
+	for _, invalid := range []string{"development", "0.3.0-rc.01", "0.3.0-rc.1\n", "0.3.0+local"} {
+		if packagedVersion.MatchString(invalid) {
+			t.Fatalf("invalid package version %q", invalid)
+		}
+	}
+}

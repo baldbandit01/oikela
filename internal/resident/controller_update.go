@@ -39,7 +39,12 @@ const (
 
 func archiveName(version string) string { return "oikela-" + version + "-linux-amd64.tar.gz" }
 
-var stableVersion = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
+const versionCore = `(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})`
+
+var stableVersion = regexp.MustCompile("^" + versionCore + "$")
+
+// Health checks must identify a restored prerelease without enabling its update channel.
+var packagedVersion = regexp.MustCompile("^" + versionCore + `(-[A-Za-z][A-Za-z0-9-]*\.(0|[1-9][0-9]{0,8}))?$`)
 
 type controllerRelease struct {
 	Version string `json:"version"`

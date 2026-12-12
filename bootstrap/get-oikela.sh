@@ -24,6 +24,11 @@ if [ "${1:-}" = --archive ]; then
     staged=$2
     shift 2
 fi
+verify_only=no
+if [ "${1:-}" = --verify-only ]; then
+    [ "$#" -eq 1 ] || die 'Use --verify-only without enrollment options.'
+    verify_only=yes
+fi
 if [ "$(id -u)" = 0 ]; then
     command -v pveversion >/dev/null 2>&1 && [ -d /etc/pve ] ||
         die 'Use root only on the Proxmox node. On a workstation, run as your regular user.'
@@ -52,4 +57,8 @@ printf '%s  %s\n' "$archive_sha256" "$work/$archive" | sha256sum -c -
 tar -xzf "$work/$archive" -C "$work"
 (cd "$work" && sha256sum -c SHA256SUMS)
 grep -Fxq "version=$version" "$work/RELEASE" || die 'Unexpected release version.'
+if [ "$verify_only" = yes ]; then
+    printf 'Verified Oikela %s\n' "$version"
+    exit 0
+fi
 "$work/oikela-linux-amd64" enroll "$@"
