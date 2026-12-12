@@ -103,7 +103,11 @@ func TestProviderRestartKeepsTaskAndDoesNotReplay(t *testing.T) {
 		t.Fatalf("lost interrupted operation: %+v", job)
 	}
 	credentials := filepath.Join(dir, providerSecretsFile)
-	if err := os.WriteFile(credentials, []byte("{}"), 0644); err != nil {
+	if err := os.WriteFile(credentials, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Creation permissions are filtered by umask. Expose only this dummy file.
+	if err := os.Chmod(credentials, 0644); err != nil {
 		t.Fatal(err)
 	}
 	if unsafe, err := openProvider(dir); err == nil {
