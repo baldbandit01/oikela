@@ -2,6 +2,7 @@ package resident
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -28,9 +29,15 @@ const (
 	controllerUnit   = "oikela-controller.service"
 )
 
-// Release builds supply the reviewed channel via linker variables.
-// Source builds have no publisher configured.
-var releaseIndexURL, releasePackageBase string
+// Only packaged stable builds opt into the official channel.
+var releaseChannel string
+
+const (
+	latestURL    = "https://api.github.com/repos/baldbandit01/oikela/releases/latest"
+	downloadBase = "https://github.com/baldbandit01/oikela/releases/download/v"
+)
+
+func archiveName(version string) string { return "oikela-" + version + "-linux-amd64.tar.gz" }
 
 var stableVersion = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
@@ -80,6 +87,19 @@ func updateClient(timeout time.Duration) *http.Client {
 	}}
 }
 
+// Only immutable asset requests can follow a signed CDN redirect. Never
+// forward headers, accept cookies or persist errors containing signed URLs.
+func assetRedirect(req *http.Request, via []*http.Request) error {
+	u := req.URL
+	if len(via) == 0 || len(via) > 3 || via[0].URL.Host != "github.com" ||
+		u.Scheme != "https" || u.Host != "release-assets.githubusercontent.com" ||
+		u.User != nil || u.Fragment != "" {
+		return http.ErrUseLastResponse
+	}
+	req.Header = make(http.Header)
+	return nil
+}
+
 func releaseGET(ctx context.Context, client *http.Client, address string) (*http.Response, error) {
 	endpoint, err := url.Parse(address)
 	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" ||
@@ -88,29 +108,73 @@ func releaseGET(ctx context.Context, client *http.Client, address string) (*http
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid release URL")
 	}
-	response, err := client.Do(request)
+	c := *client
+	c.Jar = nil
+	c.CheckRedirect = assetRedirect
+	response, err := c.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("could not download the GitHub release")
 	}
 	if response.StatusCode != 200 {
 		response.Body.Close()
-		return nil, fmt.Errorf("Forgejo returned HTTP %d", response.StatusCode)
+		return nil, fmt.Errorf("GitHub returned HTTP %d", response.StatusCode)
 	}
 	return response, nil
 }
 
-func fetchControllerRelease(ctx context.Context, client *http.Client, address string) (controllerRelease, error) {
+func releaseData(ctx context.Context, client *http.Client, address string, limit int64) ([]byte, error) {
 	response, err := releaseGET(ctx, client, address)
 	if err != nil {
-		return controllerRelease{}, err
+		return nil, err
 	}
 	defer response.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		return nil, fmt.Errorf("invalid GitHub release response")
+	}
+	return data, nil
+}
+
+func fetchControllerRelease(ctx context.Context, client *http.Client, address string) (controllerRelease, error) {
+	var empty controllerRelease
+	data, err := releaseData(ctx, client, address, 1<<20)
+	if err != nil {
+		return empty, err
+	}
+	var latest struct {
+		Tag               string `json:"tag_name"`
+		Draft, Prerelease *bool
+		Assets            []struct{ Name, Digest, State string }
+	}
+	if json.Unmarshal(data, &latest) != nil || latest.Draft == nil || *latest.Draft || latest.Prerelease == nil || *latest.Prerelease ||
+		!strings.HasPrefix(latest.Tag, "v") || !stableVersion.MatchString(latest.Tag[1:]) {
+		return empty, fmt.Errorf("GitHub Latest does not identify a stable release")
+	}
+	version := latest.Tag[1:]
+	assets := map[string]string{}
+	for _, a := range latest.Assets {
+		if _, duplicate := assets[a.Name]; duplicate || a.State != "uploaded" {
+			return empty, fmt.Errorf("ambiguous or incomplete GitHub release")
+		}
+		assets[a.Name] = a.Digest
+	}
+	const manifest = "controller-release.json"
+	if assets[manifest] == "" || assets[archiveName(version)] == "" {
+		return empty, fmt.Errorf("missing controller release assets or digests")
+	}
+	data, err = releaseData(ctx, client, downloadBase+version+"/"+manifest, 80<<10)
+	if err != nil {
+		return empty, err
+	}
 	var release controllerRelease
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 16<<10))
-	if decoder.Decode(&release) != nil || decoder.Decode(&struct{}{}) != io.EOF || !release.valid() {
-		return controllerRelease{}, fmt.Errorf("Forgejo returned invalid release metadata")
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if fmt.Sprintf("sha256:%x", sha256.Sum256(data)) != assets[manifest] ||
+		decoder.Decode(&release) != nil || decoder.Decode(&struct{}{}) != io.EOF || !release.valid() ||
+		release.Version != version || assets[archiveName(version)] != "sha256:"+release.SHA256 {
+		return empty, fmt.Errorf("GitHub release assets do not match the controller manifest")
 	}
 	return release, nil
 }
@@ -120,7 +184,10 @@ func checkControllerRelease(ctx context.Context, dir string) error {
 	if err := readPrivateJSON(dir, releaseCheckFile, &previous); err != nil {
 		return err
 	}
-	release, err := fetchControllerRelease(ctx, updateClient(15*time.Second), releaseIndexURL)
+	if releaseChannel != "github" {
+		return fmt.Errorf("this build has no stable update channel")
+	}
+	release, err := fetchControllerRelease(ctx, updateClient(15*time.Second), latestURL)
 	previous.At = time.Now().UTC()
 	if err == nil {
 		previous.Release, previous.Error = release, ""
@@ -131,7 +198,7 @@ func checkControllerRelease(ctx context.Context, dir string) error {
 }
 
 func dailyReleaseChecks(ctx context.Context, dir string) {
-	if releaseIndexURL == "" || releasePackageBase == "" {
+	if releaseChannel != "github" {
 		return
 	}
 	timer := time.NewTicker(time.Hour)
@@ -176,11 +243,11 @@ func enrolledUpdateExecutable(dir string) (string, error) {
 }
 
 func downloadUpdateBinary(ctx context.Context, release controllerRelease, scratch string) (string, error) {
-	if !release.valid() {
+	if releaseChannel != "github" || !release.valid() {
 		return "", fmt.Errorf("invalid reviewed update")
 	}
-	archive := "oikela-" + release.Version + "-linux-amd64.tar.gz"
-	response, err := releaseGET(ctx, updateClient(2*time.Minute), strings.TrimRight(releasePackageBase, "/")+"/"+release.Version+"/"+archive)
+	archive := archiveName(release.Version)
+	response, err := releaseGET(ctx, updateClient(2*time.Minute), downloadBase+release.Version+"/"+archive)
 	if err != nil {
 		return "", err
 	}
@@ -245,7 +312,8 @@ func restartController(ctx context.Context) error {
 	return exec.CommandContext(ctx, "systemctl", "--user", "restart", controllerUnit).Run()
 }
 
-func controllerUpdateHealthy(ctx context.Context, version string) error {
+// VerifyRunningController checks the claimed controller after update or offline recovery.
+func VerifyRunningController(ctx context.Context, version string) error {
 	wait, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	client := updateClient(time.Second)
@@ -260,7 +328,7 @@ func controllerUpdateHealthy(ctx context.Context, version string) error {
 		}
 		if response, err := client.Do(req); err == nil {
 			response.Body.Close()
-			if response.StatusCode == http.StatusSeeOther && response.Header.Get("X-Oikela-Version") == version {
+			if response.StatusCode == http.StatusSeeOther && response.Header.Get("X-Oikela-Controller") == "resident" && response.Header.Get("X-Oikela-Version") == version {
 				return nil
 			}
 		}
@@ -336,7 +404,7 @@ func ApplyControllerUpdate(ctx context.Context, dir, running string) error {
 			if err := restartController(restart); err != nil {
 				return err
 			}
-			return controllerUpdateHealthy(restart, version)
+			return VerifyRunningController(restart, version)
 		}, running, state.Release.Version)
 	}()
 	state.Status, state.Message = "ready", "Controller update installed and verified."

@@ -98,14 +98,13 @@ verify() {
     [[ ${actual%% *} == "$2" ]] || die "checksum mismatch: $3"
 }
 fetch() {
-    local source=$1 dest=$2 username=${3-}
+    local source=$1 dest=$2
     if [[ $source == https://* ]]; then
         ensure_packages curl curl 'Download and verify release and Debian image artifacts over HTTPS.'
-        local -a auth=()
-        [[ -z $username ]] || auth=(--user "$username")
+        [[ $source != *[@?#]* ]] || die 'use a staged file for private downloads'
         curl --disable --globoff --disallow-username-in-url --fail --silent --show-error \
             --location --max-redirs 3 --proto '=https' --proto-redir '=https' \
-            --connect-timeout 15 --max-time 600 "${auth[@]}" --output "$dest" --url "$source"
+            --connect-timeout 15 --max-time 600 --output "$dest" --url "$source"
     else
         [[ -f $source && -r $source ]] || die "expected a readable staged file or HTTPS URL: $source"
         cp -- "$source" "$dest"
@@ -146,7 +145,7 @@ case "${1-}" in
     --custom-artifacts) custom_artifacts=yes; shift ;;
     --help|-h)
         printf 'Usage: bash setup-controller.sh [--custom-artifacts]\n'
-        printf 'Use --custom-artifacts for staged files, custom URLs, or authenticated release discovery.\n'
+        printf 'Use --custom-artifacts for staged files, custom URLs, or GitHub Latest discovery.\n'
         exit 0 ;;
 esac
 [[ $# == 0 ]] || die 'see --help for installer options'
@@ -161,54 +160,25 @@ ensure_packages mktemp coreutils 'Create a private workspace for artifacts.' \
     cmp diffutils 'Compare provider topology against the reviewed snapshot.'
 work=$(mktemp -d "${TMPDIR:-/tmp}/oikela-controller-setup.XXXXXXXX")
 printf 'Private installation files: %s\n' "$work" >&2
-registry=${OIKELA_RELEASE_REGISTRY:-}
-publisher=${OIKELA_RELEASE_PUBLISHER:-}
-release_registry() {
-    [[ $registry =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?$ &&
-       $publisher =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
-        die 'Set OIKELA_RELEASE_REGISTRY and OIKELA_RELEASE_PUBLISHER for the approved Forgejo package registry.'
-    registry=${registry%/}
-}
-username=
+base=https://github.com/baldbandit01/oikela/releases/download
+version=
 if [[ -n $bundled_release_version && $custom_artifacts == no ]]; then
-    release_registry
     version=$bundled_release_version
-    package="$registry/api/packages/$publisher/generic/oikela/$version/oikela-$version-linux-amd64.tar.gz"
+    package="$base/v$version/oikela-$version-linux-amd64.tar.gz"
     package_hash=$bundled_archive_sha256
     printf 'Selected release: %s\n' "$version" >&2
     seed_source=latest
 else
-    if [[ -n $registry && -n $publisher ]]; then
-        package=$(ask 'Release archive (latest, staged path, or HTTPS URL)' latest)
-    else
-        package=$(ask 'Release archive (staged path or HTTPS URL)')
-    fi
-    if [[ $package == latest || $package == https://* ]]; then
-        username=$(ask 'Git repo username (leave blank to pull the latest public version)')
-        [[ -z $username || $username =~ ^[a-zA-Z0-9_.@-]+$ ]] || die 'enter only the Git repo username'
-    fi
+    package=$(ask 'Release archive (latest, staged path, or HTTPS URL)' latest)
     if [[ $package == latest ]]; then
-        release_registry
-        ensure_packages jq jq 'Read release versions from the package registry.'
-        # Forgejo paginates package versions. Prefer the highest stable semantic version.
-        page=1
-        : > "$work/packages.jsonl"
-        while :; do
-            fetch "$registry/api/v1/packages/$publisher?type=generic&q=oikela&limit=50&page=$page" "$work/packages-page.json" "$username"
-            jq -e 'type == "array"' "$work/packages-page.json" >/dev/null || die 'invalid package listing'
-            jq -c '.[] | select(.name == "oikela" and .type == "generic")' "$work/packages-page.json" >> "$work/packages.jsonl"
-            [[ $(jq 'length' "$work/packages-page.json") == 50 ]] || break
-            (( page += 1 ))
-            (( page <= 100 )) || die 'package listing exceeds discovery limit'
-        done
-        version=$(jq -ers '
-            map(.version | strings) as $versions
-            | ($versions
-                | map(select(test("^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$")))
-                | sort_by(split(".") | map([length, .]))
-                | last)
-        ' "$work/packages.jsonl") || die 'no stable oikela release found; specify a staged or versioned archive'
-        package="$registry/api/packages/$publisher/generic/oikela/$version/oikela-$version-linux-amd64.tar.gz"
+        ensure_packages jq jq 'Read GitHub Latest release metadata.' curl curl 'Download GitHub Latest over HTTPS.'
+        curl --disable --fail --silent --show-error --proto '=https' --max-time 30 --max-filesize 1048576 \
+            --output "$work/latest.json" --url https://api.github.com/repos/baldbandit01/oikela/releases/latest
+        tag=$(jq -ers 'select(length == 1) | .[0] | select(.draft == false and .prerelease == false)
+            | .tag_name | strings | select(test("^v(0|[1-9][0-9]{0,8})([.](0|[1-9][0-9]{0,8})){2}\\z"))' "$work/latest.json") ||
+            die 'GitHub Latest is unavailable or invalid. Use a verified staged release.'
+        version=${tag#v}
+        package="$base/$tag/oikela-$version-linux-amd64.tar.gz"
         printf 'Selected release: %s\n' "$version" >&2
         package_hash=$(ask 'Independent trusted release archive SHA-256 for this version')
     else
@@ -250,7 +220,7 @@ else
 fi
 [[ $seed_hash =~ ^[0-9a-f]{128}$ ]] || die 'invalid seed SHA-512'
 printf 'release_source=%s\nrelease_sha256=%s\nseed_source=%s\nseed_sha512=%s\n' "$package" "$package_hash" "$seed_source" "$seed_hash" > "$work/artifacts.txt"
-fetch "$package" "$work/release.tar.gz" "$username"
+fetch "$package" "$work/release.tar.gz"
 verify sha256sum "$package_hash" "$work/release.tar.gz"
 mkdir "$work/release"
 tar -xzf "$work/release.tar.gz" -C "$work/release"
@@ -262,10 +232,11 @@ revision=$(sed -n 's/^binary_revision=//p' "$work/release/RELEASE")
 binary_hash=$(sed -n 's/^binary_sha256=//p' "$work/release/RELEASE")
 [[ $revision =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && $binary_hash =~ ^[0-9a-f]{64}$ ]] || die 'invalid release metadata'
 release_version=$(sed -n 's/^version=//p' "$work/release/RELEASE")
-if [[ -n ${version-} ]]; then
+[[ -n $release_version ]] && grep -Fxq 'platform=linux/amd64' "$work/release/RELEASE" || die 'invalid release platform or version'
+if [[ -n $version ]]; then
     [[ $release_version == "$version" ]] || die 'release metadata does not match selected package version'
 fi
-printf 'release_version=%s\nrelease_revision=%s\n' "${release_version:-legacy}" "$revision" >> "$work/artifacts.txt"
+printf 'release_version=%s\nrelease_revision=%s\n' "$release_version" "$revision" >> "$work/artifacts.txt"
 binary="$work/release/oikela-linux-amd64"
 verify sha256sum "$binary_hash" "$binary"
 fetch "$seed_source" "$work/seed.qcow2"

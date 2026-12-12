@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"oikela/internal/distribution"
 )
 
 //go:embed page.html
@@ -268,6 +270,10 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 				return
 			}
 			http.Error(w, "Administrator authentication required", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/auth/source.tar.gz" {
+			distribution.ServeSource(w, r)
 			return
 		}
 		if r.URL.Path == "/auth/updates" && provider != nil {

@@ -15,6 +15,7 @@
   <section class="claim-card setup-form" aria-labelledby="updates-title">
     <h1 id="updates-title">Controller updates</h1>
     <p>Installed version <strong>{{.Version}}</strong></p>
+    {{if .Source}}<p><a href="/auth/source.tar.gz">Download Oikela source and licenses</a></p>{{end}}
     {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
     {{if .Update.Message}}<p class="setup-details" role="status">{{.Update.Message}}</p>{{end}}
     {{if .Check.Error}}<p class="claim-error" role="alert">The last update check was unsuccessful. {{.Check.Error}}</p>{{end}}

@@ -29,19 +29,71 @@ func TestOnlyNewerStableControllerReleasesAreOffered(t *testing.T) {
 	}
 }
 
-func TestControllerReleaseRequiresConfiguredHTTPS(t *testing.T) {
-	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprintf(w, `{"version":"0.2.20","archive_sha256":"%s","notes":"Fixture release"}`, strings.Repeat("a", 64))
-	})
-	server := httptest.NewTLSServer(handler)
-	defer server.Close()
-	release, err := fetchControllerRelease(context.Background(), server.Client(), server.URL)
-	if err != nil || release.Version != "0.2.20" {
-		t.Fatalf("configured TLS channel failed: %v / %v", release, err)
+type releaseTransport func(*http.Request) (*http.Response, error)
+
+func (f releaseTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestGitHubLatestBindsManifestAndArchive(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	manifest := fmt.Sprintf(`{"version":"0.2.20","archive_sha256":"%s","notes":"Fixture release"}`, hash)
+	latest := fmt.Sprintf(`{"tag_name":"v0.2.20","draft":false,"prerelease":false,"assets":[
+        {"name":"controller-release.json","state":"uploaded","digest":"sha256:%x"},
+        {"name":"oikela-0.2.20-linux-amd64.tar.gz","state":"uploaded","digest":"sha256:%s"}]}`, sha256.Sum256([]byte(manifest)), hash)
+	cdn := "https://release-assets.githubusercontent.com/asset?signature=private"
+	for _, tc := range []struct{ name, api, body, location string }{
+		{"valid", latest, manifest, cdn},
+		{"draft", strings.Replace(latest, "false", "true", 1), manifest, cdn},
+		{"preview", strings.Replace(latest, "v0.2.20", "v0.2.20-rc.1", 1), manifest, cdn},
+		{"bad digest", strings.Replace(latest, hash, strings.Repeat("b", 64), 1), manifest, cdn},
+		{"wrong tag", strings.Replace(latest, "v0.2.20", "v0.2.21", 1), manifest, cdn},
+		{"tampered", latest, manifest + " ", cdn},
+		{"truncated", latest, manifest[:20], cdn},
+		{"oversize", latest, manifest + strings.Repeat(" ", 81<<10), cdn},
+		{"user", latest, manifest, strings.Replace(cdn, "//", "//user@", 1)},
+		{"downgrade", latest, manifest, strings.Replace(cdn, "https", "http", 1)},
+		{"untrusted", latest, manifest, "https://other.test/file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" || r.Header.Get("Referer") != "" {
+					t.Error("leaked header")
+				}
+				switch r.URL.Path {
+				case "/repos/baldbandit01/oikela/releases/latest":
+					fmt.Fprint(w, tc.api)
+				case "/baldbandit01/oikela/releases/download/v0.2.20/controller-release.json":
+					http.Redirect(w, r, tc.location, 302)
+				case "/asset":
+					fmt.Fprint(w, tc.body)
+				default:
+					t.Errorf("unexpected URL %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			client := server.Client()
+			tls := client.Transport
+			client.Transport = releaseTransport(func(r *http.Request) (*http.Response, error) {
+				req := r.Clone(r.Context())
+				req.URL.Host = server.Listener.Addr().String()
+				return tls.RoundTrip(req)
+			})
+			release, err := fetchControllerRelease(context.Background(), client, latestURL)
+			if tc.name == "valid" {
+				if err != nil || release.Version != "0.2.20" {
+					t.Fatalf("valid release: %v", err)
+				}
+			} else if err == nil || strings.Contains(err.Error(), "private") {
+				t.Fatalf("unsafe result: %v", err)
+			}
+		})
 	}
-	for _, endpoint := range []string{"", strings.Replace(server.URL, "https://", "http://", 1), server.URL + "?secret=fixture"} {
-		if _, err := fetchControllerRelease(context.Background(), server.Client(), endpoint); err == nil {
-			t.Fatalf("unexpected success for endpoint %q", endpoint)
+}
+
+func TestControllerReleaseRequiresConfiguredHTTPS(t *testing.T) {
+	for _, endpoint := range []string{"", "http://example.test", "https://example.test?secret=fixture", "https://user@example.test/"} {
+		if _, err := fetchControllerRelease(context.Background(), http.DefaultClient, endpoint); err == nil {
+			t.Fatalf("accepted %q", endpoint)
 		}
 	}
 }
