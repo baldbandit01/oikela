@@ -267,7 +267,9 @@ def main():
     if not __debug__ or os.geteuid() == 0:
         raise SystemExit("Use an unprivileged Linux account with assertions enabled")
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", PORT))
+        probe.listen()
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         old, new = (package(work, v) for v in (OLD, NEW))
