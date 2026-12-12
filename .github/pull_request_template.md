@@ -1,21 +1,8 @@
-## What changes for the user or contributor?
+## Outcome
+What changed? Link relevant Issues and decisions. Include material trade-offs and rollout or recovery effects.
 
-Link related Issues and decisions when applicable.
+## Authority and provenance
+Record class, assignment scope, applicable approvals, AI involvement, external sign-offs, rights checks and actual review.
 
-## Merge decision
-
-Record A, B, C or D as applicable. Link any C decision or D authorization without exposing private details. Identify the tested revision and integration base.
-
-## How was it verified?
-
-Give reproducible checks, results, any blocked or skipped checks, and the checks required for this change.
-
-## Impact, if applicable
-
-Describe compatibility, security, data, recovery, documentation or release effects. Flag any decision still needed.
-
-## Contribution source and review
-
-Confirm human DCO 1.1 sign-offs for external contributions, including AI-assisted work. For exempt direct agent work, identify the explicit authorized assignment and explain which changes it covers.
-
-Describe material AI involvement, actual review, provenance, license compatibility and preserved attribution. Flag unresolved rights or provenance questions for the owner.
+## Evidence
+Identify head and base. Link checks and reproduction steps. Explain gaps, exclusions and outstanding decisions.

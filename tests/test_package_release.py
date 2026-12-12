@@ -14,7 +14,7 @@ spec.loader.exec_module(packager)
 
 class ReleaseTest(unittest.TestCase):
     def test_stable_and_numbered_prerelease(self):
-        for version in ("0.10.0", "1.2.3", "0.10.0-rc.1", "1.0.0-beta.0"):
+        for version in ("0.10.0", "1.2.3", "0.10.0-rc.1", "1.0.0-beta.0", "0.4.0-alpha.10"):
             self.assertTrue(re.fullmatch(packager.VERSION, version))
             self.assertEqual(bool(re.fullmatch(packager.STABLE, version)), "-" not in version)
         for version in ("01.2.3", "v1.2.3", "1.2.3-rc.01", "1.2.3/untrusted", "1.2", "latest", "1.0.0\n"):

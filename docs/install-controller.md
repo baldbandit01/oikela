@@ -1,20 +1,15 @@
 # Install a controller on Proxmox
 
-Use a disposable site with Proxmox already installed, reviewed storage and a
-network allocation, and a trusted way to reach the provider. This guide
-covers the controller development candidate. For evidence about testing
-Linux AMD64, Windows AMD64, and host enrollment, see
-[implementation status](status.md). [Preview locally](operator-preview.md)
-to try the interface before setting up a site. The Linux release archive
-includes this guide as `INSTALL.md`. For linked guides, use the [source repository](https://github.com/baldbandit01/oikela)
-at the revision recorded in the release metadata.
+**Alpha.** Try the [fictional preview](operator-preview.md) first. Only technical evaluators with disposable Proxmox infrastructure, synthetic data, reviewed storage and network allocations and independent access should continue. Full native platform coverage, replacement recovery and household usability remain [unqualified](status.md). No production or experimental migration guarantees.
+
+The Linux archive includes this guide as `INSTALL.md`. Read linked guides in the [repository](https://github.com/baldbandit01/oikela) at the kit revision.
 
 ## Choose and verify installer artifacts
 
 For published candidates use the [authenticated installation walkthrough](prerelease.md). For temporary development builds, download the complete artifact from the approved
-main run of [Candidate qualification](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) while signed in. Compare the run commit and SHA256SUMS digest with the independent review record before trusting any launcher. From the verified directory use
-`sh ./get-oikela.sh --archive ./oikela-0.3.0-rc.1-linux-amd64.tar.gz` or
-`.\get-oikela.ps1 -ArchivePath .\oikela-0.3.0-rc.1-windows-amd64.zip`.
+main run of [Candidate qualification](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) while signed in. Compare the run commit and SHA256SUMS digest with the independent review record before trusting any launcher. From the verified directory substitute the exact version for VERSION and run
+`sh ./get-oikela.sh --archive ./oikela-VERSION-linux-amd64.tar.gz` or
+`.\get-oikela.ps1 -ArchivePath .\oikela-VERSION-windows-amd64.zip`.
 Repeat the archive option on resume. The Linux command also selects host mode on a Proxmox node. These paths need no GitHub access during setup. Keep GitHub tokens off the node and out of Oikela.
 
 For future public downloads, follow the instructions below.

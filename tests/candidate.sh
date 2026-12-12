@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-version=${2:-0.3.0-rc.1}
+version=${2:-0.4.0-alpha.1}
 out=${1:?New output directory required}
 cache=${OIKELA_CLOUD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/oikela-cloud}
 export PATH="$cache/go-1.27.5/bin:$PATH" GOCACHE="$cache/go-build" GOMODCACHE="$cache/go-mod"

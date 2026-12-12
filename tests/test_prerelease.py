@@ -23,14 +23,19 @@ rc = script("prerelease")
 
 class Policy(unittest.TestCase):
     def test_allocation_and_retry(self):
-        releases = [{"body": "<!-- oikela-run 10 -->", "tag_name": "v0.3.0-rc.10"}]
-        self.assertEqual(rc.allocate([], [], "1"), "v0.3.0-rc.1")
-        self.assertEqual(rc.allocate(["v0.3.0-rc.9"], releases, "11"), "v0.3.0-rc.11")
-        self.assertEqual(rc.allocate(["v0.3.0-rc.11"], releases, "10"), "v0.3.0-rc.10")
+        self.assertEqual(rc.allocate(["v0.3.0-rc.1"], []), "v0.4.0-alpha.1")
+        tag = "v0.4.0-alpha.10"
+        draft = dict(tag_name=tag, draft=True, target_commitish="a"*40)
+        with patch.object(rc, "SHA", "a"*40):
+            self.assertEqual(rc.allocate(["v0.4.0-alpha.9"], [draft]), tag)
+            self.assertEqual(rc.allocate([tag], []), "v0.4.0-alpha.11")
+            for tags in ([tag], ["v0.4.0"], ["v0.4.0-rc.1"], ["v0.4.0-alpha.11"]):
+                with self.assertRaises(SystemExit):
+                    rc.allocate(tags, [draft])
+            with self.assertRaises(SystemExit):
+                rc.allocate([], [dict(draft, target_commitish="b"*40)])
         with self.assertRaises(SystemExit):
-            rc.allocate(["v0.3.0"], [], "1")
-        with self.assertRaises(SystemExit):
-            rc.notes("0.3.0")
+            rc.notes("0.4.0")
 
     def test_private_main_only(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
@@ -66,6 +71,7 @@ class Policy(unittest.TestCase):
             gh.write_text(r"""#!/bin/bash
 case "${!#}" in
 */releases/latest) cat latest ;;
+*/releases\?*page=1) cat first ;;
 */releases\?*) cat list ;;
 */releases/tags/*) cat exact ;;
 */assets/1) cat launcher ;;
@@ -92,8 +98,11 @@ esac
                                                  GH_TOKEN="fixture", OIKELA_PUBLIC="0"), capture_output=True)
                 return result.returncode
 
-            new = release("v0.3.0-rc.10", True)
-            (work/"list").write_text(json.dumps([release("v0.3.0-rc.9", True), new, dict(new, draft=True, tag_name="v0.4.0-rc.1")]))
+            new = release("v0.4.0-alpha.10", True)
+            (work/"first").write_text(json.dumps([release("v0.4.0-alpha.9", True)] * 100))
+            (work/"list").write_text(json.dumps([new, dict(new, draft=True, tag_name="v0.4.0-alpha.11"),
+                release("v0.4.0-alpha.012", True), release("v0.5.0-rc.1", True)]))
+
             (work/"exact").write_text(json.dumps(new))
             (work/"latest").write_text(json.dumps(new))
             self.assertNotEqual(run(), 0)
@@ -105,6 +114,121 @@ esac
             (work/"latest").write_text(json.dumps(release("v0.2.0", False)))
             self.assertEqual(run("stable", "--verify-only"), 0)
             (work/"ran").unlink()
+            historical = release("v0.3.0-rc.1", True)
+            (work/"exact").write_text(json.dumps(historical))
+            self.assertEqual(run("v0.3.0-rc.1", "--verify-only"), 0)
+            (work/"ran").unlink()
+            (work/"exact").write_text(json.dumps(dict(new, assets=[])))
+            self.assertNotEqual(run("prerelease", "--verify-only"), 0)
+            (work/"exact").write_text(json.dumps(new))
             (work/"archive").write_bytes(b"damaged")
             self.assertNotEqual(run("prerelease", "--verify-only"), 0)
             self.assertFalse((work/"ran").exists())
+
+    def test_cumulative_inputs_and_clock(self):
+        for path in ("bootstrap/select.sh", "internal/resident/http.go", "cmd/oikela/main.go",
+                     "brand/dist/logos/horizontal-color.svg"):
+            self.assertTrue(rc.eligible([path], "push"))
+        for path in ("docs/licensing.md", "LICENSE", "go.mod", "go.sum", "bootstrap/README.md"):
+            self.assertFalse(rc.eligible([path], "push"))
+            self.assertTrue(rc.eligible([path], "schedule"))
+            self.assertTrue(rc.eligible([path], "workflow_dispatch"))
+        for event in ("schedule", "push", "workflow_dispatch"):
+            self.assertFalse(rc.eligible([], event))
+        for month, hour in [(1, 10), (7, 9)]:
+            delayed = rc.datetime(2026, month, 10, 5, tzinfo=rc.ZoneInfo("America/Denver"))
+            self.assertEqual([h for h in (9, 10) if rc.scheduled(f"17 {h} * * *", delayed)], [hour])
+
+    def test_planner(self):
+        historical = dict(tag_name="v0.3.0-rc.1", target_commitish="a"*40,
+                          draft=False, published_at="today", prerelease=True)
+        releases = [historical]
+        with patch.object(rc, "guard"), patch.object(rc, "pages", side_effect=lambda p: (
+                releases if p == "releases" else [])), patch.object(rc, "verified", return_value=True) as done, \
+                patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}), \
+                patch.object(rc, "changes", return_value=["go.sum"]) as diff, \
+                patch.dict(os.environ, GITHUB_EVENT_NAME="push"):
+            self.assertEqual(rc.decision(), ("skip", ""))
+            os.environ["GITHUB_EVENT_NAME"] = "schedule"
+            self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.1"))
+            diff.assert_called_with("a"*40)
+            releases.append(dict(historical, tag_name="v0.4.0-alpha.1"))
+            done.return_value = False
+            self.assertEqual(rc.decision(), ("retry", "0.4.0-alpha.1"))
+            done.return_value = True
+            diff.return_value = []
+            for event in ("schedule", "push", "workflow_dispatch"):
+                os.environ["GITHUB_EVENT_NAME"] = event
+                self.assertEqual(rc.decision(), ("skip", ""))
+
+    def test_no_external_authority(self):
+        with patch.dict(os.environ, GITHUB_REPOSITORY="fork/oikela", GITHUB_EVENT_NAME="push",
+                        GITHUB_REF="refs/heads/main"), patch.object(rc, "api") as api:
+            with self.assertRaises(SystemExit):
+                rc.guard()
+            os.environ.update(GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="pull_request")
+            with self.assertRaises(SystemExit):
+                rc.guard()
+            api.assert_not_called()
+
+    def test_interrupted_upload_and_duplicate(self):
+        version = "0.4.0-alpha.1"
+        tag = "v"+version
+        sha = "a"*40
+        state = []
+        writes = []
+
+        def api(path, method="GET", **fields):
+            if method == "POST":
+                writes.append(fields)
+                state.append(dict(fields, id=1, assets=[], html_url="fixture"))
+            if method == "PATCH":
+                writes.append(fields)
+                state[0].update(fields, published_at="today")
+            if path.startswith("git/matching-refs"):
+                return []
+            if path.startswith("git/ref/"):
+                return {"object": {"sha": sha}}
+            if not path:
+                return {"visibility": "private"}
+            return state[0]
+
+        def upload(rid, path):
+            if path.name == "kit" and len(state[0]["assets"]) == 1 and rc.RUN == "1":
+                raise RuntimeError("interrupted")
+            state[0]["assets"].append(dict(name=path.name, digest="sha256:hash", state="uploaded"))
+
+        with patch.object(rc, "api", side_effect=api), patch.object(rc, "guard"), \
+                patch.object(rc, "decision", return_value=("build", version)) as plan, \
+                patch.object(rc, "pages", return_value=state), patch.object(rc, "SHA", sha), \
+                patch.object(rc, "RUN", "1"), patch.object(rc, "upload", side_effect=upload), \
+                patch.object(rc, "inspect", return_value={"SHA256SUMS":"hash", "kit":"hash"}):
+            with self.assertRaises(SystemExit):
+                rc.publish(ROOT, version, "wrong")
+            self.assertEqual(writes, [])
+            with self.assertRaises(RuntimeError):
+                rc.publish(ROOT, version, "hash")
+            self.assertTrue(state[0]["draft"])
+            rc.RUN = "2"
+            with self.assertRaises(SystemExit):
+                with patch.object(rc, "notes", return_value="changed"):
+                    rc.publish(ROOT, version, "hash")
+            rc.publish(ROOT, version, "hash")
+            self.assertFalse(state[0]["draft"])
+            self.assertEqual(state[0]["tag_name"], tag)
+            plan.return_value = ("skip", "")
+            with self.assertRaises(SystemExit):
+                rc.publish(ROOT, version, "hash")
+            self.assertEqual(len(writes), 2)
+            self.assertTrue(all(w["prerelease"] and w["make_latest"] == "false" for w in writes))
+
+    def test_public_qualification_and_failed_gates(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, GITHUB_EVENT_NAME="push",
+                GITHUB_REPOSITORY=rc.REPO, GITHUB_OUTPUT=work+"/out"), \
+                patch.object(rc, "api", return_value={"visibility":"public"}):
+            rc.plan()
+            self.assertIn("mode=test", Path(work, "out").read_text())
+        workflow = (ROOT/".github/workflows/candidate.yml").read_text()
+        self.assertIn("needs: [source, plan, qualify, windows, workstation]", workflow)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
+        self.assertEqual(workflow.count("contents: write"), 1)

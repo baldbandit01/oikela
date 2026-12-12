@@ -290,7 +290,7 @@ def main():
         work = Path(temp)
         if len(sys.argv) == 3:
             version, assets = sys.argv[1:]
-            assert re.fullmatch(r"\d+\.\d+\.\d+-rc\.\d+", version)
+            assert re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}-(alpha|beta|rc)\.[1-9][0-9]{0,8}", version)
             copied = shutil.copytree(Path(assets).resolve(), work / version)
             assert not (copied / "controller-release.json").exists()
             old = new = inspect_package(copied, version, check("git", "rev-parse", "HEAD", cwd=ROOT).decode().strip())

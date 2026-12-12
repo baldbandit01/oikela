@@ -9,7 +9,7 @@ bash tests/cloud-development.sh verify
 
 Run setup again when the pinned toolchain or modules change. Use the session context probe only to diagnose a checkout or capability problem. The test suite needs loopback and local Unix stream sockets. A blocked fixture leaves the corresponding behavior unverified. Run that check on a capable runner before claiming coverage.
 
-Before integration, [identify the contribution source](../CONTRIBUTING.md#contributions-and-sign-off). Verify external DCO sign-offs, including for AI-assisted submissions. For direct agent work, record the authorized assignment and scope supporting any exemption. Report material AI involvement, provenance, license and attribution checks alongside the actual review and test results.
+Follow the [review and merge rules](../CONTRIBUTING.md#before-merging).
 
 ## Product boundary
 
