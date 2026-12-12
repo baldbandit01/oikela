@@ -31,16 +31,31 @@ An issue body or a source’s claimed `verified` boolean is not an authenticatio
 mechanism. Only the trusted live adapter may supply verified owner authorization;
 that adapter remains an activation dependency.
 
-Use the smallest retained private store available. The selected task’s writable
-workspace permits a tested local SQLite implementation, but no retained volume,
-backup target or scheduled capture lifecycle has been established. Therefore this
-is **not operational live capture**. [Gate #69](https://github.com/baldbandit01/oikela/issues/69)
-must pass before dispatch. Proposed retention is the entire pilot and review
-window, with owner-reviewed retirement afterward. Retain two independently held
-private backups and periodically restore one; their actual locations and authority
-must be selected before activation. No new infrastructure or standing access is
-inferred. SQLite `backup` creates a consistent new 0600 file and verifies integrity.
-JSONL export can rebuild a clean database; both paths are exercised in fixtures.
+The retained source is the data-only private Git ref
+[`ops/engineering-evidence`](https://github.com/baldbandit01/oikela/tree/ops/engineering-evidence),
+using existing repository permissions. [retained_store.py](../../engineering/retained_store.py)
+stores only versioned JSONL and a marker, never executes that ref, verifies Git
+blob identities and refuses a public/fork repository or unexpected contents.
+Batched fast-forward commits preserve competing writers; uncertain responses
+require readback. No per-event commits touch product branches. SQLite is the
+local projection/cache, not the sole record. Restoring all 106 initial events into
+a new database from retained commit `dcae1528fc16177a81e7f558d92662b11d9d3cca`
+passed. Collision, replay, ambiguous success and a racing sibling update are tested.
+
+Retain the entire pilot/review history without automatic deletion. Privately
+archive this ref and its history before **any repository visibility change**;
+the private guard cannot undo exposure after an owner changes visibility.
+This is tracked under public-clearance #75. GitHub availability is a reporting
+dependency, not a durability SLA. Keep a separately held private export/backup
+and test restoration before live activation. SQLite `backup` creates a consistent
+0600 file and verifies integrity; JSONL can rebuild a clean store. Current local
+backups are demonstrated but have no Cloud-retention guarantee. No new standing
+credential, service, paid API or infrastructure was introduced.
+
+This retains source metadata across Cloud replacement, but **full live capture
+is not yet qualified**. [Gate #69](https://github.com/baldbandit01/oikela/issues/69)
+still requires authenticated owner transitions, complete executor/release adapters,
+independent backup retention and an observed scheduled run before dispatch.
 
 ## Capture and generate reports
 
@@ -49,20 +64,24 @@ store. These commands are engineering examples, not an instruction to use an
 ephemeral path as the only live record:
 
 ```sh
+python3 -m engineering.retained_store --db /private/pilot/events.sqlite --repository baldbandit01/oikela pull
 python3 -m engineering.capture --db /private/pilot/events.sqlite --repository baldbandit01/oikela --mode historical
 python3 -m engineering.evidence --db /private/pilot/events.sqlite ingest /private/pilot/authenticated-events.jsonl
+python3 -m engineering.retained_store --db /private/pilot/events.sqlite --repository baldbandit01/oikela push
 python3 -m engineering.evidence --db /private/pilot/events.sqlite report --start 2026-12-07T00:00:00Z --end 2026-12-14T00:00:00Z --mode live --output /private/pilot/week-1
 python3 -m engineering.evidence --db /private/pilot/events.sqlite export /private/pilot/events.jsonl
 python3 -m engineering.evidence --db /private/pilot/events.sqlite backup /private/pilot/backup-new.sqlite
 ```
 
 Choose the actual UTC window at execution; the dates above illustrate the weekly
-format. The same report command is on demand or weekly. On an authorized retained
-runner, schedule read-only reconciliation and one weekly report, persisting the
-last successful poll before advancing it. Report missed/partial captures and gaps.
-No schedule is activated against the current task workspace. Reporting and replay
-contain no dispatch calls. A reporting outage must leave the independent durable
-authorization/claim record intact and cannot free a claim or retry a task launch.
+format. The same report command is on demand or weekly. A native private reporting
+task can restore this ref into a fresh managed workspace, capture read-only source
+metadata, retain a batch and return a private scorecard. Its actual saved schedule,
+URL and first-run qualification are recorded in PR #87. This grants no engineering
+assignment authority. Persist successful poll checkpoints and report missed/partial
+captures and gaps. Reporting and replay contain no dispatch calls. A reporting
+outage cannot free a claim or retry a task launch. An independent durable
+authorization/claim record remains a live-dispatch prerequisite.
 
 The GitHub adapter automatically captures source snapshots, issue intake/closure,
 PR opening/merge and retrievable check evidence. It never treats closure as

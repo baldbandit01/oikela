@@ -14,7 +14,7 @@ process, call an AI service, modify GitHub or operate on product work.
 | GitHub Issue assignment | GitHub supports issue assignment, but assigning an ordinary account is not evidence that a Codex Cloud implementation task starts. No supported Codex agent assignee/start contract is exposed here. | Do not substitute labels, @mentions or an invented bot for verified execution. |
 | Codex GitHub Action | Official [action README](https://github.com/openai/codex-action/blob/main/README.md), reviewed blob `639e7ee9e3fe282ef87df86a77d2fd76025a47bf`, documents an API key or GitHub OIDC mapped to an OpenAI service account and a Responses API proxy. | This does not establish subscription-backed execution. API authentication/billing is separate. No API key, federation or paid consumption activated. |
 | Projects GraphQL / webhooks | Current GitHub identity can manage Issues and source, but Projects queries are forbidden. A Project status is not proof of who authorized it. No supported Project-event webhook schema is callable in this session. | Obtain scoped existing-Project access and authenticated event evidence; do not relax owner checks. |
-| Scheduled reconciliation | Supported ChatGPT automation tools describe scheduled managed environments; current schema provides no verified Project event or atomic two-worker execution/cancel contract. Condition polling is at most hourly in the available guidance. | A read-only reconciler may wake a dispatcher, but cannot create authorization or replace a durable claim store. No schedule enabled against an unretained workspace. |
+| Scheduled reconciliation | Native ChatGPT automations support managed reporting schedules; the private JSONL ref can restore evidence into a fresh workspace. Current schema provides no verified Project event or atomic two-worker execution/cancel contract. | Reporting may reconcile source metadata and return a scorecard; it cannot authorize or start engineering. Actual saved reporting status is recorded in PR #87. |
 | Authenticated CLI on Actions | ChatGPT sign-in can use plan entitlement in supported CLI use. That does not establish permission to copy a browser/session credential into unattended Actions, nor a managed Cloud execution API. | Do not export personal session credentials or assume available quota, noninteractive execution or billing limits. |
 
 Direct retrieval of the current OpenAI Cloud/auth/pricing/integration documentation
@@ -73,8 +73,9 @@ launch without creating another assignment. See [verification](verification.md).
 
 Before live activation, provide scoped access to the existing Project, a supported
 managed subscription executor with exact-key reconciliation and cancellation, a
-separate human-owner authorization signal, and retained private measurement storage
-with backup/recovery and scheduled reconciliation. Verify current entitlement,
+separate human-owner authorization signal, complete live measurement adapters,
+independent backup retention and observed scheduled reconciliation. The retained
+private data ref and clean-store recovery are demonstrated. Verify current entitlement,
 usage limits and incremental billing. Demonstrate the complete live adapters on
 controlled issues, including failed start and withdrawal, then obtain the owner’s
 separate activation. If no such subscription route exists, deliver the limitation

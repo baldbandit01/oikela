@@ -10,7 +10,7 @@ No product backlog item was implemented or moved into Ready.
 From the repository root, with Python 3.11+ and the standard library:
 
 ```sh
-python3 -B -m unittest discover -s tests -p test_engineering_evidence.py -v
+python3 -B -m unittest discover -s tests -p 'test_*evidence.py' -v
 python3 -B -m engineering.demo /tmp/oikela-engineering-demo-new
 python3 -B -m engineering.evidence --db /tmp/oikela-engineering-demo-new/arithmetic.sqlite report --start 2026-12-12T09:00:00Z --end 2026-12-12T11:00:00Z --mode dry_run --output /tmp/oikela-engineering-report-new
 ```
@@ -31,6 +31,7 @@ is changed by this assignment.
 | Failure/rework | [Extended scorecard](sample-rework-scorecard.md), [trace](sample-rework-events.jsonl): failed start, blocked/resumed execution, two required PRs with final merge at 10:15, rejected first validation, deduplicated rescue reminders, confirmed defect, rework, acceptance, reopening and rollback. These are deliberately synthetic cases, not invented real incidents. |
 | Immutable evidence | Stable-ID deduplication and collision denial, atomic invalid-batch rollback, UPDATE/DELETE denial, linked corrections, original events retained, observation-time cutoff and restart. |
 | Backup/recovery and replay | SQLite integrity-checked private backup, reopen/readback, JSONL round trip, and two imports producing identical totals. Reports/replays contain no dispatch API. |
+| Retained private store | Five fixtures cover a data-only ref, unchanged replay without another commit, ambiguous successful update, competing writer merge without force, collision denial and public/wrong-content refusal. All 106 initial records were restored from the actual private Git data ref into a clean database. |
 | Measurement correctness | Missing effort versus confirmed zero, cohort separation, requirement denominator/orphans/multiple links, unknown costs versus complete incremental spend, pending→success versus failed CI retry, original Ready retained through renewed authorization, merge/closure never acceptance. |
 | Capture/reconciliation | Read-only GitHub fixture replay creates no duplicate event; a source update appends a snapshot without rewriting intake. Real pre-pilot capture records source metadata with explicit Project/check attribution gaps. |
 | Authorization boundary | Paused default, missing measurement gate, unverified/agent Ready, wrong scope and Blocked status rejected. Dependency must be accepted; Class C/D decision gate checked. |
@@ -49,10 +50,12 @@ reconciliation used `3346226d1b02b913e23bc581b2d08711711e2b2d`; the subsequent
 baseline includes standalone setup integration
 `dc7c7ea13eaab178137403b02444603a3d177308`. The read-only source capture and
 requirement inventory yielded 106 events, plus a local consistent backup and
-JSONL export. This is task-local pre-pilot evidence, not a promise of retention
-after Cloud replacement or a live throughput observation window.
+JSONL export. The JSONL was retained in the private data-only ref at commit
+`dcae1528fc16177a81e7f558d92662b11d9d3cca` and restored into a clean database.
+This qualifies that storage/recovery path, not complete live event capture or
+a live throughput observation window. Local copies alone remain unretained.
 
-Eighteen focused fixtures passed during implementation. Final exact-head source
+Twenty-three focused fixtures passed during implementation. Final exact-head source
 results and the current integration base are recorded in the associated PR and
 its checks. If that head/base changes, revalidate before integration. The source
 suite includes the focused tests, so final CI is the revision-bound result.
@@ -61,5 +64,6 @@ The earliest reliable live measurement date remains the UTC start of demonstrate
 retained capture before the first live assignment. [Capture #69](https://github.com/baldbandit01/oikela/issues/69)
 and [activation #67](https://github.com/baldbandit01/oikela/issues/67) remain open:
 Project access, independently authenticated owner authorization, managed task
-start/read/reconcile/cancel, durable measurement storage and scheduled private
-reconciliation must be demonstrated. The owner must then separately activate.
+start/read/reconcile/cancel, complete event adapters, independent backup retention
+and observed scheduled private reconciliation remain. The owner must then
+separately activate engineering dispatch.
