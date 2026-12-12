@@ -71,7 +71,9 @@ Linux runs the standalone artifact without a checkout. Corresponding-source
 qualification rebuilds all four executables byte for byte. Publication keeps
 Latest disabled, then hosted Linux and Windows fetch and verify the actual
 published setup program and use it to retrieve and verify the published kit.
-Public access is tested synthetically; this private repository cannot prove
+Public access is tested synthetically. A managed Cloud proxy can supply
+repository credentials even when the application sends no token; such a
+request does not prove anonymous access. This private repository cannot prove
 anonymous public GitHub retrieval without a separately authorized publication.
 
 Hosted runners do not qualify a household's PC. Remaining: clean physical
