@@ -164,3 +164,27 @@ version, hashes and results for the following cases on authorized targets.
    pointer failure in isolation. Stop on divergence. Retain prior packages.
    Confirm source availability and compatibility separately for workstation
    and controller versions before advertising support.
+
+## Private candidate rehearsal
+
+Development checks run on each PR and main push, with uncached permission
+regressions under 022 and 077. Candidate qualification runs separately on
+changes to the candidate notes or workflow, or by manual dispatch. It
+exercises browser and Kopia fixtures, stable synthetic updates and an exact
+numbered candidate. Reproduce after setup with the following commands.
+
+```bash
+bash tests/extended-fixtures.sh  # Node, Chrome or Chromium, HTTPS access
+bash tests/cloud-development.sh qualify
+bash tests/candidate.sh "$(mktemp -d)/kit"
+```
+
+Only use a successful main run at the reviewed SHA with passing development
+checks. PR artifacts are disposable. Check the Windows job as well as the
+Linux upload. The Windows job tests extraction, integrity, cleanup and
+native help. Neither hosted runner proves physical enrollment. Record
+the run ID, commit and SHA256SUMS digest independently before staging.
+Use the signed-in Actions UI within seven days. The artifact name includes
+the full commit. Verify the manifest digest before checking every asset.
+Retain the exact kit privately. No workflow publishes, promotes or tags.
+For a new candidate update the version, notes path and triggers together.
