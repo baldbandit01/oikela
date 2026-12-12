@@ -169,9 +169,11 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def inspect(kit, version, sha, check_notes=True):
+def inspect(kit, version, sha, check_notes=True, legacy=False):
     require(PATTERN.fullmatch("v"+version), "Only numbered candidates")
     names = {"RELEASE", "RELEASE-NOTES.md", "get-oikela.sh", "get-oikela.ps1", "setup-controller.sh"}
+    if not legacy:
+        names.update({"oikela-setup-linux-amd64", "Oikela-Setup.exe"})
     names.update(f"oikela-{version}-{s}" for s in ("linux-amd64.tar.gz", "windows-amd64.zip", "source.tar.gz"))
     names.update({n+".sha256" for n in names})
     require({p.name for p in kit.iterdir()} == names | {"SHA256SUMS"}
@@ -287,7 +289,8 @@ def retrieve(version, expected):
         require(sha == SHA and manifest[1] == expected, "Qualification identity changed")
     with tempfile.TemporaryDirectory() as dest:
         subprocess.run(["gh", "release", "download", tag, "--repo", "github.com/"+REPO, "--dir", dest], check=True)
-        hashes = inspect(Path(dest), version, sha, check_notes=False)
+        hashes = inspect(Path(dest), version, sha, check_notes=False,
+                         legacy=version in ("0.3.0-rc.1", "0.4.0-alpha.1"))
         require(hashes["SHA256SUMS"] == manifest[1], "Published bytes differ")
         validate_assets(release, hashes)
     print("Verified", release["html_url"], sha, manifest[1])

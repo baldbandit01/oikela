@@ -24,7 +24,7 @@ Only technical evaluators should try installation on disposable Proxmox infrastr
 
 | If you want to… | Start here |
 | --- | --- |
-| Install a development candidate or understand what a household operator can do | [Installation](docs/install-controller.md) and [Operate a household](docs/household.md) |
+| Download and set up a development candidate | [Download and setup](docs/prerelease.md), [site preparation](docs/install-controller.md) and [Operate a household](docs/household.md) |
 | Build, test, or contribute changes | [Build and test](docs/contributing.md) and [contribute](CONTRIBUTING.md) |
 | Evaluate the design, security boundaries, or qualification evidence | [Documentation index](docs/README.md) |
 | Understand release packaging or the distribution transition | [Release maintainer guide](docs/releases.md) |

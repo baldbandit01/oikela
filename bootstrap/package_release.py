@@ -19,6 +19,8 @@ STABLE = rf"{NUMBER}\.{NUMBER}\.{NUMBER}"
 VERSION = rf"{STABLE}(?:-[A-Za-z][A-Za-z0-9-]*\.{NUMBER})?"
 LINUX = "oikela-linux-amd64"
 WINDOWS = "oikela-enroll.exe"
+SETUP_LINUX = "oikela-setup-linux-amd64"
+SETUP_WINDOWS = "Oikela-Setup.exe"
 INPUTS = """go.mod go.sum cmd internal LICENSE LICENSES TRADEMARKS.md
 docs/licensing.md docs/install-controller.md docs/releases.md
 brand/assets.go brand/generate.py brand/requirements.txt brand/tokens.json
@@ -104,10 +106,11 @@ func init() { source = bundled }
     if re.fullmatch(STABLE, version):
         flags += " -X oikela/internal/resident.releaseChannel=github"
     binaries = {}
-    for system, name in (("linux", LINUX), ("windows", WINDOWS)):
+    for system, name, command in (("linux", LINUX, "oikela"), ("windows", WINDOWS, "oikela"),
+                                  ("linux", SETUP_LINUX, "oikela-setup"), ("windows", SETUP_WINDOWS, "oikela-setup")):
         path = src.parent / name
         subprocess.run(["go", "build", "-mod=vendor", "-trimpath", "-buildvcs=false",
-                        "-ldflags", flags, "-o", path, "./cmd/oikela"], check=True, cwd=src,
+                        "-ldflags", flags, "-o", path, "./cmd/"+command], check=True, cwd=src,
                        env=dict(os.environ, GOOS=system, GOARCH="amd64", CGO_ENABLED="0"))
         kind = run("file", "-b", path)
         if "x86-64" not in kind or (system == "linux" and not (
@@ -125,7 +128,8 @@ def assemble(src, version, revision, notes):
     source = archive(files)
     binaries = build(src, version, source)
     source_name = f"oikela-{version}-source.tar.gz"
-    assets = {source_name: source, "RELEASE-NOTES.md": notes}
+    assets = {source_name: source, "RELEASE-NOTES.md": notes,
+              SETUP_LINUX: binaries[SETUP_LINUX], SETUP_WINDOWS: binaries[SETUP_WINDOWS]}
     common = {n: files[n] for n in ("LICENSE", "TRADEMARKS.md", "THIRD-PARTY.txt", "docs/licensing.md",
                                     "brand/dist/fonts/outfit-OFL.txt", "brand/dist/fonts/dm-sans-OFL.txt")}
     common.update({k: v for k, v in files.items() if k.startswith("LICENSES/")})
@@ -198,7 +202,7 @@ def main():
         stage.mkdir()
         for name, data in assets.items():
             (stage / name).write_bytes(data)
-            if name.endswith(".sh") or name == LINUX:
+            if name.endswith(".sh") or name in (LINUX, SETUP_LINUX):
                 (stage / name).chmod(0o700)
         stage.rename(out)
 

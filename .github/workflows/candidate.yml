@@ -29,6 +29,8 @@ on:
       - 'tests/candidate.sh'
       - 'tests/qualify_release.py'
       - 'tests/windows-candidate.ps1'
+      - 'docs/installation-experience.md'
+      - 'docs/prerelease.md'
   push:
     branches: [main]
     paths: *inputs
@@ -107,6 +109,11 @@ jobs:
           artifact-ids: ${{ needs.qualify.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/private kit
+      - name: Exercise native setup download and extraction boundaries
+        shell: pwsh
+        run: |
+          go test -count=1 ./internal/setup ./cmd/oikela-setup
+          if ($LASTEXITCODE) { throw 'Native setup tests failed' }
       - name: Exercise native staged Windows enrollment tools
         shell: pwsh
         run: ./tests/windows-candidate.ps1
@@ -127,6 +134,7 @@ jobs:
           grep -Fx "binary_revision=$GITHUB_SHA" RELEASE
           sh ./get-oikela.sh --archive ./oikela-$VERSION-linux-amd64.tar.gz --verify-only
           tar -xzf oikela-$VERSION-linux-amd64.tar.gz
+          test "$(./oikela-setup-linux-amd64 -version)" = "$VERSION"
           test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = "$VERSION"
 
   publish:
@@ -173,6 +181,7 @@ jobs:
         run: |
           python3 -I .github/scripts/prerelease.py retrieve "$VERSION" "$EXPECTED"
           bash bootstrap/select.sh "v$VERSION" --verify-only
+          python3 -I .github/scripts/verify_setup.py
   retrieve-windows:
     needs: [retrieve, plan]
     if: "!cancelled() && needs.retrieve.result == 'success'"
@@ -188,7 +197,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
-        run: ./bootstrap/select.ps1 -Channel "v$env:VERSION" -VerifyOnly
+        run: |
+          ./bootstrap/select.ps1 -Channel "v$env:VERSION" -VerifyOnly
+          python -I .github/scripts/verify_setup.py
+          if ($LASTEXITCODE) { throw 'Published setup retrieval failed' }
   delivered:
     name: Delivered v${{ needs.plan.outputs.version }}
     needs: [plan, retrieve, retrieve-windows]

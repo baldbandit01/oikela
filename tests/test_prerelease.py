@@ -247,6 +247,31 @@ esac
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertEqual(workflow.count("contents: write"), 1)
 
+    def test_setup_executable_verified_before_execution(self):
+        verifier = script("verify_setup")
+        payload = b"fixture executable"
+        release = dict(tag_name="v0.4.0-alpha.2", draft=False, prerelease=True,
+                       immutable=True, published_at="today", assets=[dict(
+                           name="oikela-setup-linux-amd64", state="uploaded",
+                           digest="sha256:"+hashlib.sha256(payload).hexdigest())])
+        for damaged in (False, True):
+            with tempfile.TemporaryDirectory() as temp:
+                dest = Path(temp)/"setup"
+                calls = []
+                def run(args, **kwargs):
+                    calls.append(args)
+                    if args[0] == "gh":
+                        (dest/"oikela-setup-linux-amd64").write_bytes(b"bad" if damaged else payload)
+                with patch.object(subprocess, "check_output", return_value=json.dumps(release).encode()), \
+                        patch.object(subprocess, "run", side_effect=run):
+                    if damaged:
+                        with self.assertRaisesRegex(SystemExit, "digest mismatch"):
+                            verifier.verify("0.4.0-alpha.2", dest)
+                        self.assertEqual(len(calls), 1)
+                    else:
+                        verifier.verify("0.4.0-alpha.2", dest)
+                        self.assertEqual(calls[-1][1:], ["-channel", "v0.4.0-alpha.2", "-verify-only"])
+
     def test_download_bound_to_qualification(self):
         version = "0.4.0-alpha.1"
         sha = "a"*40

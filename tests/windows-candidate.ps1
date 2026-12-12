@@ -4,6 +4,8 @@ foreach ($line in Get-Content SHA256SUMS) {
     if ($line -cnotmatch '^([a-f0-9]{64})  (.+)$') { throw 'Invalid manifest' }
     if ((Get-FileHash -LiteralPath $Matches[2]).Hash -ne $Matches[1]) { throw 'Damaged asset' }
 }
+$setupVersion = & .\Oikela-Setup.exe -version
+if ($LASTEXITCODE -or $setupVersion -cne ((Get-Content RELEASE)[0]).Substring(8)) { throw 'Wrong setup version' }
 $zip = (Get-Item .\*-windows-amd64.zip).FullName
 $before = @(Get-ChildItem $env:TEMP -Directory -Filter 'oikela-*').Count
 Set-Content broken.zip 'truncated'
