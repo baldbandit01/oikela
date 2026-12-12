@@ -6,6 +6,8 @@ and [requirements](requirements.md) before changing behavior. The [roadmap](road
 holds development priorities. Use [implementation status](status.md) and the
 linked qualification records to understand what already works.
 
+Check [sign-off and assignment evidence](../CONTRIBUTING.md#contributions-and-sign-off) for each contribution before opening the PR.
+
 ## Set up and build
 
 From an Oikela checkout on Linux x86-64, prepare Bash, Git, curl, GNU tar and

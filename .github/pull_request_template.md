@@ -14,4 +14,8 @@ Give reproducible checks, results, any blocked or skipped checks, and the checks
 
 Describe compatibility, security, data, recovery, documentation or release effects. Flag any decision still needed.
 
-Confirm all contributor sign-offs and applicable licenses. Describe any material AI assistance and human verification.
+## Contribution source and review
+
+Confirm human DCO 1.1 sign-offs for external contributions, including AI-assisted work. For exempt direct agent work, identify the explicit authorized assignment and explain which changes it covers.
+
+Describe material AI involvement, actual review, provenance, license compatibility and preserved attribution. Flag unresolved rights or provenance questions for the owner.

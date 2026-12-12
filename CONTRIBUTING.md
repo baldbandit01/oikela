@@ -37,6 +37,16 @@ After initial repository setup, all integration goes through PRs. No direct or f
 
 Contributions use the license of the material being changed. Read the [component terms](docs/licensing.md) before contributing. If scope is unclear, ask before submitting. You retain your copyright. No assignment or special proprietary relicensing grant is required.
 
+### External contributions
+
+External submissions require human [Developer Certificate of Origin 1.1](https://developercertificate.org/) sign-off before integration, including AI-assisted work. The submitting human must disclose material AI assistance in the PR and review provenance, correctness and license compatibility.
+
 By signing off a contribution, you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org/). Review your Git author and committer identity first. Sign-offs include a name and email in the commit record, which may become public. Use a verified privacy-preserving address where appropriate. Only sign if you can make the certification. Use `git commit -s` with your own identity. Preserve contributor attribution and sign-offs when merging.
 
-Disclose material AI assistance in the PR. The human submitting the work is responsible for reviewing provenance, correctness and compatibility. An agent must never invent an identity or sign a legal certification for another person. An assigned agent can prepare changes. Obtain any missing human certification before integration. No fresh owner approval is needed for a properly signed and otherwise eligible routine merge.
+### Owner-authorized project development
+
+Work performed directly by an AI agent under an explicit, authorized project assignment is exempt from mandatory human DCO certification. Identify the assignment in the PR and show how it covers the work, using an issue, owner decision or non-sensitive assignment reference. An agent cannot grant itself authority or reclassify an external submission. Preserve external sign-offs in mixed changes. Without evidence of authorization, do not apply the exemption.
+
+Document material AI involvement and actual verification. Review provenance and correctness, verify license compatibility and preserve attribution and notices. Refer unresolved intellectual property, provenance or licensing concerns to the owner as Class C before integrating affected work. Never fabricate identities, signatures, legal certifications or human review records.
+
+The [owner decision](docs/decisions/adr-authorized-development.md) changes only the certification requirement. All review, verification and integration rules above apply.

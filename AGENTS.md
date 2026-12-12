@@ -12,6 +12,8 @@ Work locally in the selected development environment by default. Use disposable 
 
 Follow the [GitHub workflow](CONTRIBUTING.md) within the authorized assignment. Capture unresolved actionable work in Issues when authorized. Keep secrets, personal details and operational evidence out of tracked files, PRs and issue bodies.
 
+Document the explicit assignment covering your work and material AI involvement in the PR. Follow the [contribution rules](CONTRIBUTING.md#owner-authorized-project-development) for provenance, licensing and attribution. Keep external DCO requirements intact. Never invent identities, signatures, certifications or human reviews.
+
 For code changes use the [development checks](docs/development.md). Test relevant failures and recovery as well as success. Report what passed, failed, was skipped or could not run, and the scope of the evidence. Update the affected guide or decision with the change.
 
 Communication and reporting

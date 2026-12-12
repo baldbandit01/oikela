@@ -11,6 +11,7 @@ approval source/date, validation and supersession.
 
 | Decision | Evidence / scope | Alternatives and implications |
 |---|---|---|
+| Authorized project development | [Accepted ADR](adr-authorized-development.md), owner amendment effective 2026-12-12. | Retain external DCO certification and document assignment evidence for direct agent work. |
 | Core household readiness and onboarding refinement | [Accepted ADR](adr-onboarding-refinement.md); owner assignment and explicit confirmation 2026-12-09. | Supersedes Photos-required setup and public-domain-ownership implication, preserves security/protection and the five-stage design; provider strategies remain open. |
 | Fresh upstream image provisioning | [Fresh-image ADR](adr-fresh-image-infrastructure-provisioning.md); direct owner statement in *Codex Governance Advice*, 2026-12-01 (purposefully create both VM/LXC from scratch, latest upstream rather than outdated templates). | Reject persistent preconfigured templates and clone shortcuts. Verified upstream caches/archives are not golden templates. Historical template experiments remain evidence only. |
 | Go control plane | [Control-plane decisions](../control-plane-design.md#use-go-for-the-product-control-plane); explicit approved status in the decision document. | Python/Ansible transitional rehearsal, not primary runtime; initial standalone Linux AMD64 executable; other integration languages independent. |
