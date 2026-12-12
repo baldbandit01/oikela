@@ -147,15 +147,16 @@ def simulate(work, old, new, server, env):
         assert b"FAILED" in result.stdout if truncated else b"RELEASE: OK" in result.stdout
     print("Launcher rejected truncated bytes and reached real enrollment help on retry.", flush=True)
     base = work / ".local/share/oikela/controller"
-    base.mkdir(parents=True)
     active, state = base / "oikela", base / "state"
-    shutil.copy(old / "linux" / BINARY, active)
     command = [active, "resident", "--state", state]
-    password = check(*command, "init-recovery", env=env).decode().strip().split()[-1]
-    verifier = sha(state / "recovery.sha256")
     for name, script in {
+        "loginctl": 'echo yes',
+        "ssh": """[[ ${!#} == 'sh -c '* ]] || exit 9
+sh -c "${!#}" > "$HOME/claim"
+exit 77""",  # Disconnect immediately after the guest writes the claim.
         "systemd-run": 'test "${!#}" = apply-update\ntouch "$HOME/queued"',
         "systemctl": '''case "$2" in
+daemon-reload|enable|is-active) exit 0;;
 show) echo inactive;;
 restart|start)
   if [[ -f $HOME/fail-once ]]; then unlink "$HOME/fail-once"; exit 1; fi
@@ -166,6 +167,15 @@ esac''',
     }.items():
         (work / name).write_text("#!/bin/bash\nset -eu\n"+script+"\n")
         (work / name).chmod(0o700)
+    # Run the actual guest installer twice after a dropped SSH handoff.
+    claims = []
+    for attempt in range(2):
+        install = subprocess.run([old / "linux" / BINARY, "enroll", "--controller", "fixture"],
+                                 env=env, capture_output=True, timeout=20)
+        assert install.returncode and b"exit status 77" in install.stderr, install.stderr
+        claims.append((work / "claim").read_text().strip())
+        assert sha(active) == sha(old / "linux" / BINARY)
+    assert claims[0] and claims[0] != claims[1]
     service = None
 
     def stop():
@@ -173,11 +183,11 @@ esac''',
             service.terminate()
             service.wait(timeout=10)
 
-    def start():
+    def start(action="verify-running"):
         nonlocal service
         stop()
         service = subprocess.Popen([*command, "serve"], env=env, stdout=subprocess.DEVNULL)
-        check(*command, "verify-running", env=env)
+        check(*command, action, env=env)
 
     def supervise(args, success):
         proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -196,7 +206,15 @@ esac''',
                 proc.wait()
 
     try:
-        start()
+        start("refresh-http-200")
+        assert request("/claim", code=claims[0])[0].status == 403
+        response, page = request("/claim", code=claims[1])
+        assert response.status == 200
+        password = re.search(rb'id="setup-recovery-password"><code>([^<]+)', page)[1].decode()
+        verifier = sha(state / "recovery.sha256")
+        assert request("/claim", code=claims[1])[0].status == 303
+        assert request("/auth/source.tar.gz")[0].status == 401
+        print("Verified fresh installation, dropped handoff, claim rotation and replay denial.", flush=True)
         GitHub.downloads = 0
         for failure in ("truncate", "restart", None):
             cookie, csrf = login(password)
@@ -247,12 +265,12 @@ esac''',
 def main():
     if not __debug__ or os.geteuid() == 0:
         raise SystemExit("Use an unprivileged Linux account with assertions enabled")
-    os.umask(0o077)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", PORT))
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         old, new = (package(work, v) for v in (OLD, NEW))
+        check(sys.executable, "-B", ROOT / "tests/lab/api.py", new / "linux" / BINARY)
         src = work / "source"
         src.mkdir()
         check("tar", "xzf", new / f"oikela-{NEW}-source.tar.gz", cwd=src)
