@@ -143,13 +143,13 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.URL.Path == "/auth/server-pair" {
-		m.serveServerPair(w, r)
-		return
-	}
 	view := m.provider.view("", nil)
 	if view.State.Home != nil && "https://"+view.State.Home.Domain != m.home {
 		http.Error(w, "The saved home does not match this secure address; use independent recovery", http.StatusServiceUnavailable)
+		return
+	}
+	if r.URL.Path == "/auth/server-pair" {
+		m.serveServerPair(w, r)
 		return
 	}
 	if view.State.HomePreparation == nil || !view.State.HomePreparation.complete() {
