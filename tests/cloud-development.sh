@@ -37,6 +37,11 @@ case ${1:-} in
         export GOPROXY=off GOFLAGS=-mod=readonly
         "$go_bin" build -trimpath -buildvcs=false -o "$2" ./cmd/oikela
         ;;
+    qualify)
+        test "$("$go_bin" version)" = "go version go$go_version linux/amd64"
+        export PATH="${go_bin%/*}:$PATH" GOPROXY=off
+        python3 -B tests/qualify_release.py
+        ;;
     verify)
         test "$("$go_bin" version)" = "go version go$go_version linux/amd64"
         export GOPROXY=off GOFLAGS=-mod=readonly
@@ -48,7 +53,7 @@ case ${1:-} in
         done
         ;;
     *)
-        printf 'Usage: bash tests/cloud-development.sh setup|verify|build OUTPUT\n' >&2
+        printf 'Usage: bash tests/cloud-development.sh setup|verify|qualify|build OUTPUT\n' >&2
         exit 2
         ;;
 esac

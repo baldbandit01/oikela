@@ -66,10 +66,10 @@ while (( $# )); do
   shift
 done
 case "$url" in
-  https://forgejo.test/release) cp "$TEST_ARCHIVE" "$dest";;
+  https://mirror.test/release) cp "$TEST_ARCHIVE" "$dest";;
   https://debian.test/seed) cp "$TEST_SEED" "$dest";;
-  https://forgejo.test/api/v1/packages/*) printf '[{"name":"oikela","type":"generic","version":"0.10.0"},{"name":"oikela","type":"generic","version":"0.2.0"},{"name":"oikela","type":"generic","version":"1.0.0-rc.1"},{"name":"oikela","type":"generic","version":"legacy-preview"}]'  > "$dest";;
-  https://forgejo.test/api/packages/example-publisher/generic/oikela/0.10.0/oikela-0.10.0-linux-amd64.tar.gz) cp "$TEST_ARCHIVE" "$dest";;
+  https://api.github.com/repos/baldbandit01/oikela/releases/latest) printf '%s' "$TEST_LATEST" > "$dest";;
+  https://github.com/baldbandit01/oikela/releases/download/v0.10.0/oikela-0.10.0-linux-amd64.tar.gz) cp "$TEST_ARCHIVE" "$dest";;
   https://cdimage.debian.org/images/cloud/trixie/latest/SHA512SUMS) printf '%s  debian-13-genericcloud-amd64.qcow2\\n' "$TEST_SEED_HASH" > "$dest";;
   https://cdimage.debian.org/images/cloud/trixie/) printf '<a href="20261123-2671/">build</a>' > "$dest";;
   https://cdimage.debian.org/images/cloud/trixie/20261123-2671/SHA512SUMS) printf '%s  debian-13-genericcloud-amd64-20261123-2671.qcow2\\n' "$TEST_SEED_HASH" > "$dest";;
@@ -84,8 +84,7 @@ esac''',
                         TMPDIR=str(self.directory), TEST_CALLS=str(self.log), TEST_CURLS=str(self.curl_log),
                         TEST_ARCHIVE=str(self.archive), TEST_SEED=str(self.seed),
                         TEST_SEED_HASH=self.seed_hash, TEST_APPROVAL=APPROVAL,
-                        OIKELA_RELEASE_REGISTRY='https://forgejo.test',
-                        OIKELA_RELEASE_PUBLISHER='example-publisher')
+                        TEST_LATEST=json.dumps(dict(tag_name="v0.10.0", draft=False, prerelease=False)))
 
     def stub(self, name, body):
         path = self.directory / name
@@ -98,7 +97,7 @@ esac''',
 
     def test_latest_discovery_and_pasted_key(self):
         self.require_jq()
-        answers = ['', '', self.archive_hash, '', 'staged', '', '9902', 'management', '10.77.20.0/24',
+        answers = ['', self.archive_hash, '', 'staged', '', '9902', 'management', '10.77.20.0/24',
                    '10.77.20.1', '10.77.20.11', '', '', 'owner', 'paste', self.key.read_text().strip(),
                    '', '', '', str(self.snapshot), 'stopped', '']
         result = subprocess.run(['bash', str(SCRIPT)], input='\n'.join(answers) + '\n', env=self.env,
@@ -108,6 +107,18 @@ esac''',
         self.assertIn('20261123-2671/debian-13-genericcloud-amd64-', (work / 'artifacts.txt').read_text())
         self.assertEqual((work / 'operator.pub').read_text(), self.key.read_text())
         self.assertIn('release_version=0.10.0', (work / 'artifacts.txt').read_text())
+
+    def test_latest_rejects_invalid_channels_before_archive_download(self):
+        self.require_jq()
+        for changes in [dict(draft=True), dict(prerelease=True), dict(tag_name='v01.2.3'),
+                        dict(tag_name='v1.0.0-rc.1'), dict(tag_name='../escape')]:
+            metadata = json.loads(self.env['TEST_LATEST'])
+            metadata.update(changes)
+            result = subprocess.run(['bash', str(SCRIPT)], input='latest\n',
+                                    env=dict(self.env, TEST_LATEST=json.dumps(metadata)),
+                                    text=True, capture_output=True)
+            self.assertIn('Latest is unavailable', result.stderr)
+            self.assertNotIn('/download/', self.curl_log.read_text())
 
     def pinned_launcher(self, archive_hash):
         launcher = self.directory / 'pinned-setup-controller.sh'
@@ -125,7 +136,7 @@ esac''',
                                 env=self.env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Preview saved', result.stdout)
-        self.assertNotIn('/api/v1/packages/', self.curl_log.read_text())
+        self.assertNotIn('/releases/latest', self.curl_log.read_text())
         self.assertNotIn('--approve', self.log.read_text())
 
     def test_pinned_launcher_rejects_wrong_archive_before_setup(self):
@@ -350,7 +361,7 @@ esac
                 proc.communicate()
 
     def run_setup(self, *, live=False, remote=False, approval='', archive_hash=None, flow='stopped', key_path=None, origin='https://pve.test:8006', numbered=False, reserved='192.168.50.0/24', controller_ip='10.77.20.11', placement=('9902', 'management', '10.77.20.0/24', '10.77.20.1')):
-        package = ['https://forgejo.test/release', '', archive_hash or self.archive_hash] if remote else [str(self.archive), archive_hash or self.archive_hash]
+        package = ['https://mirror.test/release', archive_hash or self.archive_hash] if remote else [str(self.archive), archive_hash or self.archive_hash]
         seed = 'https://debian.test/seed' if remote else str(self.seed)
         key_answers = ['1', str(key_path or self.key)] if numbered else [str(key_path or self.key)]
         mode = ('1' if live else '2') if numbered else ('live' if live else 'staged')

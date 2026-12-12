@@ -5,15 +5,9 @@ $ErrorActionPreference = 'Stop'
 if (($TrustedHostKey -or $RefreshUnclaimed -or $RefreshClaimed) -and -not $Resume) {
     throw 'Use recovery and refresh options with -Resume and an existing enrollment folder.'
 }
-# Advance these together after verifying the Forgejo download and source tag.
-$version = '0.2.20'
-$archiveSHA256 = 'a0fba88b0436acddabf544928e20dcc6c89c5049acfd932c0f689470060958ae'
-$registry = $env:OIKELA_RELEASE_PACKAGE_BASE
-$registryUri = $null
-if (-not [Uri]::TryCreate($registry, [UriKind]::Absolute, [ref]$registryUri) -or $registryUri.Scheme -ne 'https' -or -not $registryUri.Host -or $registryUri.UserInfo -or $registryUri.Query -or $registryUri.Fragment) {
-    throw 'Set OIKELA_RELEASE_PACKAGE_BASE to the approved HTTPS package base.'
-}
-$registry = $registry.TrimEnd('/')
+# Release construction pins this template to one immutable archive.
+$version = '@VERSION@'
+$archiveSHA256 = '@SHA256@'
 $archiveName = "oikela-$version-windows-amd64.zip"
 
 if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
@@ -22,9 +16,9 @@ if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
 if ($archiveSHA256 -cnotmatch '^[0-9a-f]{64}$') {
     throw 'This Windows launcher has no verified release archive yet.'
 }
-foreach ($name in 'ssh.exe', 'ssh-keygen.exe') {
+foreach ($name in 'ssh.exe', 'ssh-keygen.exe', 'curl.exe') {
     if (-not (Get-Command $name -CommandType Application -ErrorAction SilentlyContinue)) {
-        throw "Enable the Windows OpenSSH Client before running Oikela ($name is missing)."
+        throw "Install Windows curl and OpenSSH Client before running Oikela ($name is missing)."
     }
 }
 
@@ -33,11 +27,16 @@ New-Item -ItemType Directory -Path $work | Out-Null
 try {
     $archive = Join-Path $work $archiveName
     Write-Host "Downloading Oikela $version from the approved release channel..."
-    Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -Uri "$registry/$version/$archiveName" -OutFile $archive
+    $url = "https://github.com/baldbandit01/oikela/releases/download/v$version/$archiveName"
+    & curl.exe --disable --globoff --disallow-username-in-url --fail --silent --show-error --location --max-redirs 3 --proto '=https' --proto-redir '=https' --max-time 600 --output $archive --url $url
+    if ($LASTEXITCODE -ne 0) { throw 'Release download failed. Retry or use a verified staged archive.' }
     if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $archiveSHA256) {
         throw 'The Oikela archive SHA-256 does not match the release launcher.'
     }
     Expand-Archive -LiteralPath $archive -DestinationPath $work
+    if ((Get-Content -LiteralPath (Join-Path $work 'RELEASE')) -cnotcontains "version=$version") {
+        throw 'Unexpected release version.'
+    }
     $arguments = @('enroll', '--binary', (Join-Path $work 'oikela-linux-amd64'))
     if ($Resume) {
         $arguments += @('--resume', $Resume)

@@ -40,8 +40,9 @@ qualification. [See current capabilities and limits](docs/status.md).
 | Understand release packaging or the distribution transition | [Release maintainer guide](docs/releases.md) |
 
 GitHub is the development platform, with `main` as the integrated branch.
-GitHub Releases is the chosen distribution destination. Installer downloads
-and controller updates still have a [transition to complete](docs/releases.md#distribution-transition).
+GitHub Releases is the distribution channel. See the
+[qualification limits and staging options](docs/releases.md#distribution-transition)
+before attempting a download or upgrade.
 
 See the [changelog](CHANGELOG.md) for user-visible changes and the
 [security guide](SECURITY.md) for private reporting.

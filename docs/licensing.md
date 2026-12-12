@@ -26,3 +26,13 @@ The [contribution policy](../CONTRIBUTING.md#contributions-and-sign-off) require
 - The outlined letters in the two SVGs are graphic output. Outfit and DM Sans font software distributed alongside them retain their own notices and OFL terms. [SIL OFL guidance on artwork and font bundling](https://openfontlicense.org/ofl-faq/)
 - The website output and [Stitch handoff](../design-handoff/stitch/README.md) include copies or exports of shared artwork. Copies of the two approved lockups keep their AGPL-3.0-only terms. The same copyright grants continue to apply to shared elements where they appear in other exports. Additional identity artwork and marketing content retain their separate terms. Preserve the component terms with exported materials.
 - The [asset inventory](../brand/dist/manifest.json) identifies generated SVGs, PNGs, platform artwork, social exports, tokens, icons and fonts. The [website art record](../website/qa/ARTWORK.md) identifies the generated landscape master and WebP derivatives. Archived concept boards, reference exports, screenshots and design handoff inputs are provenance and QA records. Review them individually before redistribution. The component grants apply only to the identified material.
+
+## Release delivery
+
+The [release builder](releases.md#corresponding-source-and-notices) includes
+the component terms, applicable font notices, Go and dependency notices,
+and the corresponding source archive in both platform kits. The archive
+also travels with the installed application for authenticated download
+from the household portal and controller. Preserve access to the exact
+source of each version in service, including after rollback. Review the
+inventory and added dependencies before every distribution.

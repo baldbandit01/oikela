@@ -65,7 +65,7 @@ trap 'exit 143' TERM
 
 download() {
     local url=$1 destination=$2
-    [[ $url == https://* ]] || die 'downloads require HTTPS'
+    [[ $url == https://* && $url != *[@?#]* ]] || die 'downloads require HTTPS'
     command -v curl >/dev/null || die 'curl is required only for URL inputs'
     # Ignore local curl configuration and prohibit URL-embedded credentials.
     curl --disable --globoff --disallow-username-in-url --fail --silent --show-error \

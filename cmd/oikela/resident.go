@@ -35,6 +35,8 @@ func runResident(ctx context.Context, args []string) error {
 		return resident.EnrollPrivateRelay(*dir, os.Stdin)
 	case "managed-workload-ssh":
 		return resident.ProxyManagedWorkloadSSH(ctx, *dir, os.Stdin, os.Stdout)
+	case "verify-running":
+		return resident.VerifyRunningController(ctx, releaseVersion)
 	case "refresh-idle":
 		return resident.CheckRefreshIdle(*dir)
 	case "refresh-http-200":

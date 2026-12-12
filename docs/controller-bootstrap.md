@@ -63,13 +63,11 @@ VM and LXC provisioning, and tenant setup remain later milestones.
 
 ### Build and review offline
 
-The [release wrapper instructions](install-controller.md) cover staged files,
-optional HTTPS retrieval, and the explicit apply flag. To assemble a local
-semantic-versioned distribution from an already verified static Linux AMD64 executable, run
-`bootstrap/package-release.sh --binary FILE --binary-sha256 EXPECTED_SHA256
---version 0.2.0 --revision FULL_GIT_REVISION --output-dir NEW_DIRECTORY`. The package includes
-only the executable, wrapper, public documentation, synthetic example and
-checksums; it does not publish or bundle site inputs or the seed.
+The [release wrapper instructions](install-controller.md) cover staged
+files, optional HTTPS retrieval and explicit apply. Use the [release
+builder](releases.md#build-a-versioned-release) at the reviewed commit.
+Keep source, notices and independent checksums with the archives. Keep
+the seed, site inventory and credentials separate.
 
 The interactive `bootstrap/setup-controller.sh` entry point additionally
 collects controller-only inventory and claims, refreshes the audit snapshot,
@@ -87,10 +85,9 @@ authenticated provider inspection workflow with operator-assisted steps.
 The next iteration should integrate those steps into one installer session,
 with sensible defaults, brief site-specific questions and clear progress.
 
-1. **Resolve and verify the release.** Default to the latest available public
-   oikela release, with the optional prompt `Git repo username (leave blank
-   to pull the latest public version)`. Support private authenticated downloads
-   and staged files. Resolve the selected release to a concrete version and
+1. **Resolve and verify the release.** Use GitHub Latest for discovery
+   and independently verified staging for private downloads.
+   Resolve the selected release to a concrete version and
    authenticate its checksum before executing it; retain that exact artifact
    with the recovery material. Keep provider-specific choices behind the
    common installer workflow.

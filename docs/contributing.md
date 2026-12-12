@@ -45,7 +45,7 @@ bash tests/cloud-development.sh verify
 
 This runs Go tests and vet, Python fixtures, and shell syntax checks. Keep
 IPv4 loopback available for HTTP and TLS fixtures, allow local Unix stream sockets for host-key fixtures, and install jq so installer
-and registry cases run. For the actual provider client against a loopback
+and GitHub discovery cases run. For the actual provider client against a loopback
 TLS fixture, use the development binary built above. Stop the foreground
 preview first so the same terminal still has the `run_dir` variable.
 

@@ -1,27 +1,16 @@
 #!/bin/sh
-# Stable workstation enrollment entry point. Advance the version and digest
-# together after verifying the corresponding Forgejo package and source tag.
+# Release construction pins this template to one immutable archive.
 set -eu
 umask 077
 
-version=0.2.20
-archive_sha256=d99e43dcd44d53455e53dd2c537e0709387b49e334e99910e44129c2557e0661
-registry=${OIKELA_RELEASE_PACKAGE_BASE:-}
+version=@VERSION@
+archive_sha256=@SHA256@
 archive=oikela-$version-linux-amd64.tar.gz
 
 die() {
     printf 'Oikela: %s\n' "$*" >&2
     exit 1
 }
-
-case "$registry" in
-    https://?*) ;;
-    *) die 'Set OIKELA_RELEASE_PACKAGE_BASE to the approved HTTPS package base.' ;;
-esac
-case "$registry" in
-    *[@?#]*) die 'The release package base must have no credentials, query, or fragment.' ;;
-esac
-registry=${registry%/}
 
 case "$archive_sha256" in
     *[!0123456789abcdef]*) die 'The release archive checksum is invalid.' ;;
@@ -45,9 +34,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 printf 'Downloading Oikela %s from the approved release channel…\n' "$version"
-curl --disable --fail --silent --show-error --proto '=https' \
-    --output "$work/$archive" "$registry/$version/$archive"
+curl --disable --globoff --disallow-username-in-url --fail --silent --show-error \
+    --location --max-redirs 3 --proto '=https' --proto-redir '=https' --max-time 600 \
+    --output "$work/$archive" --url "https://github.com/baldbandit01/oikela/releases/download/v$version/$archive"
 printf '%s  %s\n' "$archive_sha256" "$work/$archive" | sha256sum -c -
 tar -xzf "$work/$archive" -C "$work"
 (cd "$work" && sha256sum -c SHA256SUMS)
+grep -Fxq "version=$version" "$work/RELEASE" || die 'Unexpected release version.'
 "$work/oikela-linux-amd64" enroll "$@"

@@ -29,7 +29,7 @@ python3 -B tests/lab/check-session-context.py
 
 Run the session probe in a Git checkout. Normal verification runs Go tests and
 vet, Python fixtures and shell syntax checks. Keep loopback available to HTTP
-and TLS fixtures. Install jq before verification so registry and installer cases
+and TLS fixtures. Install jq before verification so release discovery and installer cases
 run. The Python website builder uses the tracked production assets. Brand-art
 regeneration and browser automation have additional optional dependencies
 described in the [brand](../brand/README.md) and [website](../website/README.md)

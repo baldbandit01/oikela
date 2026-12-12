@@ -11,10 +11,12 @@ at the revision recorded in the release metadata.
 
 ## Choose and verify installer artifacts
 
-GitHub Releases is the chosen distribution destination. The packaged
-installer and the controller updater need a verified [cutover](releases.md#distribution-transition).
-The existing v0.2.20 workstation installer is a development candidate.
-Until GitHub delivery is verified, use the [staged-artifact path](#verify-and-stage-the-release) with an independently verified package.
+Use the permanent GitHub Release selected by the approved Latest designation
+or your explicitly reviewed version. Verify the exact tag, commit and
+launcher SHA-256 before running a downloaded script. Never pipe a moving URL
+into a shell. The [release guide](releases.md#distribution-transition)
+lists qualification limits. When public downloads are unavailable, obtain
+the exact package on a trusted machine and [stage it](#verify-and-stage-the-release).
 Keep the expected release version and checksums from an independent trusted
 channel. A source snapshot or an archive downloaded from an unverified URL
 does not establish the expected release digest.
@@ -30,23 +32,24 @@ recovery access before approving provider changes.
 ### Linux workstation
 
 Use a regular user on Linux AMD64. Install curl, GNU checksum and archive
-tools, and OpenSSH. For the shell launcher in the source tree, supply the
-approved HTTPS package base for the matching installer candidate. The
-launcher verifies its pinned archive digest before running enrollment.
-
-```sh
-: "${OIKELA_RELEASE_PACKAGE_BASE:?Set the approved package base before running the launcher}"
-export OIKELA_RELEASE_PACKAGE_BASE
-sh bootstrap/get-oikela.sh
-```
+tools, and OpenSSH. Run the verified release asset with
+`sh ./get-oikela.sh`. The source checkout contains an unpinned template.
+The generated launcher verifies the pinned archive and its internal
+checksums. From a verified extracted kit run `./oikela-linux-amd64 enroll`
+to avoid the release download. A new guest can still require a Debian
+image download and access to the provider.
 
 ### Windows workstation
 
-Use 64-bit PowerShell on Windows AMD64 with the Windows OpenSSH Client
-enabled. Set the same approved HTTPS package base in
-`$env:OIKELA_RELEASE_PACKAGE_BASE` and run
-`& .\bootstrap\get-oikela.ps1` from the source tree. Use the verified
-standalone launcher path if it was supplied separately. Follow local
+Use 64-bit PowerShell on Windows AMD64 with Windows OpenSSH Client and
+a current curl.exe. Compare the output of
+`Get-FileHash .\get-oikela.ps1 -Algorithm SHA256` with the trusted launcher
+record. Run `& .\get-oikela.ps1` from the verified download directory.
+For staging, verify the ZIP with Get-FileHash before Expand-Archive into
+a new private directory. Verify the extracted executable hashes against
+the approved records and run
+`& .\oikela-enroll.exe enroll --binary .\oikela-linux-amd64` from there.
+Use `--resume` and `--provider-ca` with the executable. Follow local
 script-signing requirements. For a site with its own CA, obtain its
 certificate from a trusted administrator or console. Use `-ProviderCA` on
 Windows or `--provider-ca` on Linux.
@@ -66,7 +69,11 @@ ssh -o HostKeyAlgorithms=ssh-ed25519 -o ExitOnForwardFailure=yes \
 ```
 
 Run the verified Linux launcher in the approved root session on the node
-using its existing package settings. Use the HTTPS hostname covered by the
+with `sh ./get-oikela.sh`. It selects host mode only on a Proxmox node.
+For the interactive host workflow, run the separately verified
+`bash ./setup-controller.sh` for its pinned version. Add `--custom-artifacts`
+to select Latest with a separately trusted SHA-256 or to provide staged
+archive and seed paths. Use the HTTPS hostname covered by the
 node certificate. Host enrollment reads the local Proxmox CA for that
 site. Keep the SSH forward open and open only the address the installer
 prints. Continue with [household setup](household.md#finish-household-setup).

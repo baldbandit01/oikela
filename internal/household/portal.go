@@ -23,6 +23,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 	"oikela/brand"
+	"oikela/internal/distribution"
 )
 
 const PortalPort = 17882
@@ -160,8 +161,8 @@ func (p *portal) render(w http.ResponseWriter, loggedIn bool, message string) {
 	}
 	_ = portalPage.Execute(w, struct {
 		Name, Owner, Photos, Error, Controller string
-		SignedIn, CoreOnly                     bool
-	}{p.config.Name, p.config.Owner, "https://photos." + p.config.Domain, message, origin, loggedIn, p.config.CoreOnly && (p.photosReady == nil || !p.photosReady())})
+		SignedIn, CoreOnly, Source             bool
+	}{p.config.Name, p.config.Owner, "https://photos." + p.config.Domain, message, origin, loggedIn, p.config.CoreOnly && (p.photosReady == nil || !p.photosReady()), distribution.Available()})
 }
 
 func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +175,12 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
+	case "/source.tar.gz":
+		if !p.signedIn(r) {
+			http.NotFound(w, r)
+			return
+		}
+		distribution.ServeSource(w, r)
 	case "/_health":
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

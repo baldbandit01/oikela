@@ -3,10 +3,14 @@
 ## The installer cannot download an archive
 
 Check that the installer was obtained through the approved channel and
-matches the expected version and digest. A publisher setting changes where
-the launcher looks. It does not make the launcher compatible with GitHub
-Releases. See the [distribution transition](releases.md#distribution-transition)
-and [staged-artifact path](install-controller.md#verify-and-stage-the-release).
+matches the expected version and digest. Use the generated release
+launcher. A source template has no archive pin. If GitHub returns 403 or
+404, verify the permanent tag and intended access on a trusted workstation.
+For private or unavailable assets, use the
+[staged-artifact path](install-controller.md#verify-and-stage-the-release).
+Never enter a GitHub credential on the controller. After an interrupted
+download, rerun the same verified launcher with the original enrollment
+directory if enrollment already started.
 Stop at a checksum mismatch and obtain the expected digest and archive
 through independent, trusted channels.
 
@@ -47,3 +51,40 @@ When reporting a problem, include the version and platform, the last
 completed stage, the exact symptom, and what you already checked. Use a
 synthetic example and omit keys, tokens, private addresses, recovery
 material, and household data. See [contribution guidance](contributing.md).
+
+## Recover an interrupted controller update
+
+If the download failed before replacement, inspect **Account → Controller
+updates**, check again and approve the reviewed version again. After a
+failed restart confirm the old version responds and sign in again. If the
+journal remains queued or installing, the service is unhealthy, or a
+rollback copy remains, avoid another install or guest creation.
+
+Use independent console or pinned SSH access as the enrolled non-root
+service account. Inspect both user units with `systemctl --user status
+oikela-controller.service oikela-controller-update.service` and their journal.
+Wait for active work to finish. Reconcile any interrupted provider work
+against the provider's own records. Back up the private controller directory
+and recovery material securely. Confirm the chosen stable version can read
+the current data. Do not use this procedure for a schema downgrade, an
+unclaimed guest, an uncertain service account or a compromised installation.
+
+Stage the verified known-good Linux kit privately on the controller. From
+the extracted kit, after reviewing the stop and recovery, run
+
+```bash
+systemctl --user stop oikela-controller.service
+bash ./recover-controller.sh ./oikela-linux-amd64 \
+  "${TRUSTED_BINARY_SHA256:?Use the independent binary digest}" \
+  "${TRUSTED_VERSION:?Use the matching unprefixed version}"
+```
+
+The helper refuses an active service or updater. It checks the staged
+binary before execution, retains prior files and update records in a new
+private recovery directory, installs the verified executable and checks
+the running version. It requires no GitHub connection. A failed daily
+check while offline does not block local sign-in. If interrupted again,
+inspect both units and all recovery directories before repeating with the
+same verified kit. Preserve the records until you have verified local
+recovery sign-in, household state and backup access. Do not delete or
+replace administrator or provider credentials to clear an update.

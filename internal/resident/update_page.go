@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os/exec"
 	"time"
+
+	"oikela/internal/distribution"
 )
 
 //go:embed updates.html
@@ -13,11 +15,11 @@ var updatesHTML string
 var updatesPage = adminTemplate("updates", updatesHTML)
 
 type updatesView struct {
-	Nav                    adminNav
-	CSRF, Version, Message string
-	Check                  releaseCheck
-	Update                 updateState
-	Available, Installable bool
+	Nav                            adminNav
+	CSRF, Version, Message         string
+	Check                          releaseCheck
+	Update                         updateState
+	Available, Installable, Source bool
 }
 
 func (p *providerControl) availableUpdate() string {
@@ -30,7 +32,7 @@ func (p *providerControl) availableUpdate() string {
 }
 
 func (p *providerControl) updates(w http.ResponseWriter, r *http.Request, host, csrf string, browserSession bool) {
-	view := updatesView{Nav: adminNav{"account", csrf, true}, CSRF: csrf, Version: p.version}
+	view := updatesView{Source: distribution.Available(), Nav: adminNav{"account", csrf, true}, CSRF: csrf, Version: p.version}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 2048)
@@ -78,7 +80,7 @@ func (p *providerControl) queueUpdate(version, checksum string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.running || p.state.EnrollmentPending || (p.state.Job != nil && p.state.Job.Status == "running") {
-		return fmt.Errorf("finish the current Proxmox operation before installing an update")
+		return fmt.Errorf("finish the current provider operation before installing an update")
 	}
 	active, err := enrolledUpdateExecutable(p.dir)
 	if err != nil {

@@ -2,7 +2,10 @@
 
 This page records what the development snapshot implements and what has
 been qualified. The snapshot follows the v0.2.20 workstation installer
-candidate. It also includes the subsequent source portability work.
+candidate. The [GitHub distribution rehearsal](releases.md#qualification-and-promotion-gates)
+covers local release kits, installation and recovery with synthetic services.
+Native Windows execution, current live enrollment, real systemd and published
+asset access still need candidate-specific qualification.
 Refer to the [baseline transition](baseline-transition.md) for version lineage
 and distribution, the [roadmap](roadmap.md) for sequencing, and the
 [requirements register](requirements.md) for acceptance.

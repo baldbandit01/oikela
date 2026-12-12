@@ -38,7 +38,7 @@ class InstallControllerTest(unittest.TestCase):
             '  shift\n'
             'done\n'
             'case "$url" in\n'
-            '  https://forgejo.test/oikela) cp -- "$TEST_BINARY" "$path";;\n'
+            '  https://mirror.test/oikela) cp -- "$TEST_BINARY" "$path";;\n'
             '  https://debian.test/seed) cp -- "$TEST_IMAGE" "$path";;\n'
             '  *) exit 99;;\n'
             'esac\n'
@@ -111,7 +111,7 @@ class InstallControllerTest(unittest.TestCase):
         self.assertEqual(apply, f"{preview} --approve {APPROVAL} --image {self.image}")
 
     def test_https_downloads_with_stub_then_checks_digest(self):
-        result = self.run_install(binary=["--binary-url", "https://forgejo.test/oikela"],
+        result = self.run_install(binary=["--binary-url", "https://mirror.test/oikela"],
                                   image=["--image-url", "https://debian.test/seed"])
         self.assertEqual(result.returncode, 0, result.stderr)
         curl_calls = self.curls.read_text().splitlines()
@@ -119,7 +119,7 @@ class InstallControllerTest(unittest.TestCase):
         self.assertTrue(all("--proto =https --proto-redir =https" in c for c in curl_calls))
 
     def test_non_https_is_rejected_without_curl(self):
-        result = self.run_install(binary=["--binary-url", "http://forgejo.test/oikela"])
+        result = self.run_install(binary=["--binary-url", "http://mirror.test/oikela"])
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("require HTTPS", result.stderr)
         self.assertFalse(self.curls.exists())
