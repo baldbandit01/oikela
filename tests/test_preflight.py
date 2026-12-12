@@ -27,8 +27,8 @@ class PreflightTest(unittest.TestCase):
         report = self.report()
         self.assertEqual(report["status"], "pass")
         self.assertEqual(report["findings"], [])
-        self.assertEqual(report["required_memory_mib"], 14336)
-        self.assertEqual(report["required_disk_gib"], 128)
+        self.assertEqual(report["required_memory_mib"], 12288)
+        self.assertEqual(report["required_disk_gib"], 104)
         self.assertEqual(json.dumps(self.snapshot), original)
 
     def test_conflicts_include_reserved_gateway_and_cluster_ids(self):
@@ -52,8 +52,8 @@ class PreflightTest(unittest.TestCase):
         self.assertEqual(len(self.report()["findings"]), 2)
 
     def test_node_and_capacity_findings_accumulate(self):
-        self.snapshot.update(node="other-pve", online=False, available_memory_mib=14335)
-        self.snapshot["storage"]["local-zfs"].update(content=["images"], available_gib=127)
+        self.snapshot.update(node="other-pve", online=False, available_memory_mib=12287)
+        self.snapshot["storage"]["local-zfs"].update(content=["images"], available_gib=103)
         report = self.report()
         self.assertEqual(report["status"], "blocked")
         self.assertEqual(len(report["findings"]), 5)
