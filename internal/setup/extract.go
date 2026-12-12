@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func Extract(archive, dir, tag, revision string, windows bool) error {
 	put := func(name string, size int64, reader io.Reader) error {
 		count++
 		total += size
-		if count > 10000 || size < 0 || size > 2<<30 || total < 0 || total > 2<<30 || strings.ContainsAny(name, `\:`) || strings.HasPrefix(name, "/") || filepath.ToSlash(filepath.Clean(name)) != name || name == ".." || strings.HasPrefix(name, "../") {
+		if count > 10000 || size < 0 || size > 2<<30 || total < 0 || total > 2<<30 || !safeName(name) {
 			return fmt.Errorf("unsafe release archive")
 		}
 		path := filepath.Join(dir, filepath.FromSlash(name))
@@ -100,7 +101,7 @@ func Extract(archive, dir, tag, revision string, windows bool) error {
 			return fmt.Errorf("invalid internal checksum record")
 		}
 		name := parts[1]
-		if strings.ContainsAny(name, `\:`) || filepath.ToSlash(filepath.Clean(name)) != name || filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
+		if !safeName(name) {
 			return fmt.Errorf("unsafe internal checksum path")
 		}
 		path := filepath.Join(dir, filepath.FromSlash(name))
@@ -152,4 +153,18 @@ func Record(dir string, r Release, a Asset) error {
 		return fmt.Errorf("invalid release revision")
 	}
 	return os.WriteFile(filepath.Join(dir, "VERIFIED.txt"), []byte(content), 0600)
+}
+
+// Win32 trims trailing dots/spaces in path components. Reject those aliases on
+// every platform so a kit cannot turn ".. " into parent traversal on Windows.
+func safeName(name string) bool {
+	if name == "." || !fs.ValidPath(name) || strings.ContainsAny(name, `\:`) || !filepath.IsLocal(filepath.FromSlash(name)) {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if strings.TrimRight(part, " .") != part {
+			return false
+		}
+	}
+	return true
 }

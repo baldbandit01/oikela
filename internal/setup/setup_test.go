@@ -228,6 +228,7 @@ func TestExtractionBoundaries(t *testing.T) {
 			}
 			for _, change := range []func(map[string][]byte){
 				func(m map[string][]byte) { m["../escape"] = []byte("bad") },
+				func(m map[string][]byte) { m[".. /escape"] = []byte("bad") },
 				func(m map[string][]byte) { m["C:/escape"] = []byte("bad") },
 				func(m map[string][]byte) { m["oikela-linux-amd64"] = []byte("tampered") },
 				func(m map[string][]byte) { m["extra"] = []byte("unverified") },
