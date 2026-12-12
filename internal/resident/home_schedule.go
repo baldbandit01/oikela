@@ -111,6 +111,10 @@ func (p *providerControl) startScheduledBackup(access *identityAccess, requested
 }
 
 func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request, host, csrf string, access *identityAccess) {
+	p.serveProtectionAtOrigin(w, r, "http://"+host, csrf, access)
+}
+
+func (p *providerControl) serveProtectionAtOrigin(w http.ResponseWriter, r *http.Request, origin, csrf string, access *identityAccess) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -125,7 +129,7 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	var message string
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "backup-now" {
+		if r.Header.Get("Origin") != origin || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "backup-now" {
 			http.Error(w, "Invalid backup request", http.StatusForbidden)
 			return
 		}
@@ -145,7 +149,8 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		Header                      homeHeader
 		Protection                  *householdProtection
 		CSRF, Error, Verified, Next string
-	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")}
+		Management                  bool
+	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC"), access.researchOrigin != ""}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusServiceUnavailable)

@@ -45,11 +45,14 @@ type loginSession struct {
 const setupInactivityTimeout = 45 * time.Minute
 
 type identityAccess struct {
-	mu         sync.Mutex
-	controller *Controller
-	flows      map[string]identityFlow
-	sessions   map[string]loginSession
-	client     *http.Client
+	// Set only by the isolated management research listener. Empty preserves
+	// the installer and independent rescue endpoint contracts.
+	researchOrigin string
+	mu             sync.Mutex
+	controller     *Controller
+	flows          map[string]identityFlow
+	sessions       map[string]loginSession
+	client         *http.Client
 }
 
 func newIdentityAccess(c *Controller) *identityAccess {
@@ -83,12 +86,12 @@ func (a *identityAccess) signIn(w http.ResponseWriter, method string) error {
 		return fmt.Errorf("too many open administrator sessions")
 	}
 	a.sessions[id] = loginSession{method: method, expires: now.Add(8 * time.Hour), lastActivity: now}
-	http.SetCookie(w, &http.Cookie{Name: "oikela_session", Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 8 * 60 * 60})
+	a.setCookie(w, "oikela_session", id, "/", 8*60*60)
 	return nil
 }
 
 func (a *identityAccess) session(r *http.Request) string {
-	cookie, err := r.Cookie("oikela_session")
+	cookie, err := r.Cookie(a.cookieName("oikela_session"))
 	if err != nil {
 		return ""
 	}
@@ -103,7 +106,7 @@ func (a *identityAccess) session(r *http.Request) string {
 	// Browser-initiated navigations and same-origin form actions count as
 	// activity; automatic refreshes and event-stream polling do not.
 	if r.Header.Get("Sec-Fetch-User") == "?1" ||
-		(r.Method == http.MethodPost && r.Header.Get("Origin") == "http://"+r.Host) {
+		(r.Method == http.MethodPost && r.Header.Get("Origin") == a.origin(r.Host)) {
 		session.lastActivity = now
 		a.sessions[cookie.Value] = session
 	}
@@ -113,7 +116,7 @@ func (a *identityAccess) session(r *http.Request) string {
 // sessionRemaining reads the current server-side deadlines without renewing
 // activity, including when queried by background browser status polling.
 func (a *identityAccess) sessionRemaining(r *http.Request) time.Duration {
-	cookie, err := r.Cookie("oikela_session")
+	cookie, err := r.Cookie(a.cookieName("oikela_session"))
 	if err != nil {
 		return 0
 	}
@@ -140,12 +143,12 @@ func (a *identityAccess) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *identityAccess) logoutTo(w http.ResponseWriter, r *http.Request, destination string) {
-	if cookie, err := r.Cookie("oikela_session"); err == nil {
+	if cookie, err := r.Cookie(a.cookieName("oikela_session")); err == nil {
 		a.mu.Lock()
 		delete(a.sessions, cookie.Value)
 		a.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: "oikela_session", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	a.setCookie(w, "oikela_session", "", "/", -1)
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
@@ -186,7 +189,7 @@ func (a *identityAccess) oidcProvider(ctx context.Context, link identityLink, ho
 		endpoints.AuthStyle = oauth2.AuthStyleInParams
 	}
 	return ctx, provider, oauth2.Config{ClientID: link.ClientID, ClientSecret: link.ClientSecret,
-		Endpoint: endpoints, RedirectURL: "http://" + host + "/auth/callback", Scopes: []string{oidc.ScopeOpenID}}, nil
+		Endpoint: endpoints, RedirectURL: a.origin(host) + "/auth/callback", Scopes: []string{oidc.ScopeOpenID}}, nil
 }
 
 func (a *identityAccess) start(w http.ResponseWriter, r *http.Request, host string, link identityLink, linking bool) error {
@@ -220,8 +223,7 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 	}
 	a.flows[state] = identityFlow{link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview}
 	a.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: "oikela_oidc", Value: state, Path: "/auth/callback", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, MaxAge: 30 * 60})
+	a.setCookie(w, "oikela_oidc", state, "/auth/callback", 30*60)
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
 	if linking || photosReview != "" {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
@@ -234,7 +236,7 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 }
 
 func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func(), authorizePhotos func(string, string, identityLink) error) error {
-	state, err := r.Cookie("oikela_oidc")
+	state, err := r.Cookie(a.cookieName("oikela_oidc"))
 	if err != nil || !equal(state.Value, r.URL.Query().Get("state")) {
 		return fmt.Errorf("the sign-in request did not match this browser")
 	}
@@ -242,7 +244,7 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 	flow, ok := a.flows[state.Value]
 	delete(a.flows, state.Value)
 	a.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: "oikela_oidc", Path: "/auth/callback", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+	a.setCookie(w, "oikela_oidc", "", "/auth/callback", -1)
 	code := r.URL.Query().Get("code")
 	if !ok || !time.Now().Before(flow.expires) || code == "" {
 		return fmt.Errorf("the sign-in request ended or expired")

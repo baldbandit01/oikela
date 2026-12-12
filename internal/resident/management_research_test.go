@@ -1,0 +1,574 @@
+//go:build oikela_management_research
+
+package resident
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"oikela/internal/backup"
+	"oikela/internal/household"
+)
+
+// Each device has its own cookie jar and exact synthetic DNS/routing map.
+// Ordinary TLS chain and hostname verification remain enabled throughout.
+func researchDevice(t *testing.T, roots *x509.CertPool, routes map[string]string) *http.Client {
+	t.Helper()
+	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			target, ok := routes[address]
+			if !ok {
+				return nil, &net.DNSError{Err: "no synthetic device route", Name: address, IsNotFound: true}
+			}
+			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, network, target)
+		}}
+	t.Cleanup(transport.CloseIdleConnections)
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Transport: transport, Jar: jar, Timeout: 5 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func researchSend(t *testing.T, client *http.Client, method, address, origin string, form url.Values) (*http.Response, string) {
+	t.Helper()
+	r, err := http.NewRequest(method, address, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if origin != "" {
+		r.Header.Set("Origin", origin)
+	}
+	response, err := client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response, string(body)
+}
+
+func researchJSON(t *testing.T, dir, name string, value any) {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, name), data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestManagementResearchLifecycle(t *testing.T) {
+	const domain = "home.example.test"
+	const origin = "https://manage." + domain
+	const issuer = "https://auth." + domain
+	const csrf = "installer-csrf"
+	identityCert, err := household.NewCertificate(domain, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	managementCert, err := household.NewCertificate("manage."+domain, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM([]byte(identityCert.CA + managementCert.CA)) {
+		t.Fatal("fixture trust roots unavailable")
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type authorization struct{ challenge, nonce, subject, callback string }
+	var mu sync.Mutex
+	subject := "owner"
+	pending := map[string]authorization{}
+	callbacks := map[string]bool{origin + "/auth/callback": true}
+	identityPair, err := tls.X509KeyPair([]byte(identityCert.Leaf), []byte(identityCert.LeafKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/.well-known/openid-configuration":
+			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+				"token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys", "id_token_signing_alg_values_supported": []string{"RS256"}})
+		case "/keys":
+			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]string{"kty": "RSA", "kid": "test",
+				"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(65537).Bytes())}}})
+		case "/authorize":
+			q := r.URL.Query()
+			mu.Lock()
+			defer mu.Unlock()
+			if !callbacks[q.Get("redirect_uri")] || q.Get("client_id") != "owner-client" || q.Get("scope") != "openid" || q.Get("code_challenge_method") != "S256" {
+				http.Error(w, "unregistered application or callback", http.StatusForbidden)
+				return
+			}
+			code, _ := secret()
+			pending[code] = authorization{q.Get("code_challenge"), q.Get("nonce"), subject, q.Get("redirect_uri")}
+			http.Redirect(w, r, q.Get("redirect_uri")+"?"+url.Values{"code": {code}, "state": {q.Get("state")}}.Encode(), http.StatusSeeOther)
+		case "/token":
+			if r.ParseForm() != nil {
+				http.Error(w, "invalid form", http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			flow, ok := pending[r.Form.Get("code")]
+			delete(pending, r.Form.Get("code"))
+			mu.Unlock()
+			client, password, _ := r.BasicAuth()
+			digest := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
+			if !ok || client != "owner-client" || password != "fixture-secret" || flow.callback != r.Form.Get("redirect_uri") ||
+				base64.RawURLEncoding.EncodeToString(digest[:]) != flow.challenge {
+				http.Error(w, "invalid token exchange", http.StatusForbidden)
+				return
+			}
+			id := signFixtureJWT(t, key, map[string]any{"iss": issuer, "sub": flow.subject, "aud": client,
+				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(), "nonce": flow.nonce,
+				"email": "owner@example.test", "groups": []string{"household"}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "fixture-access", "token_type": "Bearer", "id_token": id})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	provider.TLS = &tls.Config{Certificates: []tls.Certificate{identityPair}}
+	provider.StartTLS()
+	defer provider.Close()
+	identityAddress := provider.Listener.Addr().String()
+
+	dir := filepath.Join(t.TempDir(), "controller")
+	c := openFixture(t, dir)
+	defer func() { _ = c.Close() }()
+	claim, err := PrepareClaim(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installerListener := loopbackTestListener(t)
+	installerHost := installerListener.Addr().String()
+	installerOrigin := "http://" + installerHost
+	mu.Lock()
+	callbacks[installerOrigin+"/auth/callback"] = true
+	mu.Unlock()
+	installerAccess := newIdentityAccess(c)
+	installerAccess.client = researchDevice(t, roots, map[string]string{"auth." + domain + ":443": identityAddress})
+	installer := &httptest.Server{Listener: installerListener, Config: &http.Server{
+		Handler: handlerWithIdentity(c, nil, installerAccess, installerHost, "", csrf, "", nil),
+	}}
+	installer.Start()
+	defer installer.Close()
+	installerBrowser := researchDevice(t, roots, map[string]string{installerHost: installerHost, "auth." + domain + ":443": identityAddress})
+	r, body := researchSend(t, installerBrowser, "POST", installerOrigin+"/claim", installerOrigin, url.Values{"code": {claim}})
+	credential := regexp.MustCompile(`<code>([a-f0-9]{64})</code>`).FindStringSubmatch(body)
+	if r.StatusCode != http.StatusOK || len(credential) != 2 {
+		t.Fatal("fixture onboarding claim failed")
+	}
+	recovery := credential[1]
+	r, _ = researchSend(t, installerBrowser, "POST", installerOrigin+"/auth/local", installerOrigin, url.Values{"csrf": {csrf}, "password": {recovery}})
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("fixture local setup sign-in failed")
+	}
+	complete := func(client *http.Client, start *http.Response, expected int) string {
+		t.Helper()
+		if start.StatusCode != http.StatusSeeOther {
+			t.Fatalf("OIDC did not start: %d", start.StatusCode)
+		}
+		auth, _ := researchSend(t, client, "GET", start.Header.Get("Location"), "", nil)
+		if auth.StatusCode != http.StatusSeeOther {
+			t.Fatalf("fixture authorization failed: %d", auth.StatusCode)
+		}
+		callback := auth.Header.Get("Location")
+		response, _ := researchSend(t, client, "GET", callback, "", nil)
+		if response.StatusCode != expected {
+			t.Fatalf("callback returned %d, expected %d", response.StatusCode, expected)
+		}
+		if expected == http.StatusSeeOther && strings.HasPrefix(callback, origin) {
+			found := false
+			for _, cookie := range response.Cookies() {
+				if cookie.Name == "__Host-oikela_session" {
+					found = true
+					if !cookie.Secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" {
+						t.Fatal("unsafe management session cookie")
+					}
+				}
+			}
+			if !found {
+				t.Fatal("management callback did not issue a separate host-only session")
+			}
+		}
+		return callback
+	}
+	r, _ = researchSend(t, installerBrowser, "POST", installerOrigin+"/auth/settings", installerOrigin,
+		url.Values{"csrf": {csrf}, "issuer": {issuer}, "client_id": {"owner-client"}, "client_secret": {"fixture-secret"}})
+	complete(installerBrowser, r, http.StatusSeeOther)
+	t.Log("Claimed controller and linked the owner through local setup plus verified OIDC; no email association.")
+
+	// Infrastructure preparation/first restore are seeded synthetic records.
+	// This experiment tests the management boundary, not real provisioning.
+	p, err := openProvider(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { p.cancel(); p.jobs.Wait() }()
+	now := time.Now().UTC()
+	last := backup.Receipt{SnapshotID: "synthetic-first-restore", SHA256: strings.Repeat("a", 64)}
+	p.state.HomePreparation = &homePreparation{Plan: homePreparationPlan{Home: homeIntent{Name: "Synthetic Home", Owner: "Alex", Domain: domain}, CoreOnly: true},
+		Status: "complete", Phase: "complete", Receipt: last, AccessVerifiedAt: now, RecoveryVerifiedAt: now, SetupRetiredAt: now, BackupVerifiedAt: now}
+	p.state.HomeBackup = &homeBackupOperation{Phase: "verified", ID: "synthetic-destination"}
+	p.state.Job = &providerJob{}
+	p.state.HomeProtection = &householdProtection{Status: "verified", Receipt: last, VerifiedAt: now, NextAt: now.Add(time.Hour)}
+	if err := p.save(); err != nil {
+		t.Fatal(err)
+	}
+	config := managementResearchConfig{Origin: origin, Leaf: managementCert.Leaf, Key: managementCert.LeafKey, CA: managementCert.CA}
+	leafBlock, _ := pem.Decode([]byte(managementCert.Leaf))
+	caBlock, _ := pem.Decode([]byte(managementCert.CA))
+	keyBlock, _ := pem.Decode([]byte(managementCert.CAKey))
+	leaf, err := x509.ParseCertificate(leafBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := x509.ParseCertificate(caBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caKey, err := x509.ParsePKCS8PrivateKey(keyBlock.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf.NotBefore, leaf.NotAfter = time.Now().Add(-2*time.Hour), time.Now().Add(-time.Hour)
+	der, err := x509.CreateCertificate(rand.Reader, leaf, ca, leaf.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired := managementCert
+	expired.Leaf = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	researchJSON(t, dir, managementResearchFile, config)
+	for _, change := range []func(*managementResearchConfig){
+		func(c *managementResearchConfig) { c.Origin = "http://manage." + domain },
+		func(c *managementResearchConfig) { c.Origin = "https://manage.other.example.test" },
+		func(c *managementResearchConfig) {
+			c.Leaf, c.Key, c.CA = identityCert.Leaf, identityCert.LeafKey, identityCert.CA
+		},
+		func(c *managementResearchConfig) { c.Key = identityCert.LeafKey },
+		func(c *managementResearchConfig) { c.CA = "" },
+		func(c *managementResearchConfig) { c.Leaf, c.Key, c.CA = expired.Leaf, expired.LeafKey, expired.CA },
+	} {
+		invalid := config
+		change(&invalid)
+		researchJSON(t, dir, managementResearchFile, invalid)
+		if _, err := newManagementResearch(c, p); err == nil {
+			t.Fatal("invalid management origin, certificate, key or trust accepted")
+		}
+	}
+	researchJSON(t, dir, managementResearchFile, config)
+	if err := os.Chmod(filepath.Join(dir, managementResearchFile), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newManagementResearch(c, p); err == nil {
+		t.Fatal("unprotected management configuration accepted")
+	}
+	if err := os.Chmod(filepath.Join(dir, managementResearchFile), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link, err := installerAccess.record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlinked := link
+	unlinked.Subject = ""
+	researchJSON(t, dir, oidcSettingsFile, unlinked)
+	if _, err := newManagementResearch(c, p); err == nil {
+		t.Fatal("unlinked household identity bootstrapped administration")
+	}
+	researchJSON(t, dir, oidcSettingsFile, link)
+	p.state.HomePreparation.Status = "waiting"
+	if _, err := newManagementResearch(c, p); err == nil {
+		t.Fatal("management enabled before onboarding readiness")
+	}
+	p.state.HomePreparation.Status = "complete"
+	startManagement := func(address string) (*httptest.Server, *managementResearch) {
+		t.Helper()
+		m, err := newManagementResearch(c, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.access.client = researchDevice(t, roots, map[string]string{"auth." + domain + ":443": identityAddress})
+		var listener net.Listener
+		if address == "" {
+			listener = loopbackTestListener(t)
+		} else {
+			listener, err = net.Listen("tcp4", address)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		s := &httptest.Server{Listener: listener, Config: &http.Server{Handler: m}, TLS: m.tls}
+		s.StartTLS()
+		t.Cleanup(s.Close)
+		return s, m
+	}
+	management, m := startManagement("")
+	managementAddress := management.Listener.Addr().String()
+	newDevice := func() *http.Client {
+		return researchDevice(t, roots, map[string]string{"auth." + domain + ":443": identityAddress, "manage." + domain + ":443": managementAddress})
+	}
+	installer.Close()
+	second := newDevice()
+	if response, err := second.Get(installerOrigin + "/auth/local"); err == nil {
+		response.Body.Close()
+		t.Fatal("second device unexpectedly depends on the installer")
+	}
+	r, _ = researchSend(t, second, "GET", origin+"/auth/oidc", "", nil)
+	for _, cookie := range r.Cookies() {
+		if cookie.Name != "__Host-oikela_oidc" || !cookie.Secure || !cookie.HttpOnly || cookie.Domain != "" || cookie.Path != "/" {
+			t.Fatal("unsafe management login cookie")
+		}
+	}
+	callback := complete(second, r, http.StatusSeeOther)
+	r, _ = researchSend(t, second, "GET", callback, "", nil)
+	if r.StatusCode != http.StatusForbidden {
+		t.Fatal("OIDC callback replay accepted")
+	}
+	r, body = researchSend(t, second, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Most recent verified backup") {
+		t.Fatal("owner could not manage from the independent device")
+	}
+	changedLink := link
+	changedLink.Subject = "changed-administrator"
+	researchJSON(t, dir, oidcSettingsFile, changedLink)
+	r, _ = researchSend(t, second, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusServiceUnavailable {
+		t.Fatal("administrator link change did not invalidate management authority")
+	}
+	researchJSON(t, dir, oidcSettingsFile, link)
+	t.Log("Owner signed in at the canonical HTTPS management origin after installer shutdown and read protection status.")
+
+	for _, path := range []string{"/claim", "/auth/local", "/auth/settings", "/auth/password", "/auth/ssh", "/auth/updates", "/proxmox/setup/connect", "/api/state", "/action", "/home/photos", "/setup/recovery"} {
+		for _, method := range []string{"GET", "POST"} {
+			r, _ = researchSend(t, second, method, origin+path, origin, url.Values{"csrf": {m.csrf}})
+			if r.StatusCode != http.StatusNotFound {
+				t.Fatalf("privileged route reachable: %s %s: %d", method, path, r.StatusCode)
+			}
+		}
+	}
+	for _, attack := range []struct{ origin, token string }{{"https://evil.example.test", m.csrf}, {origin, ""}, {"", m.csrf}} {
+		r, _ = researchSend(t, second, "POST", origin+"/home/protection", attack.origin, url.Values{"csrf": {attack.token}, "action": {"backup-now"}})
+		if r.StatusCode != http.StatusForbidden {
+			t.Fatal("cross-origin or CSRF-free backup accepted")
+		}
+	}
+	request := httptest.NewRequest("POST", "http://"+m.host+"/home/protection", nil)
+	request.Header.Set("X-Forwarded-Proto", "https")
+	request.Header.Set("X-Forwarded-Host", m.host)
+	w := httptest.NewRecorder()
+	m.ServeHTTP(w, request)
+	if w.Code != http.StatusForbidden {
+		t.Fatal("forwarded headers substituted for trusted HTTPS")
+	}
+	wrongHost, _ := http.NewRequest("GET", origin+"/home/protection", nil)
+	wrongHost.Host = "evil.example.test"
+	response, err := second.Do(wrongHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusForbidden {
+		t.Fatal("untrusted Host accepted")
+	}
+	untrusted := researchDevice(t, x509.NewCertPool(), map[string]string{"manage." + domain + ":443": managementAddress})
+	if response, err := untrusted.Get(origin + "/home/protection"); err == nil {
+		response.Body.Close()
+		t.Fatal("untrusted certificate accepted")
+	}
+	alias := researchDevice(t, roots, map[string]string{"alias.example.test:443": managementAddress})
+	if response, err := alias.Get("https://alias.example.test/home/protection"); err == nil {
+		response.Body.Close()
+		t.Fatal("certificate hostname mismatch accepted")
+	}
+
+	mu.Lock()
+	subject = "household-only"
+	mu.Unlock()
+	member := newDevice()
+	managementURL, _ := url.Parse(origin)
+	member.Jar.SetCookies(managementURL, []*http.Cookie{{Name: "__Host-oikela-home", Value: "synthetic-portal-membership", Path: "/", Secure: true}})
+	r, _ = researchSend(t, member, "GET", origin+"/auth/oidc", "", nil)
+	complete(member, r, http.StatusForbidden)
+	r, _ = researchSend(t, member, "POST", origin+"/home/protection", origin, url.Values{"csrf": {m.csrf}, "action": {"backup-now"}})
+	if r.StatusCode != http.StatusUnauthorized {
+		t.Fatal("ordinary household membership granted administrative authority")
+	}
+	t.Log("Denied household-only subject with matching owner email, privileged routes, forged Host, untrusted TLS and cross-origin backup requests.")
+	mu.Lock()
+	subject = "owner"
+	mu.Unlock()
+
+	// Exercise the real persisted backup request. With no guest credentials in
+	// this isolated fixture, capture fails closed before any external operation.
+	token := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(body)
+	if len(token) != 2 {
+		t.Fatal("backup form did not supply CSRF protection")
+	}
+	r, _ = researchSend(t, second, "POST", origin+"/home/protection", origin, url.Values{"csrf": {token[1]}, "action": {"backup-now"}})
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("subsequent backup was not initiated")
+	}
+	p.jobs.Wait()
+	state := p.view("", nil).State.HomeProtection
+	if state.Status != "interrupted" || state.CaptureID == "" || state.Receipt != last {
+		t.Fatal("failed synthetic capture lost the request or previous verified receipt")
+	}
+	capture := state.CaptureID
+	t.Log("Initiated a subsequent backup through the real action; missing synthetic guest credentials caused a safe interruption and preserved the previous receipt.")
+
+	management.Close()
+	if response, err := second.Get(origin + "/home/protection"); err == nil {
+		response.Body.Close()
+		t.Fatal("service interruption was not observed")
+	}
+	p.cancel()
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c = openFixture(t, dir)
+	p, err = openProvider(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	management, m = startManagement(managementAddress)
+	r, _ = researchSend(t, second, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("session survived a controller restart")
+	}
+	third := newDevice()
+	r, _ = researchSend(t, third, "GET", origin+"/auth/oidc", "", nil)
+	complete(third, r, http.StatusSeeOther)
+	r, body = researchSend(t, third, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, "latest backup needs attention") {
+		t.Fatal("management did not resume with persisted protection status")
+	}
+	r, receiptBody := researchSend(t, third, "GET", origin+"/home/protection/recovery-receipt", "", nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(receiptBody, last.SnapshotID) || strings.Contains(receiptBody, recovery) {
+		t.Fatal("independent recovery receipt unavailable or unsafe")
+	}
+	r, _ = researchSend(t, third, "POST", origin+"/home/protection", origin, url.Values{"csrf": {m.csrf}, "action": {"backup-now"}})
+	p.jobs.Wait()
+	if r.StatusCode != http.StatusSeeOther || p.view("", nil).State.HomeProtection.CaptureID != capture {
+		t.Fatal("retry did not preserve the interrupted backup identity")
+	}
+	r, _ = researchSend(t, third, "POST", origin+"/auth/logout", origin, url.Values{"csrf": {m.csrf}})
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("owner could not sign out of management")
+	}
+	r, _ = researchSend(t, third, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("signed-out management session remained authorized")
+	}
+	r, _ = researchSend(t, third, "GET", origin+"/auth/oidc", "", nil)
+	complete(third, r, http.StatusSeeOther)
+	t.Log("Restarted controller state and TLS service at the same origin; a third device reauthenticated, read the prior receipt and retried the recorded backup.")
+
+	provider.Close()
+	r, _ = researchSend(t, third, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatal("identity outage invalidated an existing authorized management session")
+	}
+	another := newDevice()
+	r, _ = researchSend(t, another, "GET", origin+"/auth/oidc", "", nil)
+	if r.StatusCode != http.StatusServiceUnavailable {
+		t.Fatal("identity outage did not fail closed")
+	}
+	// The protected capture includes the origin and TLS identity. Verify that
+	// the existing extraction path retains the experiment's private record.
+	records, err := managementResearchRecoveryRecords(dir)
+	if err != nil || len(records) != 1 || records[0] != managementResearchFile {
+		t.Fatal("management endpoint omitted from research recovery records")
+	}
+	var packet bytes.Buffer
+	archive := tar.NewWriter(&packet)
+	data, err := os.ReadFile(filepath.Join(dir, records[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeCaptureEntry(archive, "controller/"+records[0], data); err != nil {
+		t.Fatal(err)
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restored := t.TempDir()
+	if err := extractRecovery(&packet, restored); err != nil {
+		t.Fatal(err)
+	}
+	var restoredConfig managementResearchConfig
+	if err := readPrivateJSON(filepath.Join(restored, "controller"), managementResearchFile, &restoredConfig); err != nil || restoredConfig != config {
+		t.Fatal("management endpoint identity was not recoverable")
+	}
+	// Rotation of the independent recovery credential also revokes research
+	// management sessions, even though the two listeners have separate stores.
+	verifier, err := c.recoveryVerifier()
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := sha256.Sum256([]byte("changed-synthetic-recovery"))
+	if err := atomicWrite(filepath.Join(dir, "recovery.sha256"), []byte(fmt.Sprintf("%x", changed))); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = researchSend(t, third, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusServiceUnavailable {
+		t.Fatal("independent credential rotation did not revoke management")
+	}
+	if err := atomicWrite(filepath.Join(dir, "recovery.sha256"), []byte(verifier)); err != nil {
+		t.Fatal(err)
+	}
+	management.Close()
+	if err := os.Remove(filepath.Join(dir, managementResearchFile)); err != nil {
+		t.Fatal(err)
+	}
+	rescueListener := loopbackTestListener(t)
+	rescueHost := rescueListener.Addr().String()
+	rescueOrigin := "http://" + rescueHost
+	rescue := &httptest.Server{Listener: rescueListener, Config: &http.Server{
+		Handler: handlerWithIdentity(c, nil, newIdentityAccess(c), rescueHost, "", "rescue-csrf", "", nil),
+	}}
+	rescue.Start()
+	defer rescue.Close()
+	rescuer := researchDevice(t, roots, map[string]string{rescueHost: rescueHost})
+	r, _ = researchSend(t, rescuer, "POST", rescueOrigin+"/auth/local", rescueOrigin, url.Values{"csrf": {"rescue-csrf"}, "password": {recovery}})
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("independent rescue failed with management and identity unavailable")
+	}
+	audit, err := os.ReadFile(filepath.Join(dir, "administrator-access.jsonl"))
+	if err != nil || !strings.Contains(string(audit), `"method":"OIDC"`) || !strings.Contains(string(audit), `"method":"local recovery"`) || strings.Contains(string(audit), recovery) {
+		t.Fatal("missing or unsafe sign-in attribution")
+	}
+	t.Log("Preserved local rescue after restart with both the management endpoint and identity service stopped.")
+}

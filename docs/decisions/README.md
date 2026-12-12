@@ -71,6 +71,11 @@ The [household addressing and trusted HTTPS comparison](adr-household-addressing
 records candidate strategies and the recommended incremental qualification
 path for Q5; provider selection remains open.
 
+The [durable management investigation and executable experiment](adr-durable-household-management-research.md)
+addresses the installer/workstation dependency across Q3, Q5 and Q8. Its
+private management origin, routing and OIDC migration are proposed Class C
+choices, isolated on a research branch, with no production enablement.
+
 | ID / Priority | Question | Recommendation or alternatives; consequences |
 |---|---|---|
 | Q1 / before M2 qualification | How to qualify latest supported OS artifacts, publisher authenticity, trusted metadata/signatures, verified caches, staged retries and upgrades? | Resolve latest within explicitly supported distro/release/arch; pin exact verified bytes for each operation; define trust roots/signature policy and offline recovery. Current checksum-over-HTTPS is not proof of independent publisher signature. |

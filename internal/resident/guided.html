@@ -653,6 +653,7 @@
       {{if eq .Protection.Status "interrupted"}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
       <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
       <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
+      {{if .Management}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="dd-button dd-secondary">Sign out of management</button></form>{{end}}
     </section>
   </main>
 </body>

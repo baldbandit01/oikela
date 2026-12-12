@@ -321,6 +321,11 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 		return fmt.Errorf("the household capture was interrupted or Photos could not be restarted")
 	}
 	records := []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile}
+	managementRecords, err := managementResearchRecoveryRecords(p.dir)
+	if err != nil {
+		return err
+	}
+	records = append(records, managementRecords...)
 	var certificate household.Certificate
 	if err := readPrivateJSON(p.dir, householdCertificateFile, &certificate); err != nil {
 		return err
