@@ -89,7 +89,8 @@ acceptance or labels as Ready authorization. Check-run metadata alone does not
 identify the original submitted revision, Actions attempt or required check set;
 those require exact-revision source registries. Missing ones create gaps. New
 revisions cannot erase earlier failures. Current owner-attributed API activity is
-ambiguous unless the source proves human action. Project transitions, actual
+ambiguous unless the source proves human action. The selected Issue authorization
+transitions (or Project transitions if that route is chosen), actual
 executor intervals, intervention/defect classifications, release download proof
 and acceptance need their respective supported adapters or verified input events.
 Correlations and first-revision/attempt registries must be present when canonical
@@ -97,8 +98,10 @@ events are first imported; conflicting enrichment is rejected rather than
 rewriting an earlier observation. Keep unlinked historical records as gaps until
 a separately evidenced correlation adapter is available. Successful poll
 checkpoints are appended atomically; failed capture retains the prior checkpoint.
-REST snapshots cannot recover every transient event between polls, so Project,
-timeline, executor and release adapters remain mandatory activation work.
+REST snapshots cannot recover every transient event between polls, so retained
+authorization-event history, timeline, executor and release adapters remain
+mandatory activation work. Native Issue status and labels are potential wake-ups,
+not authorization inferred from a snapshot; see [dispatch alternatives](dispatch.md#issue-based-alternatives-december-12-follow-up).
 
 Automatic output consists of `scorecard.md`, `scorecard.json`, `issues.csv` and
 JSONL export from the same ledger. Internal evidence links stay in the private

@@ -30,15 +30,23 @@ requires cancellation/readback and prevents integration or new external effects;
 never discard an uncertain claim to make room. Existing experimental release
 policy remains independent of Ready, merge and acceptance.
 
-## Project configuration plan
+## Issue workflow and optional Project configuration
+
+Use supported connectors, APIs or CLI only throughout this project; no browser
+fallback. Issue status can be read independently of Projects. The follow-up
+[capability investigation](dispatch.md#issue-based-alternatives-december-12-follow-up)
+demonstrates native Issue statuses and documents status-event and label-event
+routes plus managed polling. Projects are optional for dispatch. No trigger or
+worker is activated, and existing workflow labels remain informational.
 
 The existing Project is linked to the repository. Both user and repository
-Projects v2 queries returned `Resource not accessible by integration`; the
-browser was signed out. Its name, exact URL, fields, views and automatic status
+Projects v2 queries returned `Resource not accessible by integration`. Its name,
+exact URL, fields, views and automatic status
 rules could not be inspected. No replacement Project was created and no view
 or field change is claimed. The repository uses native parent and blocking
 relationships plus informational `stage:*`, `kind:*` and `priority:*` labels
-until scoped Project access is available. Labels grant no execution authority.
+for current tracking. Labels grant no execution authority. This board-access
+gap must not block an independently qualified Issue-based dispatch route.
 
 After access is available, inventory and preserve existing items, field IDs,
 views and automations. Reuse the existing **Status** field and add only missing

@@ -2,7 +2,7 @@
 
 This is a synthetic/local tooling demonstration under the December 12 backlog
 assignment and measurement addendum. It does not establish a live executor,
-Project owner-event authentication, retained Cloud capture or household acceptance.
+live owner-event authentication, retained Cloud capture or household acceptance.
 No product backlog item was implemented or moved into Ready.
 
 ## Reproduce
@@ -63,7 +63,8 @@ suite includes the focused tests, so final CI is the revision-bound result.
 The earliest reliable live measurement date remains the UTC start of demonstrated,
 retained capture before the first live assignment. [Capture #69](https://github.com/baldbandit01/oikela/issues/69)
 and [activation #67](https://github.com/baldbandit01/oikela/issues/67) remain open:
-Project access, independently authenticated owner authorization, managed task
-start/read/reconcile/cancel, complete event adapters, independent backup retention
+independently authenticated owner authorization from the selected Issue/Project
+source, a qualified managed execution route with run/claim reconciliation and safe
+interruption, complete event adapters, independent backup retention
 and observed scheduled private reconciliation remain. The owner must then
 separately activate engineering dispatch.
