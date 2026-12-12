@@ -14,7 +14,7 @@ authority is an implementation defect, not a permitted profile limitation.
 | Area | Reference default | Evidence or remaining qualification |
 | --- | --- | --- |
 | Ingress | One public IP, standalone Traefik VM, and private NetBird VM | Prove both paths, renewal, NetBird enrollment and relay, and access denial with pinned versions. |
-| Identity and Git | Separate private Zitadel, Forgejo, and PostgreSQL LXCs. Use separate databases and roles on PostgreSQL. | Verify canonical issuer, app-local break-glass access, and recovery of both services. |
+| Identity | Separate private Zitadel and PostgreSQL LXCs. Keep database roles scoped. | Verify canonical issuer, app-local break-glass access, and recovery of both services. |
 | Backup | Kopia with application-consistent staging and an encrypted off-site destination | Reuse existing staging patterns. Confirm destination, independent recovery credentials, retention and deletion protection, and restore on a clean guest. Restic remains the alternative if its append-only transport simplifies the chosen backend. |
 | Bulk storage | Root-squashed NFSv4.2 on a private storage network | Scratch tests established basic mapped-ID Immich I/O. Qualify runtime interruption, boot, quota, and restore before use. |
 | Working storage | Proxmox mirrored NVMe for guests, databases, queue, caches, and bounded Bridge staging | Keep Bridge staging on one filesystem and prove disk-full recovery and worker isolation. |
@@ -24,8 +24,8 @@ authority is an implementation defect, not a permitted profile limitation.
 ## Service placement
 
 Name each Proxmox guest for the service it runs. The foundation uses Traefik
-and NetBird VMs and separate unprivileged LXCs for Zitadel, Forgejo, and
-PostgreSQL. Add workload guests as those services enter scope. For a future
+and NetBird VMs and separate unprivileged LXCs for Zitadel and
+PostgreSQL. An optional Git service belongs outside the foundation. Add workload guests as those services enter scope. For a future
 non-hypervisor install, keep service identity, data paths, and recovery
 boundaries independent of guest placement. That profile may place separate
 Compose projects on one host.
@@ -44,8 +44,8 @@ networks. Use scoped NetBird routes for operator access and selected resources.
 Use independent console or private management access during a NetBird outage.
 Use private IPs and temporary canonical-name overrides during DNS recovery.
 Recover the Zitadel database, keys, and canonical issuer before requiring OIDC
-again. Use Forgejo's local recovery login and keep a Git bundle, pinned artifact
-access, and local Ansible available independently of Forgejo. Back up guest
+again. Keep verified release kits, matching source, independent digests and
+recovery instructions available offline without GitHub. Back up guest
 state, logical databases, and bound bulk data explicitly. Keep DNS, configuration
 history, provider access instructions, and decrypt credentials in an independent
 recovery packet. Have a second authorized person rehearse its use.
@@ -97,7 +97,7 @@ network, guest type, storage or credential model.
 
 The intended direction is an orchestration layer, not a new hypervisor, app
 platform, identity server or backup engine. Preserve independent recovery
-paths even when controller, Forgejo, DNS, identity or proxy fails.
+paths even when controller, GitHub, DNS, identity or proxy fails.
 No current implementation proves the entire boundary model.
 See [requirements](requirements.md) and [review questions](decisions/README.md#architectural-questions-for-owner-review)
 for acceptance and decisions needed before expanding the profile.

@@ -1,0 +1,212 @@
+name: Candidate qualification
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * *'
+    - cron: '17 10 * * *'
+  pull_request:
+    branches: [main]
+    paths: &inputs
+      - 'bootstrap/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'brand/**'
+      - 'go.*'
+      - 'inventory/examples/proxmox-controller-dev.json'
+      - 'LICENSE*'
+      - 'LICENSES/**'
+      - 'TRADEMARKS.md'
+      - 'docs/licensing.md'
+      - 'docs/releases.md'
+      - 'docs/install-controller.md'
+      - '.github/alpha.md'
+      - '.github/scripts/**'
+      - '.github/workflows/candidate.yml'
+      - '.github/workflows/checks.yml'
+      - 'tests/cloud-development.sh'
+      - 'tests/extended-fixtures.sh'
+      - 'tests/test_prerelease.py'
+      - 'tests/candidate.sh'
+      - 'tests/qualify_release.py'
+      - 'tests/windows-candidate.ps1'
+      - 'docs/installation-experience.md'
+      - 'docs/prerelease.md'
+  push:
+    branches: [main]
+    paths: *inputs
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+concurrency:
+  group: candidate-${{ github.event_name == 'pull_request' && github.ref || 'private-main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  source:
+    needs: plan
+    if: github.event_name != 'pull_request' && needs.plan.outputs.mode != 'skip' && needs.plan.outputs.mode != 'retry'
+    uses: ./.github/workflows/checks.yml
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      mode: ${{ steps.version.outputs.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          CRON: ${{ github.event.schedule }}
+        run: python3 -I .github/scripts/prerelease.py plan
+
+  qualify:
+    needs: plan
+    if: needs.plan.outputs.mode == 'build' || needs.plan.outputs.mode == 'test'
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    outputs:
+      manifest: ${{ steps.build.outputs.manifest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: bash tests/cloud-development.sh setup
+      - run: bash tests/extended-fixtures.sh
+      - name: Rehearse stable upgrades and rollback
+        run: bash tests/cloud-development.sh qualify
+      - id: build
+        name: Build and verify private candidate
+        run: |
+          bash tests/candidate.sh "$RUNNER_TEMP/kit" "$VERSION"
+          echo "manifest=$(sha256sum "$RUNNER_TEMP/kit/SHA256SUMS" | cut -d " " -f1)" >> "$GITHUB_OUTPUT"
+          test -z "$(git status --porcelain)"
+          (cd "$RUNNER_TEMP/kit" && sha256sum SHA256SUMS && cat RELEASE) >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: development-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kit/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  windows:
+    needs: qualify
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/private kit
+      - name: Exercise native setup download and extraction boundaries
+        shell: pwsh
+        run: |
+          go test -count=1 ./internal/setup ./cmd/oikela-setup
+          if ($LASTEXITCODE) { throw 'Native setup tests failed' }
+      - name: Exercise native staged Windows enrollment tools
+        shell: pwsh
+        run: ./tests/windows-candidate.ps1
+  workstation:
+    needs: [plan, qualify]
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
+      - name: Verify downloaded kit without a checkout
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          grep -Fx "binary_revision=$GITHUB_SHA" RELEASE
+          sh ./get-oikela.sh --archive ./oikela-$VERSION-linux-amd64.tar.gz --verify-only
+          tar -xzf oikela-$VERSION-linux-amd64.tar.gz
+          chmod u+x ./oikela-setup-linux-amd64
+          test "$(./oikela-setup-linux-amd64 -version)" = "$VERSION"
+          test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = "$VERSION"
+
+  publish:
+    if: needs.plan.outputs.mode == 'build' && github.repository == 'baldbandit01/oikela' && github.ref == 'refs/heads/main' && github.event.repository.private && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    needs: [source, plan, qualify, windows, workstation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/kit
+      - name: Publish qualified bytes without Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          BEFORE: ${{ github.event.before }}
+          MANIFEST: ${{ needs.qualify.outputs.manifest }}
+        run: python3 -I .github/scripts/prerelease.py publish "$RUNNER_TEMP/kit" "$VERSION" "$MANIFEST"
+  retrieve:
+    needs: [publish, plan, qualify]
+    if: "!cancelled() && (needs.publish.result == 'success' || needs.plan.outputs.mode == 'retry')"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise authenticated bootstrap with read-only access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          EXPECTED: ${{ needs.plan.outputs.mode == 'retry' && 'retry' || needs.qualify.outputs.manifest }}
+        run: |
+          python3 -I .github/scripts/prerelease.py retrieve "$VERSION" "$EXPECTED"
+          bash bootstrap/select.sh "v$VERSION" --verify-only
+          python3 -I .github/scripts/verify_setup.py
+  retrieve-windows:
+    needs: [retrieve, plan]
+    if: "!cancelled() && needs.retrieve.result == 'success'"
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify published Windows launcher and ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          ./bootstrap/select.ps1 -Channel "v$env:VERSION" -VerifyOnly
+          python -I .github/scripts/verify_setup.py
+          if ($LASTEXITCODE) { throw 'Published setup retrieval failed' }
+  delivered:
+    name: Delivered v${{ needs.plan.outputs.version }}
+    needs: [plan, retrieve, retrieve-windows]
+    if: "!cancelled() && needs.retrieve.result == 'success' && needs.retrieve-windows.result == 'success'"
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - run: echo 'Verified both workstation paths.' >> "$GITHUB_STEP_SUMMARY"

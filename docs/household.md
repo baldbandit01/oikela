@@ -73,5 +73,4 @@ status](status.md) before planning a migration. Keep the source library
 until the intended data and metadata can be verified at the destination.
 
 The [reference architecture](architecture.md#household-rollout) records
-other candidates for future work. A service named in the design, including
-Forgejo as a reference Git service, does not imply household setup support.
+other candidates for future work. The historical Forgejo reference is optional. Installation, backup and restoration require no Git service.

@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 CONTROLLER_NAME = "oikela-controller"
-GUEST_KINDS = {"traefik": "vm", "netbird": "vm", "postgresql": "lxc", "zitadel": "lxc", "forgejo": "lxc"}
+GUEST_KINDS = {"traefik": "vm", "netbird": "vm", "postgresql": "lxc", "zitadel": "lxc"}
 PRIVATE_NETWORKS = tuple(
     ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 )
@@ -135,10 +135,7 @@ def service_stages(inventory):
             "issuer": f"https://auth.{domain}",
         }},
         {"name": "netbird", "requires": ["guest-netbird", "zitadel"], "settings": {}},
-        {"name": "forgejo", "requires": ["guest-forgejo", "postgresql", "dns"], "settings": {
-            "hostname": f"git.{domain}",
-        }},
-        {"name": "backup-restore", "requires": ["netbird", "forgejo"], "settings": {
+        {"name": "backup-restore", "requires": ["netbird"], "settings": {
             "destination": inventory["backup_destination"],
         }},
     ]

@@ -16,6 +16,16 @@
   linked administrator sign-in, protection, backup requests, restart and
   independent rescue. The experiment requires an explicit test build tag;
   it adds no product listener, route or certificate-provider dependency.
+- Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
+
+- Select the current experimental alpha on Linux and Windows. Exact RC1 pins still work. Stable remains the default.
+
+## v0.3.0-rc.1
+
+- Select stable, an explicit experimental candidate or a pinned tag from the workstation. Publish qualified private RCs automatically.
+
+- Stage verified private packages on both workstations and restore a stopped controller from the same candidate.
+- Remove the Git guest requirement from the development planner. Regenerate one-IP plans.
 
 External contributions still require DCO 1.1 sign-off. [Direct agent work under an authorized assignment](CONTRIBUTING.md#owner-authorized-project-development) is exempt from mandatory human certification.
 

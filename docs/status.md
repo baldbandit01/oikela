@@ -1,5 +1,9 @@
 # Implementation status
 
+**Alpha.** Start with the [fictional preview](operator-preview.md). Infrastructure results below apply only to the recorded disposable profiles. Use synthetic data and independent recovery. No production or migration guarantee.
+
+The [v0.2.20 lineage](baseline-transition.md) continues through historical [RC1](https://github.com/baldbandit01/oikela/releases/tag/v0.3.0-rc.1). Check [candidate runs](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) for each version’s publication and Linux and Windows retrieval results. Staged launcher tests and simulated service recovery do not establish full native enrollment, real systemd recovery or household acceptance. See the [roadmap](roadmap.md) and [requirements](requirements.md).
+
 **Lake Test gap:** the binding [workstation-independence requirement](decisions/adr-lake-test.md)
 applies during enrollment as well as ongoing management. The current native
 installer keeps essential enrollment records and a connection key on its
@@ -10,20 +14,10 @@ pre-controller recovery, automatic trusted bootstrap, guided remote device
 enrollment or actual mobile qualification. See the
 [stage matrix](controller-enrollment-lab.md#the-lake-test).
 
-This page records what the development snapshot implements and what has
-been qualified. The snapshot follows the v0.2.20 workstation installer
-candidate. The [GitHub distribution rehearsal](releases.md#qualification-and-promotion-gates)
-covers local release kits, installation and recovery with synthetic services.
-Native Windows execution, current live enrollment, real systemd and published
-asset access still need candidate-specific qualification.
-Refer to the [baseline transition](baseline-transition.md) for version lineage
-and distribution, the [roadmap](roadmap.md) for sequencing, and the
-[requirements register](requirements.md) for acceptance.
-
 | Component | Implemented or observed | Remaining |
 |---|---|---|
 | Offline foundation | Python planner, collector and preflight, synthetic inventories and the Ansible guest-baseline rehearsal. | General service apply and arbitrary topology support. Python and Ansible remain development or rehearsal tools. |
-| Installer and provider | Linux workstation, Windows and host entry points. Verified Debian image, scoped enrollment, serial host key, pinned SSH, resumable handoff, claim and recovery. Native controller and disposable VM/LXC rehearsals and synthetic failure cases exist. | Requalify current native Windows, fresh-site installation and full cleanup or revocation under each candidate. |
+| Installer and provider | Standalone Windows/Linux setup retrieves verified kits without source or development tools; stable, experimental and exact selection, private/public access and retained offline recovery. Existing workstation and host enrollment entry points. Verified Debian image, scoped enrollment, serial host key, pinned SSH, resumable handoff, claim and recovery. Native controller and disposable VM/LXC rehearsals and synthetic failure cases exist. | [Physical Windows/Linux and household qualification](https://github.com/baldbandit01/oikela/issues/13), fresh-site installation and full cleanup or revocation under each candidate. |
 | Resident controller | Go service with local protected state, authenticated web actions, backup/recovery, drift review and scoped provider workflow. Local reconstruction and browser/session continuations exercised. | Multi-administrator lifecycle, successor usability and wider drift/replacement scenarios. |
 | Core household | Guided setup for independently managed or reviewed managed networking. Actual private HTTPS, permanent owner authorization, first backup and restore, independent recovery and resumed use exercised in isolated profiles. | Default trusted addressing and device trust, full replacement, intended household-owner walkthrough and production qualification. |
 | Native managed networking | Scoped host worker, reviewed allocation, authenticated transport, exact operation replay, disposable VM attachment and target-local rollback after real reboot. Fresh managed household HTTPS and owner sign-in exercised. | Wider product network profiles and resource-isolation qualification. Verify exact intended paths and denial independently. |

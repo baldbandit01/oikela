@@ -1,25 +1,21 @@
-# Install a controller on Proxmox
+# Set up Oikela
 
-Use a disposable site with Proxmox already installed, reviewed storage and a
-network allocation, and a trusted way to reach the provider. This guide
-covers the controller development candidate. For evidence about testing
-Linux AMD64, Windows AMD64, and host enrollment, see
-[implementation status](status.md). [Preview locally](operator-preview.md)
-to try the interface before setting up a site. The Linux release archive
-includes this guide as `INSTALL.md`. For linked guides, use the [source repository](https://github.com/baldbandit01/oikela)
-at the revision recorded in the release metadata.
+**Alpha.** Try the [fictional preview](operator-preview.md) first. Only technical evaluators with disposable Proxmox infrastructure, synthetic data, reviewed storage and network allocations and independent access should continue. Full native platform coverage, replacement recovery and household usability remain [unqualified](status.md). No production or experimental migration guarantees.
+
+The Linux archive includes this guide as `INSTALL.md`. Read linked guides in the [repository](https://github.com/baldbandit01/oikela) at the kit revision.
+
+## Start on your computer
+
+Follow [Download and set up Oikela](prerelease.md). Download the standalone
+Windows or Linux setup program, verify it, and choose stable, experimental
+or an exact version. No repository checkout or development tools are needed.
+The program checks prerequisites and retains verified files for recovery.
+The rest of this guide covers the current test-site preparation and advanced
+entry points. Download and verification are independent of the server provider.
 
 ## Choose and verify installer artifacts
 
-Use the permanent GitHub Release selected by the approved Latest designation
-or your explicitly reviewed version. Verify the exact tag, commit and
-launcher SHA-256 before running a downloaded script. Never pipe a moving URL
-into a shell. The [release guide](releases.md#distribution-transition)
-lists qualification limits. When public downloads are unavailable, obtain
-the exact package on a trusted machine and [stage it](#verify-and-stage-the-release).
-Keep the expected release version and checksums from an independent trusted
-channel. A source snapshot or an archive downloaded from an unverified URL
-does not establish the expected release digest.
+Follow the [download walkthrough](prerelease.md) for private builds. Stable is the default. Select an alpha deliberately or pin an exact tag. Verify the commit and checksums against the reviewed run before executing a launcher. Keep the kit for [offline use](#verify-and-stage-the-release). Never pipe a moving URL into a shell or copy GitHub credentials to a node. Use only verified launchers for public downloads.
 
 ## Enrollment entry points
 

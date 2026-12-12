@@ -16,25 +16,15 @@ explains those commitments and what it will take to meet them.
 
 ## What you can try today
 
-Oikela is in development. **The local preview is the easiest way to explore
-it.** It shows fictional homes and recovery scenarios without requiring a
-server, provider credentials, or household data. [Run the local preview](docs/operator-preview.md).
+**Oikela is alpha.** Start with the [fictional local preview](docs/operator-preview.md). It needs no server, credentials or household data.
 
-Preinstalled Proxmox is the first infrastructure target. Real setup today
-is for technical operators working in a test environment. Controller
-enrollment has Linux AMD64 workstation, Windows AMD64, and Proxmox host entry
-points. Disposable Proxmox environments have exercised browser setup, private
-HTTPS, owner sign-in, encrypted backup and restore, and adding Photos after
-the home is ready. These results apply to the tested configurations. A
-general household production install, broad native-device and remote-access
-support, and a complete replacement and recovery journey still need
-qualification. [See current capabilities and limits](docs/status.md).
+Only technical evaluators should try installation on disposable Proxmox infrastructure with synthetic data. [Tested profiles](docs/status.md) cover parts of setup, backup and restore. Native platforms, complete disaster recovery and household usability still need qualification. Do not rely on production safety or migration between experimental builds.
 
 ## Find your guide
 
 | If you want to… | Start here |
 | --- | --- |
-| Install a development candidate or understand what a household operator can do | [Installation](docs/install-controller.md) and [Operate a household](docs/household.md) |
+| Download and set up a development candidate | [Download and setup](docs/prerelease.md), [site preparation](docs/install-controller.md) and [Operate a household](docs/household.md) |
 | Build, test, or contribute changes | [Build and test](docs/contributing.md) and [contribute](CONTRIBUTING.md) |
 | Evaluate the design, security boundaries, or qualification evidence | [Documentation index](docs/README.md) |
 | Understand release packaging or the distribution transition | [Release maintainer guide](docs/releases.md) |
