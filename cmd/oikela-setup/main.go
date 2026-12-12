@@ -113,6 +113,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		fmt.Fprint(out, "Private development download? [y/N]: ")
 		line, _ := reader.ReadString('\n')
 		*private = strings.EqualFold(strings.TrimSpace(line), "y")
+		*public = !*private
 	}
 	if *public && *private {
 		return fmt.Errorf("choose either private or public access")
