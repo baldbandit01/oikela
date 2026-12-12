@@ -1,7 +1,9 @@
 # ADR — Minimum household ownership before household-scale Photo Import
 
-**ID:** minimum-household-ownership  
-**Status:** Accepted sequencing; demonstration open.  
+**ID:** minimum-household-ownership
+
+**Status:** Accepted sequencing; demonstration open.
+
 **Approval:** Josh Chapman, direct Class C approval and reconciliation assignment,
 2026-12-12, confirming the decision conveyed in Sebastian's Alex / Oikela #71
 handoff. The assignment covers documentation, roadmap, dependencies, backlog,
