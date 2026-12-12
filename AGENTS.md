@@ -16,6 +16,8 @@ Document the explicit assignment covering your work and material AI involvement 
 
 For code changes use the [development checks](docs/development.md). Test relevant failures and recovery as well as success. Report what passed, failed, was skipped or could not run, and the scope of the evidence. Update the affected guide or decision with the change.
 
+Follow the [release policy](docs/release-policy.md) for automated private candidates. Preserve individual stable approval, Latest and live-operation boundaries.
+
 Communication and reporting
 - Communicate conversationally, using plain American English.
 - Lead with the outcome, its significance and any action required from the owner.

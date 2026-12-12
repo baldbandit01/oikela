@@ -3,17 +3,59 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: ['docs/v0.3.0-rc.1.md', '.github/workflows/candidate.yml']
+    paths: &inputs
+      - 'bootstrap/**'
+      - 'cmd/**'
+      - 'internal/**'
+      - 'brand/**'
+      - 'go.*'
+      - 'inventory/examples/proxmox-controller-dev.json'
+      - 'LICENSE*'
+      - 'LICENSES/**'
+      - 'TRADEMARKS.md'
+      - 'docs/v*-rc.1.md'
+      - '.github/scripts/**'
+      - '.github/workflows/candidate.yml'
+      - 'tests/candidate.sh'
+      - 'tests/qualify_release.py'
+      - 'tests/windows-candidate.ps1'
   push:
     branches: [main]
-    paths: ['docs/v0.3.0-rc.1.md', '.github/workflows/candidate.yml']
+    paths: *inputs
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
-  group: candidate-${{ github.ref }}
+  group: candidate-${{ github.event_name == 'pull_request' && github.ref || 'private-main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  source:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/checks.yml
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            echo version=0.3.0-rc.1 >> "$GITHUB_OUTPUT"
+          else
+            python3 -I .github/scripts/prerelease.py plan
+          fi
   qualify:
+    needs: plan
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    outputs:
+      manifest: ${{ steps.build.outputs.manifest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -24,13 +66,17 @@ jobs:
       - run: bash tests/extended-fixtures.sh
       - name: Rehearse stable upgrades and rollback
         run: bash tests/cloud-development.sh qualify
-      - name: Build and verify private candidate
+      - id: build
+        name: Build and verify private candidate
         run: |
-          bash tests/candidate.sh "$RUNNER_TEMP/kit"
+          bash tests/candidate.sh "$RUNNER_TEMP/kit" "$VERSION"
+          echo "manifest=$(sha256sum "$RUNNER_TEMP/kit/SHA256SUMS" | cut -d " " -f1)" >> "$GITHUB_OUTPUT"
+          test -z "$(git status --porcelain)"
           (cd "$RUNNER_TEMP/kit" && sha256sum SHA256SUMS && cat RELEASE) >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - id: upload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: oikela-v0.3.0-rc.1-${{ github.sha }}
+          name: development-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/kit/
           if-no-files-found: error
           compression-level: 0
@@ -45,23 +91,80 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: oikela-v0.3.0-rc.1-${{ github.sha }}
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
           path: ${{ runner.temp }}/private kit
       - name: Exercise native staged Windows enrollment tools
         shell: pwsh
         run: ./tests/windows-candidate.ps1
   workstation:
-    needs: qualify
+    needs: [plan, qualify]
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: oikela-v0.3.0-rc.1-${{ github.sha }}
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
       - name: Verify downloaded kit without a checkout
         run: |
           sha256sum --strict -c SHA256SUMS
           grep -Fx "binary_revision=$GITHUB_SHA" RELEASE
-          sh ./get-oikela.sh --archive ./oikela-0.3.0-rc.1-linux-amd64.tar.gz --verify-only
-          tar -xzf oikela-0.3.0-rc.1-linux-amd64.tar.gz
-          test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = 0.3.0-rc.1
+          sh ./get-oikela.sh --archive ./oikela-$VERSION-linux-amd64.tar.gz --verify-only
+          tar -xzf oikela-$VERSION-linux-amd64.tar.gz
+          test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = "$VERSION"
+
+  publish:
+    if: github.repository == 'baldbandit01/oikela' && github.ref == 'refs/heads/main' && github.event.repository.private && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [source, plan, qualify, windows, workstation]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/kit
+      - name: Publish verified bytes and download every asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          MANIFEST: ${{ needs.qualify.outputs.manifest }}
+        run: python3 -I .github/scripts/prerelease.py publish "$RUNNER_TEMP/kit" "$VERSION" "$MANIFEST"
+  retrieve:
+    needs: [publish, plan]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Exercise authenticated bootstrap with read-only access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: bash bootstrap/select.sh "v$VERSION" --verify-only
+  retrieve-windows:
+    needs: [publish, plan]
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify published Windows launcher and ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: ./bootstrap/select.ps1 -Channel "v$env:VERSION" -VerifyOnly
