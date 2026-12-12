@@ -22,7 +22,7 @@ bash tests/cloud-development.sh qualify
 
 Select a new SemVer version without the tag's leading v. The packaging profile
 accepts three numeric components of up to nine digits without leading zeroes,
-optionally followed by a numbered prerelease such as `-rc.1`. It rejects
+optionally followed by a numbered prerelease such as `-alpha.1`. It rejects
 build suffixes and other forms. Never strip a suffix to enable promotion.
 Prereleases have pinned launchers and no stable channel or controller manifest.
 Keep them out of Latest.
@@ -169,22 +169,24 @@ version, hashes and results for the following cases on authorized targets.
 
 [Policy and authority](release-policy.md) · [Workstation walkthrough](prerelease.md)
 
-Candidate qualification runs for changes to shipping code, packaging, release inputs or automation and by manual dispatch on main. Ordinary documentation edits do not publish. PR runs produce disposable development artifacts. For another RC choose **Actions → Candidate qualification → Run workflow → main**. Review the changelog, notes template and licensing changes before integration. Update the train, notes and fixtures together before starting another minor line.
+The [workflow](../.github/workflows/candidate.yml) compares the packager’s inputs on reviewed main with the last verified release. Installer, recovery, runtime and embedded UI changes run promptly. Other shipped changes accumulate until 03:17 America/Denver (09:17 UTC in daylight time, 10:17 standard). Edit the schedule in the workflow to change it. Delays are harmless. Dispatch **Candidate qualification → main** for a milestone or requested test. Empty input differences never publish. Review the notes template and licensing before integration.
 
-A serialized main run requires private visibility, the current head and a merged PR. It allocates the next numeric RC from permanent tags and releases including visible drafts. It runs the full development suite under both masks, module verification, tagged tests, credential pattern scanning of tracked and vendored inputs, browser and Kopia fixtures, synthetic stable upgrade and rollback, and exact candidate qualification. Review new dependencies and secrets manually as well. Reproduce after setup with
+Run source checks under both permission masks, then reproduce the additional gates with
 
 ```bash
 bash tests/extended-fixtures.sh
 bash tests/cloud-development.sh qualify
-bash tests/candidate.sh "$(mktemp -d)/kit" 0.3.0-rc.1
+bash tests/candidate.sh "$(mktemp -d)/kit" 0.4.0-alpha.1
 ```
 
-Both platform builds, native Windows extraction and help, independent Linux staging, interruption, claim replay denial, recovery, notices, authenticated source and offline byte-identical rebuilds must pass. The hosted jobs do not prove full hardware or household usability. The seven-day artifact ID and manifest digest bind publication to tested bytes. Only the main publisher has contents write. It checks exact inventory, revision, notes and sidecars, uploads a draft, verifies GitHub digests, then publishes with a permanent tag, prerelease true and make_latest false. It downloads all assets again. Read-only jobs exercise authenticated selectors. Inspect the run, tag, checksums and retrieval before using the build.
+The build verifies modules, tagged tests and credential scans on tracked and vendored source. Review new dependencies and secrets manually.
+
+Both platform builds, native Windows extraction and help, independent Linux staging, interruption, claim replay denial, recovery, notices, authenticated source and offline byte-identical rebuilds must pass. The hosted jobs do not prove full hardware or household usability. The seven-day artifact ID and manifest digest bind publication to tested bytes. Only the main publisher has contents write. It checks exact inventory, revision, notes and sidecars, uploads a draft, verifies GitHub digests, then publishes with a permanent tag, prerelease true and make_latest false. Read-only jobs compare every download to the qualified manifest and exercise both authenticated selectors. Inspect the run, tag, checksums and retrieval before using the build.
 
 ### Interrupted publication
 
-Use **Re-run failed jobs** on the same run with the original artifact. An owned draft must match run ID, commit, version, notes and manifest. Only missing assets can be added. An already published match is verified again. Never replace bytes, reuse tags or delete a release to retry. On mismatch, stale main, incomplete upload or expired artifact, preserve evidence, quarantine the candidate and inspect the release and tag. Resolve the cause through review and allocate a fresh number. If retrieval alone failed, retry verification before claiming availability. Never promote an experimental build.
+Use **Re-run failed jobs** on the same run with the original artifact. An owned draft must match run ID, commit, version, notes and manifest. Only missing assets can be added. An already published match is verified again. Never replace bytes, reuse tags or delete a release to retry. On mismatch, stale main, incomplete upload or expired artifact, preserve evidence and inspect the release and tag. Stop for review if the draft cannot be matched. If publication succeeded but retrieval failed, retry the read-only jobs or dispatch main to verify the existing release before claiming availability. Never promote an experimental build.
 
 ### Upgrade boundary
 
-An RC reports its version for health and matching-version repair. Stable discovery rejects prereleases. A future RC upgrade requires explicit installation-level opt-in, numeric RC ordering, verified workstation staging for private assets, compatibility and migration review, administrator digest approval, interruption and rollback tests and a separate return-to-stable decision. Never install a different version as a repair shortcut.
+An experimental build reports its version for health and matching-version repair. Stable discovery rejects prereleases. A future experimental upgrade requires explicit installation-level opt-in, numeric channel ordering, verified workstation staging for private assets, compatibility and migration review, administrator digest approval, interruption and rollback tests and a separate return-to-stable decision. Never install a different version as a repair shortcut.

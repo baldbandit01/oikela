@@ -1,14 +1,15 @@
 # Releasing software on GitHub
 
-See the [packaging guide](releases.md) for current implementation limits. GitHub Releases is the selected distribution channel. Apply the [owner decision](decisions/adr-private-prereleases.md) and the following limits. A merge, draft, preview or experiment is not a release. This policy sets the destination. Confirm actual installer and updater support before advertising downloads.
+Follow the [owner decision](decisions/adr-private-prereleases.md) and [qualification procedure](releases.md#private-candidate-rehearsal).
 
 ## Distribution levels
 
-- Development builds use temporary Actions artifacts. PR artifacts are for testing only.
-- Experimental numbered prereleases use permanent GitHub Releases under standing owner authority only for private baldbandit01/oikela. The [automated gates](releases.md#private-candidate-rehearsal) must pass on reviewed, integrated main. Publish verified assets as prereleases with Latest explicitly disabled. No moving tag change. Disclose outstanding hardware and household qualification prominently when the candidate is needed for those tests.
-- Stable production releases require individual owner authorization for the repository, version and commit, full qualification and separately approved Latest promotion under the procedure below.
+- Development uses temporary CI artifacts. Never promote PR artifacts.
+- Alpha is active for private `baldbandit01/oikela`. After all gates pass on reviewed main, publish numbered experimental GitHub prereleases promptly for meaningful changes and nightly for pending inputs. Assigned agents may dispatch main for milestones, requested builds and retries. Standing authority includes permanent tags, verified uploads and retrieval. Disable Latest and leave the moving tag untouched. Disclose pending hardware and household tests.
+- Beta (feature complete) and RC (final qualification) each require the owner to open the line before the same cadence applies.
+- Stable requires individual owner authorization for repository, version and commit, full qualification and separate Latest promotion.
 
-The standing grant covers tag creation, upload, publication and verification only. Stop on public visibility and obtain renewed authority. It grants no visibility changes, live operations or stable release authority.
+No live operations or visibility changes. Pause publishing and reconcile in-flight jobs before a visibility switch. Public CI may qualify read-only. Enabling public releases requires a separate owner decision naming repository, line and safeguards after reviewing provenance, history, RC exposure, artifacts, contact routes, external PR permissions and branch protections. Only then may that scope resume without per-build approval.
 
 ## Choose the version
 
@@ -21,7 +22,7 @@ Use [Semantic Versioning 2.0.0](https://semver.org/) and a permanent Git tag suc
 
 ## Publish
 
-The following full procedure applies to stable production releases. Experimental RCs follow the separate automated gates above.
+The following full procedure applies to stable production releases. Experimental builds follow the separate automated gates above.
 
 1. Prepare a release PR with version, changelog, scope, compatibility, upgrade and recovery notes. Verify clean builds, tests, packaging and supported platform checks. Record the exact reviewed commit on main.
 2. From that commit build the release assets once. Record versions, artifact names, SHA-256 checksums and provenance. Exclude credentials, private evidence, lab-only tooling and unapproved assets. Confirm distribution rights and required notices.

@@ -12,26 +12,27 @@ function Read-OikelaRelease([string]$Path) {
 }
 $num = '(0|[1-9][0-9]{0,8})'
 $stable = "^v$num[.]$num[.]$num"
-$rc = "$stable-rc[.][1-9][0-9]{0,8}$"
+$experimental = "$stable-(alpha|beta|rc)[.][1-9][0-9]{0,8}\z"
+$active = '^v0[.]4[.]0-alpha[.][1-9][0-9]{0,8}\z'
 if ($Channel -ceq 'prerelease') {
     $page = 1
     $tags = do {
         $batch = @(Read-OikelaRelease "releases?per_page=100&page=$page")
-        $batch | Where-Object { $_.published_at -and !$_.draft -and $_.prerelease -and $_.tag_name -cmatch $rc } |
+        $batch | Where-Object { $_.published_at -and $_.draft -eq $false -and $_.prerelease -eq $true -and $_.tag_name -cmatch $active } |
             ForEach-Object { $_.tag_name }
         $page++
     } while ($batch.Count -eq 100)
-    $Channel = $tags | Sort-Object { [version]($_.Substring(1).Replace('-rc.', '.')) } | Select-Object -Last 1
-    if (!$Channel) { throw 'No published candidate. Check repository access.' }
+    $Channel = $tags | Sort-Object { [int]($_.Split('.')[-1]) } | Select-Object -Last 1
+    if (!$Channel) { throw 'No published alpha on the active line. Check repository access.' }
 }
 if ($Channel -ceq 'stable') { $r = Read-OikelaRelease 'releases/latest' }
-elseif ($Channel -cmatch ($stable+'$') -or $Channel -cmatch $rc) { $r = Read-OikelaRelease "releases/tags/$Channel" }
-else { throw 'Choose stable, prerelease or vX.Y.Z[-rc.N].' }
+elseif ($Channel -cmatch ($stable+'\z') -or $Channel -cmatch $experimental) { $r = Read-OikelaRelease "releases/tags/$Channel" }
+else { throw 'Choose stable, prerelease or an exact version tag.' }
 $tag = $r.tag_name
 if ($r.draft -ne $false -or !$r.published_at -or
-    ($Channel -ceq 'stable' -and $tag -cnotmatch ($stable+'$')) -or
+    ($Channel -ceq 'stable' -and $tag -cnotmatch ($stable+'\z')) -or
     ($Channel -cne 'stable' -and $Channel -cne $tag) -or
-    $r.prerelease -ne ($tag -cmatch $rc)) { throw 'Unexpected release channel.' }
+    $r.prerelease -ne ($tag -cmatch $experimental)) { throw 'Unexpected release channel.' }
 $kit = New-Item -ItemType Directory -Path "oikela-$tag-$([guid]::NewGuid())"
 $archive = "oikela-$($tag.Substring(1))-windows-amd64.zip"
 foreach ($file in @('get-oikela.ps1', $archive)) {

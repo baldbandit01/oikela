@@ -1,6 +1,6 @@
 # Install an experimental controller on a disposable Proxmox site
 
-**Experimental.** Full physical enrollment, real service restart, device recovery and household acceptance remain unqualified. Use a fresh disposable VM and test data. Keep independent node access and backups. No stable migration or automatic RC updates. Do not replace a production controller.
+**Alpha.** Prefer the [fictional preview](operator-preview.md). Technical evaluation only on disposable infrastructure with synthetic data, separate backups and independent node access. Physical enrollment, real service recovery and household acceptance remain unqualified. No production use, automatic experimental updates or guaranteed migration.
 
 ## Prepare a workstation
 
@@ -8,7 +8,18 @@ Use your normal account, a private folder, Git, current GitHub CLI, OpenSSH clie
 
 Have the Proxmox HTTPS URL including port 8006, a certificate matching the hostname, the site's trusted CA PEM if needed, and temporary administrative access ready. Confirm the node, bridge, free static IPv4 and gateway, image and guest storage, VM capacity and console access. Allow the workstation to reach GitHub, Debian images, the provider API and guest SSH. Keep loopback port 18794 free.
 
+## Verify the current alpha
+
+On the workstation, authenticate with `gh auth login`. Clone `baldbandit01/oikela` with GitHub CLI and enter the checkout. Verify `git rev-parse HEAD` against the reviewed main revision before running scripts. In a clean directory at that revision choose your platform.
+
+- Linux — `bash bootstrap/select.sh prerelease --verify-only`
+- Windows — `.\bootstrap\select.ps1 -Channel prerelease -VerifyOnly`
+
+Compare the selected tag and asset digests with the [successful run](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) and release. Keep the staged files. For enrollment use the offline commands below with the **selected version** substituted for every occurrence of the historical version. No GitHub access is needed on the host.
+
 ## Pin the first candidate
+
+This exact path remains available for historical RC1 only.
 
 Open [the release](https://github.com/baldbandit01/oikela/releases/tag/v0.3.0-rc.1). Check the green [main qualification run](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml), full commit and SHA256SUMS digest against the release record. Stop on mismatch. The commands below use the **full 40-character commit from that successful run** to verify the checkout before executing either selector. Use a new directory name for each checkout.
 
@@ -56,7 +67,7 @@ $kit = $kits[0].FullName
 
 ## Choose a channel
 
-The trusted workstation selector defaults to stable via GitHub Latest. If none exists, it stops. Pass `prerelease` for the highest published numeric RC, or an exact tag such as `v0.3.0-rc.1`. Linux takes the selection first, Windows uses `-Channel`. Use `--verify-only` or `-VerifyOnly` to stop before enrollment. Otherwise enrollment begins after verification. For anonymous future public access set `OIKELA_PUBLIC=1` on Linux or pass `-Public` on Windows. No private fallback to a different channel.
+The trusted workstation selector defaults to stable via GitHub Latest. If none exists, it stops. Pass `prerelease` for the highest published numeric alpha on the active 0.4.0 line, or an exact tag such as `v0.3.0-rc.1`. Linux takes the selection first, Windows uses `-Channel`. Use `--verify-only` or `-VerifyOnly` to stop before enrollment. Otherwise enrollment begins after verification. For anonymous future public access set `OIKELA_PUBLIC=1` on Linux or pass `-Public` on Windows. No private fallback to a different channel.
 
 The selectors verify GitHub's SHA-256 digests for both files before running the version-pinned launcher. GitHub and the reviewed checkout are trusted inputs. Keep an independent copy of the reviewed digests. If access fails, check the exact tag and GitHub CLI account, organization access and rate limits. Discard incomplete downloads and retry in a fresh folder. For [host or offline installation](install-controller.md#fresh-proxmox-host), choose the channel on the workstation, transfer only the verified Linux kit and use its staged launcher with the same archive option. Never copy CLI configuration or tokens to the node. The host's own Latest prompt remains stable-only.
 

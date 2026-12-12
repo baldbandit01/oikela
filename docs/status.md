@@ -1,13 +1,8 @@
 # Implementation status
 
-This page records what the development snapshot implements and what has
-been qualified. The snapshot follows the v0.2.20 workstation installer
-candidate. The [GitHub distribution rehearsal](releases.md#qualification-and-promotion-gates)
-covers local release kits, installation and recovery with synthetic services.
-See the [private RC walkthrough](prerelease.md) and per-run Linux and Windows results. Full native enrollment, real systemd and physical installation still need site qualification.
-Refer to the [baseline transition](baseline-transition.md) for version lineage
-and distribution, the [roadmap](roadmap.md) for sequencing, and the
-[requirements register](requirements.md) for acceptance.
+**Alpha.** Start with the [fictional preview](operator-preview.md). Infrastructure results below apply only to the recorded disposable profiles. Use synthetic data and independent recovery. No production or migration guarantee.
+
+The [v0.2.20 lineage](baseline-transition.md) continues through historical [RC1](prerelease.md#pin-the-first-candidate). Check [candidate runs](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) for each version’s publication and Linux and Windows retrieval results. Staged launcher tests and simulated service recovery do not establish full native enrollment, real systemd recovery or household acceptance. See the [roadmap](roadmap.md) and [requirements](requirements.md).
 
 | Component | Implemented or observed | Remaining |
 |---|---|---|

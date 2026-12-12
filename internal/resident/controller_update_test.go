@@ -186,7 +186,8 @@ func TestControllerUpdateNoticeShowsReviewedVersionAndNotes(t *testing.T) {
 }
 
 func TestPrereleaseHealthIsSeparateFromStableUpdates(t *testing.T) {
-	if !packagedVersion.MatchString("0.3.0-rc.1") || stableVersion.MatchString("0.3.0-rc.1") ||
+	if !packagedVersion.MatchString("0.4.0-alpha.10") || stableVersion.MatchString("0.4.0-alpha.10") ||
+		newerRelease("0.3.0", "0.4.0-alpha.10") || !packagedVersion.MatchString("0.3.0-rc.1") || stableVersion.MatchString("0.3.0-rc.1") ||
 		newerRelease("0.3.0-rc.1", "0.3.0") {
 		t.Fatal("prereleases must be identifiable but excluded from stable updates")
 	}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Select the current experimental alpha on Linux and Windows. Exact RC1 pins still work. Stable remains the default.
+
 ## v0.3.0-rc.1
 
 - Select stable, an explicit experimental candidate or a pinned tag from the workstation. Publish qualified private RCs automatically.

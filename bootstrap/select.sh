@@ -9,7 +9,8 @@ channel=${1:-stable}
 [[ $# == 0 ]] || shift
 number='(0|[1-9][0-9]{0,8})'
 stable="^v$number[.]$number[.]$number"
-rc="$stable-rc[.][1-9][0-9]{0,8}$"
+experimental="$stable-(alpha|beta|rc)[.][1-9][0-9]{0,8}$"
+active='^v0[.]4[.]0-alpha[.][1-9][0-9]{0,8}$'
 access='Check the channel and repository access. For private builds use gh auth login on this workstation.'
 api() {
     if [[ ${OIKELA_PUBLIC:-0} == 1 ]]; then
@@ -26,22 +27,25 @@ case "$channel" in
         tags=()
         while :; do
             batch=$(json "releases?per_page=100&page=$page")
-            while read -r tag; do
-                if [[ $tag =~ $rc ]]; then tags+=("$tag"); fi
-            done < <(jq -r '.[] | select(.draft == false and .prerelease == true and .published_at) | .tag_name' <<<"$batch")
+            jq -e 'type=="array" and length<=100' <<<"$batch" >/dev/null || die 'Invalid release page.'
+            found=$(jq -r '.[] | select(.draft == false and .prerelease == true and .published_at)
+                | .tag_name | strings | select(test("[[:cntrl:]]") | not)' <<<"$batch")
+            while IFS= read -r tag; do
+                if [[ $tag =~ $active ]]; then tags+=("$tag"); fi
+            done <<<"$found"
             [[ $(jq length <<<"$batch") == 100 ]] || break
             ((page+=1))
         done
-        (( ${#tags[@]} )) || die "No published release candidate. $access"
+        (( ${#tags[@]} )) || die "No published alpha on the active line. $access"
         channel=$(printf '%s\n' "${tags[@]}" | sort -V | tail -1)
         endpoint=releases/tags/$channel ;;
-    *) [[ $channel =~ $stable$ || $channel =~ $rc ]] || die 'Choose stable, prerelease or vX.Y.Z[-rc.N].'
+    *) [[ $channel =~ $stable$ || $channel =~ $experimental ]] || die 'Choose stable, prerelease or an exact version tag.'
        endpoint=releases/tags/$channel ;;
 esac
 release=$(json "$endpoint")
-tag=$(jq -er 'select(.draft == false and .published_at) | .tag_name' <<<"$release") || die "$access"
+tag=$(jq -er 'select(.draft == false and .published_at) | .tag_name | strings | select(test("[[:cntrl:]]") | not)' <<<"$release") || die "$access"
 pre=false
-if [[ $tag =~ $rc ]]; then pre=true; else [[ $tag =~ $stable$ ]] || die 'Invalid version.'; fi
+if [[ $tag =~ $experimental ]]; then pre=true; else [[ $tag =~ $stable$ ]] || die 'Invalid version.'; fi
 [[ $channel == "$tag" || ($channel == stable && $pre == false) ]] || die 'Unexpected release channel.'
 jq -e --argjson pre "$pre" '.prerelease == $pre' <<<"$release" >/dev/null || die 'Wrong prerelease flag.'
 kit=$(mktemp -d ./oikela-"$tag".XXXXXXXX)

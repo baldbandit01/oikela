@@ -16,7 +16,7 @@ Project-authored documentation, including requirements, architecture, research p
 
 New first-party commercial service software follows the [open-source commitment](product-constitution.md#open-source-continuity). Preserve license and attribution notices when redistributing source, generated assets and packaged software.
 
-The [contribution policy](../CONTRIBUTING.md#contributions-and-sign-off) requires human DCO 1.1 certification for external submissions, including AI-assisted work. Its exemption for documented owner-authorized agent development changes no component terms, trademark restrictions, open-source commitments or third-party obligations. Preserve attribution and refer unresolved rights, provenance or compatibility questions to the owner before integration.
+Both [contribution paths](../CONTRIBUTING.md#contributions-and-sign-off) preserve these terms, attribution, third-party obligations, trademarks and open-source continuity.
 
 ## Embedded artwork and generated copies
 

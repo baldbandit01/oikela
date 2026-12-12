@@ -27,11 +27,41 @@ $metadata = @{ tag_name="v$version"; draft=$false; published_at='today'; prerele
 function gh {
     $global:LASTEXITCODE = 0
     if ($args[0] -eq 'api') {
+        if ($probe -and $args[-1] -like '*page=1') {
+            $older = $metadata.Clone()
+            $older.tag_name = 'v0.4.0-alpha.9'
+            return ConvertTo-Json -InputObject (@($older) * 100) -Depth 5
+        }
+        if ($probe -and $args[-1] -like '*page=2') {
+            $later = $metadata.Clone()
+            $later.tag_name = 'v0.4.0-alpha.10'
+            $invalid = $metadata.Clone()
+            $invalid.tag_name = 'v0.4.0-alpha.011'
+            return ConvertTo-Json -InputObject @($later, $invalid) -Depth 5
+        }
+        if ($args[-1] -like '*/tags/v0.4.0-alpha.10' -and $probe) {
+            throw 'Selected alpha.10'
+        }
         if ($args[-1] -like '*page=*') { return ConvertTo-Json -InputObject @($metadata) -Depth 5 }
         return ConvertTo-Json -InputObject $metadata -Depth 5
     }
     if ($args[0] -ne 'release' -or $args[2] -ne "v$version") { throw 'Wrong release' }
     Copy-Item -LiteralPath $args[6] -Destination $args[8]
 }
-& "$PSScriptRoot/../bootstrap/select.ps1" -Channel prerelease -VerifyOnly
+$selector = "$PSScriptRoot/../bootstrap/select.ps1"
+$probe = $true
+try {
+    & $selector -Channel prerelease -VerifyOnly
+    throw 'Wrong numeric order'
+} catch {
+    if ($_.Exception.Message -ne 'Selected alpha.10') { throw }
+}
+$probe = $false
+try {
+    & $selector -VerifyOnly
+    throw 'Stable fell back to alpha'
+} catch {
+    if ($_.Exception.Message -ne 'Unexpected release channel.') { throw }
+}
+& $selector -Channel prerelease -VerifyOnly
 exit 0

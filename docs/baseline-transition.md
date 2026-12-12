@@ -22,12 +22,7 @@ must identify the actual reviewed build.
 | v0.2.15–v0.2.19 | Trusted local SSH forwarding, same-origin claim, account/recovery and navigation, live workload progress, controlled update with rollback. |
 | v0.2.20 | Published workstation development candidate and accumulated managed-household qualification. Source build and release artifact qualification are distinct. |
 
-GitHub Releases is the distribution channel. Versioned assets and
-the Latest designation replace the previous registry and index. The
-legacy v0.2.20 workstation artifacts and v0.2.19 controller update index
-belong to the prior distribution path. Retain the historical release materials in the offline archive. No installed household requires the old service. See the [distribution transition](releases.md#distribution-transition)
-for remaining checks and the [installer guide](install-controller.md) for
-verified candidate and staged-artifact use.
+Preserve archived workstation and controller artifacts. See [GitHub distribution](releases.md#distribution-transition) for current delivery.
 
 ## Attribution and licensing
 
