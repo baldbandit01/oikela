@@ -2372,3 +2372,23 @@ prior decisions, qualification and unresolved implementation choices.
 Oikela remains open source. The complete self-managed product must provide safe administration, protection, recovery, portability, succession and exit without a paid tier. Official commercial operations may charge for services, infrastructure or support. All first-party software developed specifically to deliver, administer or operate the Oikela ecosystem, including official commercial fleet and management tools, must remain open source.
 
 Independent providers may compete and choose their own terms for separately developed products, subject to the licenses of any material they use. They need no special permission from the project merely to compete. These commitments do not require disclosure of household data, production credentials or unrelated internal business systems. Contributors retain their rights. No mandatory copyright assignment or exclusive relicensing grant applies.
+
+# Appendix F — Approved minimum ownership sequencing (2026-12-12)
+
+The [accepted Class C decision](decisions/adr-minimum-household-ownership.md)
+adds minimum ownership evidence before household-scale Photo Import
+qualification or entrusting a real collection. Preserve Appendix D's protected
+zero-app setup, then install Photos independently. In one continuous household
+journey, demonstrate independent administration, granting and revoking another
+person's access, working household restore with revocation intact, an exported
+original opened independently, and a new verified backup after restoration.
+See the [qualification protocol](household-ownership-qualification.md).
+
+This sequences F-SETUP-CORE, F-SETUP-APPS, F-PEOPLE, F-IMPORT, R-BACKUP-002,
+R-CONFIGREC-001 and R-EXIT-001 without reducing them. Isolated disposable
+synthetic importer experiments may continue under existing authority, with
+read-only sources. All other M4–M7 requirements remain, including qualified
+matching importer app/runner/processor revisions. #88, capacity/protection,
+physical host loss, accessibility, participant acceptance, succession and
+complete exit remain separately tracked. The decision selects no provider,
+identity/revocation mechanism, storage design or operating permission.

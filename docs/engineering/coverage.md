@@ -58,6 +58,19 @@ This assessment does not equate a code path, passing fixture, historical lab run
 
 ## Additional review coverage
 
-Concurrent review found more specific work without changing approved scope: recovery receipt #56; slow-start/credential boundaries #64; Photos backup disruption/storage pressure #66; next-day clean-device household use #70; roadmap decision #71; public-readiness prerequisites #72–#77; nightly qualification #78–#85. These are linked into native parents and the index. They refine the broader outcomes rather than authorize product implementation.
+Concurrent review found more specific work without changing approved scope: recovery receipt #56; slow-start/credential boundaries #64; Photos backup disruption/storage pressure #66; continuous minimum ownership qualification #70 (retaining next-day clean-device use); accepted sequencing decision #71; public-readiness prerequisites #72–#77; nightly qualification #78–#85. These are linked into native parents and the index. They refine the broader outcomes rather than authorize product implementation.
 
-The dated [status](../status.md), [requirement register](../requirements.md), [roadmap](../roadmap.md) and [decision register](../decisions/README.md) retain durable authority. Proposed storage, provider, trust, succession and milestone changes remain owner decisions. See [operating guide](operating-guide.md) for refinement and Project handling.
+The dated [status](../status.md), [requirement register](../requirements.md), [roadmap](../roadmap.md) and [decision register](../decisions/README.md) retain durable authority. Proposed storage, provider, trust and succession changes remain owner decisions. The #71 sequencing decision is accepted; its separate #70 demonstration remains open. See [operating guide](operating-guide.md) for refinement and Project handling.
+
+## Minimum ownership sequencing reconciliation (2026-12-12)
+
+Reconciled against main `e80e736098b7b652898edbb3e8aef706b04be0d1` under the
+direct owner assignment. The [accepted ADR](../decisions/adr-minimum-household-ownership.md)
+and [acceptance mapping](../requirements.md#minimum-ownership-qualification-sequence-owner-approved-2026-12-12)
+add #70's continuous journey to F-SETUP-CORE, F-SETUP-APPS, F-PEOPLE,
+R-BACKUP-002, R-CONFIGREC-001, R-EXIT-001 and F-IMPORT coverage. Existing owning
+issues and the 38-ID inventory remain; no new requirement ID or certification
+is inferred. #70 reuses #35/#38/#43 and narrow #45 evidence; #44 retains #43 and
+adds #70 for household-scale qualification, leaving disposable importer
+experiments independent. #70 does not require #44. This
+reconciliation supplies documentation evidence only, not household acceptance.

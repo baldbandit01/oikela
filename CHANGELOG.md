@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require a continuous minimum household ownership demonstration before household-scale Photo Import qualification, while preserving protected zero-app setup and independent synthetic importer experiments.
+
 - Establish a traced GitHub backlog and a paused engineering pilot with private, provider-independent evidence tools and reproducible scorecards.
 
 - Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.

@@ -25,7 +25,7 @@ the exact environment, scope, failure and recovery evidence for each gate.
 | M3a Resident controller foundation | M2 evidence; evaluate existing Go controller before adding components. Start with a simple modular controller. | Minimum durable inventory and operation lifecycle, administrator OIDC linking after local authentication, independent local recovery, denied household identity and attributed sign-in audit. Qualify distinct administrator accounts, credential rotation and revocation, shared guest management identity, secret handling, and restart reconciliation before handing those capabilities to dependent applications. Evaluate embedded persistence and independent configuration recovery. Database, Git-backed desired state and permanent guest agent remain open. |
 | M3b Integrated operator experience | Overlaps M3a as controller evidence and actions become available. Extend the experimental operator preview. | Walk through setup as an operator with no provider CLI experience. Show discovered choices, plain-language guidance for unavailable prerequisites, actual progress, failure, retry and recovery. Use a lightweight disposable reference workload for the full lifecycle. Surface technical details where useful and keep the primary journey focused on household ownership and management. |
 | M4 Managed Photos | M3a and M3b demonstrated; qualified workload/config update path, selected integration/storage/identity/DNS/secrets/protection | Native AMD64 Immich database extension, service deployment, local and remote phone upload, identity/access denial, responsive health, backup and clean restore, detach/export. No production-ready result before protection. |
-| M5 Photo Import | M4 and qualified Immich-Bridge app/runner/processor images from same revision | Synthetic Takeout, scoped destination and read-only source, bounded staging, interruption/resume, duplicate/album/metadata and report checks. Source remains intact. |
+| M5 Photo Import | M4 and qualified Immich-Bridge app/runner/processor images from same revision; minimum ownership demonstration #70 before household-scale qualification | Synthetic Takeout, scoped destination and read-only source, bounded staging, interruption/resume, duplicate/album/metadata and report checks. Source remains intact. Isolated disposable experiments may proceed under existing authority before #70; household-scale qualification may not. |
 | M6 Household use | M4–M5; stable identity, managed DNS, protected remote access | Invitations, groups, endpoint onboarding, service use away from home, certificate renewal, tenant separation and denied access; nontechnical usability. |
 | M7 Ownership lifecycle | All earlier capabilities; version promotion, desired state, independent configuration recovery, succession trust | Backups monitored and restored, upgrade/rollback, storage interruption, drift/adopt/restore/detach, portable export and successor recovery. Qualify specific supported profile before release approval. |
 
@@ -46,6 +46,27 @@ and backup options; consolidate consumer interactions and exercise the complete
 core and independent application lifecycle. The M4 Photos gate now follows
 completed core onboarding; its failure must not compromise core. Existing
 qualification gates remain in force within their scope.
+
+## Minimum ownership before household-scale import (owner approved 2026-12-12)
+
+The [accepted sequencing decision](decisions/adr-minimum-household-ownership.md)
+adds a continuous minimum ownership demonstration before household-scale M5
+qualification or entrusting a real collection to Oikela. The
+[qualification protocol](household-ownership-qualification.md) connects protected
+zero-app setup and clean-device management, post-setup Photos, member sharing
+and revocation, working replacement restore with denial intact, independently
+readable original export, and a fresh verified backup.
+
+Reuse [#70](https://github.com/baldbandit01/oikela/issues/70), retaining its
+next-day return criteria. Relevant replacement #35, member #38 and Photos #43
+capabilities precede #70; #44 retains #43 and adds #70 for household-scale
+qualification. Reuse the narrow original-export evidence from #45 without
+requiring all of #45 or M6/M7 first. #70 does not depend on #44, avoiding a cycle.
+Synthetic parser, metadata, duplicate, cancellation and resume experiments may
+continue independently under existing authority with read-only sources.
+M4, qualified matching importer revisions, full M6/M7, physical host loss,
+#88, capacity/protection, accessibility, participant acceptance, succession
+and complete exit remain in force. This gate grants no migration authority.
 
 ## M1 site preparation
 
