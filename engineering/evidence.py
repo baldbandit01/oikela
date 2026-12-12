@@ -211,7 +211,10 @@ def distribution(values):
 
 
 def delta(a, b):
-    return (instant(b) - instant(a)).total_seconds() / 60 if a is not None and b is not None else None
+    if a is None or b is None:
+        return None
+    value = (instant(b) - instant(a)).total_seconds() / 60
+    return value if value >= 0 else None
 
 
 def scorecard(entries, start, end, mode="live"):
@@ -219,7 +222,7 @@ def scorecard(entries, start, end, mode="live"):
     if begin >= finish or mode not in MODES:
         raise ValueError("nonempty UTC window and valid cohort required")
     events = [e for e in effective(entries, finish) if (e["mode"] == mode or (e["event_type"] == "inventory" and e["mode"] == "in_flight")) and
-              (e["occurred_at"] is None or instant(e["occurred_at"]) <= finish)]
+              (e["occurred_at"] is None or instant(e["occurred_at"]) < finish)]
     groups = {}
     for e in events:
         if e["event_type"] != "inventory":
@@ -276,6 +279,7 @@ def scorecard(entries, start, end, mode="live"):
         requests = {e["details"].get("request_id", e["event_id"]): e for e in at("intervention_requested")}
         interventions = {e["details"].get("intervention_id", e["event_id"]): e for e in at("intervention") if e["actor"]["kind"] == "human" and e["source"]["verified"]}
         unplanned = [e for e in interventions.values() if e["details"].get("planned") is False]
+        complete = complete and all(e["actor"]["kind"] == "human" and type(e["details"].get("planned")) is bool for e in at("intervention"))
         blocks, active, blocked_since, active_since = 0.0, False, None, None
         for e in scoped:
             t, k = e["occurred_at"], e["event_type"]
@@ -319,6 +323,7 @@ def scorecard(entries, start, end, mode="live"):
                          timing_uncertainty=first["details"].get("timing_uncertainty", "exact" if first_ready_time else "unknown"),
                          status=status, started=initial, merged=merged, accepted=accepted,
                          currently_accepted=bool(accepted and not reopens), unclaimed=not bool(at("claimed")),
+                         timing_anomaly=bool(first_ready_time and initial and instant(initial) < instant(first_ready_time)),
                          intake_to_refined_minutes=delta(intake, refined), owner_prioritization_minutes=delta(refined, first_ready_time),
                          start_minutes=delta(first_ready_time, initial), merge_minutes=delta(first_ready_time, merged),
                          acceptance_minutes=delta(first_ready_time, accepted), download_minutes=delta(first_ready_time, download),
@@ -388,7 +393,7 @@ def scorecard(entries, start, end, mode="live"):
                         backlog=sum(bool(r.get("backlog")) for r in reqs), implemented=sum(bool(r.get("implementation")) for r in reqs),
                         accepted=sum(bool(r.get("acceptance")) for r in reqs), orphans=[r["id"] for r in reqs if not r.get("backlog")],
                         multiple_links=[r["id"] for r in reqs if len(r.get("backlog", [])) > 1])
-    costs = [e["details"] for e in events if e["event_type"] == "cost" and in_window(e["occurred_at"])]
+    costs = [e["details"] for e in events if e["event_type"] == "cost" and e["source"]["verified"] and in_window(e["occurred_at"])]
     cost_groups = {}
     for d in costs:
         key = d.get("category", "unknown") + ":" + d.get("basis", "unknown") + ":" + d.get("unit", "unknown")
@@ -403,7 +408,7 @@ def scorecard(entries, start, end, mode="live"):
     cost_per_accepted = None
     if len(complete_costs) == len(required_costs) and {d.get("category") for d in complete_costs} == required_costs and accepted:
         units = {d.get("unit") for d in complete_costs}
-        if len(units) == 1 and None not in units:
+        if len(units) == 1 and all(isinstance(u, str) and len(u) == 3 and u.isalpha() and u.isupper() for u in units):
             cost_per_accepted = {"unit": units.pop(), "value": sum(d.get("value", 0) for d in complete_costs if d["status"] == "known") / len(accepted), "accepted_outcomes": len(accepted), "basis": "actual_incremental"}
     window_effort = [e for e in events if e["event_type"] == "effort" and in_window(e["occurred_at"]) and e["details"].get("status") == "known"]
     window_work_effort = [e for e in window_effort if e["details"].get("category") not in {"setup", "administration"}]

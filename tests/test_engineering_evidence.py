@@ -236,6 +236,13 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("private.invalid", text)
         self.assertNotIn("secret", text)
 
+    def test_unknown_intervention_cannot_imply_autonomy_and_end_is_exclusive(self):
+        entries = arithmetic()
+        entries.append(event("unclassified-human", "A", "A-cycle", "intervention", DAY + "10:25:00Z", actor="human", details={"intervention_id": "unknown-kind"}))
+        r = self.report(entries)
+        self.assertEqual(r["autonomy"]["denominator"], 0)
+        self.assertEqual(scorecard(self.ledger.events(), START, DAY + "10:30:00Z", "dry_run")["counts"]["accepted_in_window"], 0)
+
 
 class DispatchFixtureTests(unittest.TestCase):
     def setUp(self):

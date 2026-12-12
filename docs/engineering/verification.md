@@ -52,7 +52,7 @@ requirement inventory yielded 106 events, plus a local consistent backup and
 JSONL export. This is task-local pre-pilot evidence, not a promise of retention
 after Cloud replacement or a live throughput observation window.
 
-Seventeen focused fixtures passed during implementation. Final exact-head source
+Eighteen focused fixtures passed during implementation. Final exact-head source
 results and the current integration base are recorded in the associated PR and
 its checks. If that head/base changes, revalidate before integration. The source
 suite includes the focused tests, so final CI is the revision-bound result.
