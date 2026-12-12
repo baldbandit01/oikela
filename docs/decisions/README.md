@@ -28,7 +28,7 @@ approval source/date, validation and supersession.
 ## Reference decisions and implementation choices (not universal commitments)
 
 [Architecture](../architecture.md) owns first one-IP profile: Traefik direct
-HTTPS and private NetBird proxy, exact SNI routing, separate Zitadel/Forgejo/
+HTTPS and private NetBird proxy, exact SNI routing, separate Zitadel/
 PostgreSQL guests and databases/roles, private DB/storage traffic, Kopia with
 encrypted offsite data, NFS root-squash/mapped IDs, NVMe working storage,
 unprivileged LXCs where qualified and VMs for proxy/VPN/Bridge/untrusted CI.

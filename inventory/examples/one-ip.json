@@ -14,7 +14,6 @@
     "traefik": {"id": 301, "kind": "vm", "ip": "10.77.10.10", "memory_mib": 2048, "disk_gib": 16},
     "netbird": {"id": 302, "kind": "vm", "ip": "10.77.10.11", "memory_mib": 4096, "disk_gib": 24},
     "postgresql": {"id": 303, "kind": "lxc", "ip": "10.77.10.12", "memory_mib": 4096, "disk_gib": 48},
-    "zitadel": {"id": 304, "kind": "lxc", "ip": "10.77.10.13", "memory_mib": 2048, "disk_gib": 16},
-    "forgejo": {"id": 305, "kind": "lxc", "ip": "10.77.10.14", "memory_mib": 2048, "disk_gib": 24}
+    "zitadel": {"id": 304, "kind": "lxc", "ip": "10.77.10.13", "memory_mib": 2048, "disk_gib": 16}
   }
 }

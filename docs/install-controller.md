@@ -11,6 +11,14 @@ at the revision recorded in the release metadata.
 
 ## Choose and verify installer artifacts
 
+While the repository is private, download the complete artifact from the approved
+main run of [Candidate qualification](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) while signed in. Compare the run commit and SHA256SUMS digest with the independent review record before trusting any launcher. From the verified directory use
+`sh ./get-oikela.sh --archive ./oikela-0.3.0-rc.1-linux-amd64.tar.gz` or
+`.\get-oikela.ps1 -ArchivePath .\oikela-0.3.0-rc.1-windows-amd64.zip`.
+Repeat the archive option on resume. The Linux command also selects host mode on a Proxmox node. These paths need no GitHub access during setup. Keep GitHub tokens off the node and out of Oikela.
+
+For future public downloads, follow the instructions below.
+
 Use the permanent GitHub Release selected by the approved Latest designation
 or your explicitly reviewed version. Verify the exact tag, commit and
 launcher SHA-256 before running a downloaded script. Never pipe a moving URL
