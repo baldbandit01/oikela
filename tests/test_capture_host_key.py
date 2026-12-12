@@ -29,8 +29,8 @@ class CaptureHostKeyTest(unittest.TestCase):
                         self.skipTest('local Unix socket binding is blocked by the test sandbox')
                     server.listen(1)
                     with server.accept()[0] as connection:
-                        for line in transcript:
-                            connection.sendall((line + '\r\n').encode())
+                        # The reader exits on a duplicate key before consuming the end marker.
+                        connection.sendall(''.join(line + '\r\n' for line in transcript).encode())
                     return process.communicate(timeout=5), process.returncode
                 finally:
                     if process.poll() is None:

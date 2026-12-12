@@ -65,7 +65,7 @@ service account. Inspect both user units with `systemctl --user status
 oikela-controller.service oikela-controller-update.service` and their journal.
 Wait for active work to finish. Reconcile any interrupted provider work
 against the provider's own records. Back up the private controller directory
-and recovery material securely. Confirm the chosen stable version can read
+and recovery material securely. Confirm the chosen exact version (including any prerelease suffix) can read
 the current data. Do not use this procedure for a schema downgrade, an
 unclaimed guest, an uncertain service account or a compromised installation.
 

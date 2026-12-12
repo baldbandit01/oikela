@@ -244,7 +244,7 @@ Proxmox API and planned guests from the controller.
 3. Run the read-only collector and preflight from the controller. Verify
    operator access and demonstrate that a second authorized operator can
    find the independent recovery material. The controller must be operable
-   while Forgejo, Zitadel, and NetBird are unavailable.
+   while GitHub, Zitadel, and NetBird are unavailable.
 4. After bootstrap, qualify the first write workflow on a disposable guest.
    Use separately approved provider write access and guest SSH credentials.
    Run the Debian baseline twice and verify access. Service guests follow

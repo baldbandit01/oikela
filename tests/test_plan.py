@@ -48,10 +48,11 @@ class PlanTest(unittest.TestCase):
 
     def test_apps_depend_on_their_own_guests_and_database(self):
         stages = {stage["name"]: stage for stage in self.plan["stages"]}
-        for app in ("forgejo", "zitadel"):
-            self.assertIn(f"guest-{app}", stages[app]["requires"])
-            self.assertIn("postgresql", stages[app]["requires"])
-            self.assertEqual(stages[f"guest-{app}"]["settings"]["kind"], "lxc")
+        self.assertEqual(stages["backup-restore"]["requires"], ["netbird"])
+        self.assertNotIn("guest-forgejo", stages)
+        self.assertIn("guest-zitadel", stages["zitadel"]["requires"])
+        self.assertIn("postgresql", stages["zitadel"]["requires"])
+        self.assertEqual(stages["guest-zitadel"]["settings"]["kind"], "lxc")
         for app in ("traefik", "netbird"):
             self.assertEqual(stages[f"guest-{app}"]["settings"]["kind"], "vm")
 

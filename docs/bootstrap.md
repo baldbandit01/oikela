@@ -19,7 +19,7 @@ initial fixtures.
 3. Establish and verify local admin and console recovery first. Provision guests
    with Proxmox API or CLI, then use Cloud-Init for VMs and Ansible for guest and
    service configuration. Start DNS, database, Traefik, and Zitadel before
-   NetBird enrollment. Start Forgejo after its own dependencies are ready.
+   NetBird enrollment.
 4. Record progress after checking each stage. On a retry, verify existing
    resources and reject unexpected ownership or drift before writing.
 5. Hand off service URLs, actionable status, backup and restore results, and
@@ -32,7 +32,7 @@ initial fixtures.
 | Stage | Evidence required |
 | --- | --- |
 | Offline implementation | Versioned example inventory, deterministic plan, repeatable fixture tests for conflicts, retries, failed prerequisites, and preserved owner overrides. |
-| Disposable one-IP rehearsal | Direct and Proxy routes, certificate issuance and renewal, denied unauthorized access, remote peer enrollment, and independent operator recovery with DNS, NetBird, Zitadel, and Forgejo unavailable in turn. |
+| Disposable one-IP rehearsal | Direct and Proxy routes, certificate issuance and renewal, denied unauthorized access, remote peer enrollment, and independent operator recovery with DNS, NetBird, Zitadel, and GitHub unavailable in turn. |
 | Replacement-guest recovery | Restore from the encrypted off-site destination using the recovery packet. Record elapsed time, restored data age, known data and metadata checks, and credential dependencies. |
 | Reference storage | Test mapped IDs, expected export and sentinel checks, cold boot with missing storage, link interruption under I/O, remount, quota exhaustion, and ownership-preserving restore. |
 | Photos and Bridge | Native AMD64 image set from one Bridge revision, Immich database extension query and restore, remote phone upload, synthetic import and export, fail-closed worker mounts, and working-space recovery. |

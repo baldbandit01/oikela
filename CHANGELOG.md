@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.3.0-rc.1 (proposed)
+
+- Stage verified private packages on both workstations and restore a stopped controller from the same candidate.
+- Remove the Git guest requirement from the development planner. Regenerate one-IP plans.
+
 External contributions still require DCO 1.1 sign-off. [Direct agent work under an authorized assignment](CONTRIBUTING.md#owner-authorized-project-development) is exempt from mandatory human certification.
 
 The first GitHub development baseline follows the v0.2.20 workstation installer candidate. See the [development history](docs/baseline-transition.md) for earlier milestones. No previous tag is assigned to this snapshot.

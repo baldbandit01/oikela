@@ -38,6 +38,10 @@ def package(work, version):
     notes.write_text("Synthetic release qualification.")
     check("bash", ROOT / "bootstrap/package-release.sh", "--version", version, "--revision",
           revision, "--notes", notes, "--output-dir", out)
+    return inspect_package(out, version, revision)
+
+
+def inspect_package(out, version, revision):
     check("sha256sum", "-c", "SHA256SUMS", cwd=out)
     linux = out / "linux"
     linux.mkdir()
@@ -139,13 +143,22 @@ def login(password):
     return response.getheader("Set-Cookie").split(";")[0], csrf
 
 
-def simulate(work, old, new, server, env):
-    for truncated in (True, False):
+def simulate(work, old, new, server, env, candidate=None):
+    for truncated in (() if candidate else (True, False)):
         GitHub.truncated = truncated
         result = subprocess.run(["sh", new / "get-oikela.sh", "--help"], env=env, capture_output=True)
         assert (b"Usage of enroll" in result.stderr) == (not truncated), result.stderr
         assert b"FAILED" in result.stdout if truncated else b"RELEASE: OK" in result.stdout
-    print("Launcher rejected truncated bytes and reached real enrollment help on retry.", flush=True)
+    version = candidate or NEW
+    archive = new / f"oikela-{version}-linux-amd64.tar.gz"
+    staged = work / "private download.tar.gz"
+    for damaged in (True, False):
+        staged.write_bytes(archive.read_bytes()[:2048] if damaged else archive.read_bytes())
+        result = subprocess.run(["sh", new / "get-oikela.sh", "--archive", staged, "--help"],
+                                cwd=work, env=env, capture_output=True, timeout=30)
+        assert (b"Usage of enroll" in result.stderr) == (not damaged), result.stderr
+        assert b"FAILED" in result.stdout if damaged else b"RELEASE: OK" in result.stdout
+    print("Verified launcher integrity failure and staged retry.", flush=True)
     base = work / ".local/share/oikela/controller"
     active, state = base / "oikela", base / "state"
     command = [active, "resident", "--state", state]
@@ -217,7 +230,7 @@ esac''',
         assert request("/auth/source.tar.gz")[0].status == 401
         print("Verified fresh installation, dropped handoff, claim rotation and replay denial.", flush=True)
         GitHub.downloads = 0
-        for failure in ("truncate", "restart", None):
+        for failure in (() if candidate else ("truncate", "restart", None)):
             cookie, csrf = login(password)
             path = "/auth/updates"
             assert request(path, cookie, csrf=csrf, action="check")[0].status == 303
@@ -242,18 +255,21 @@ esac''',
             assert sha(state / "recovery.sha256") == verifier
             print("Verified", failure or "upgrade", flush=True)
         cookie, _ = login(password)
-        assert request("/auth/source.tar.gz", cookie)[1] == (new / f"oikela-{NEW}-source.tar.gz").read_bytes()
+        assert request("/auth/source.tar.gz", cookie)[1] == (new / f"oikela-{version}-source.tar.gz").read_bytes()
         stop()
-        server.shutdown()
-        server.server_close()
+        if server:
+            server.shutdown()
+            server.server_close()
         # Simulate losing power after the swap, before the journal is finalized.
         (state / "controller-update.json").write_text('{"Status":"installing"}')
         staged = old / "linux" / BINARY
         shutil.copy(staged, base / "oikela.previous-update")
+        if candidate:
+            active.unlink()  # Restore a missing executable from the verified kit.
         repair = ["bash", old / "linux/recover-controller.sh", staged]
-        supervise([*repair, "0"*64, OLD], False)
-        assert sha(active) == sha(new / "linux" / BINARY)
-        supervise([*repair, sha(staged), OLD], True)
+        supervise([*repair, "0"*64, candidate or OLD], False)
+        assert not active.exists() if candidate else sha(active) == sha(new / "linux" / BINARY)
+        supervise([*repair, sha(staged), candidate or OLD], True)
         assert sha(active) == sha(staged) and sha(state / "recovery.sha256") == verifier
         assert not (state / "controller-update.json").exists()
         assert list(base.glob(".recovery.*/controller-update.json"))
@@ -272,16 +288,30 @@ def main():
         probe.listen()
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        old, new = (package(work, v) for v in (OLD, NEW))
+        if len(sys.argv) == 3:
+            version, assets = sys.argv[1:]
+            assert re.fullmatch(r"\d+\.\d+\.\d+-rc\.\d+", version)
+            copied = shutil.copytree(Path(assets).resolve(), work / version)
+            assert not (copied / "controller-release.json").exists()
+            old = new = inspect_package(copied, version, check("git", "rev-parse", "HEAD", cwd=ROOT).decode().strip())
+        else:
+            assert len(sys.argv) == 1
+            version = NEW
+            old, new = (package(work, v) for v in (OLD, NEW))
         check(sys.executable, "-B", ROOT / "tests/lab/api.py", new / "linux" / BINARY)
         src = work / "source"
         src.mkdir()
-        check("tar", "xzf", new / f"oikela-{NEW}-source.tar.gz", cwd=src)
+        check("tar", "xzf", new / f"oikela-{version}-source.tar.gz", cwd=src)
         check(sys.executable, "-I", "bootstrap/package_release.py", "--rebuild",
               "--output-dir", work / "rebuilt", cwd=src)
         for name in (BINARY, "oikela-enroll.exe"):
             assert sha(work / "rebuilt" / name) == sha(new / "windows" / name)
         print("Rebuilt both executables byte for byte from corresponding source.", flush=True)
+        if version != NEW:
+            env = dict(HOME=str(work), PATH=f"{work}:/usr/bin:/bin", TMPDIR=str(work),
+                       HTTPS_PROXY="http://127.0.0.1:1")
+            simulate(work, old, new, None, env, version)
+            return
         server, env = fixture(work, new)
         try:
             simulate(work, old, new, server, env)

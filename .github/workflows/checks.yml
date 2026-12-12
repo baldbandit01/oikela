@@ -6,6 +6,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   oikela-source:
     runs-on: ubuntu-24.04
@@ -21,8 +24,12 @@ jobs:
           done
       - name: Prepare pinned toolchain and verify modules
         run: bash tests/cloud-development.sh setup
-      - name: Run source checks
-        run: bash tests/cloud-development.sh verify
+      - name: Build and verify under both permission masks
+        run: |
+          bash tests/cloud-development.sh build "$RUNNER_TEMP/oikela"
+          for mask in 022 077; do
+            (umask "$mask"; bash tests/cloud-development.sh verify)
+          done
       - name: Require capable serial host-key fixtures
         run: |
           python3 -B - <<'PY'

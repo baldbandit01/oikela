@@ -3,8 +3,8 @@
 set -euo pipefail
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# == 3 && $2 =~ ^[0-9a-f]{64}$ && $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-    die 'Usage: bash recover-controller.sh STAGED_BINARY TRUSTED_BINARY_SHA256 TRUSTED_STABLE_VERSION'
+[[ $# == 3 && $2 =~ ^[0-9a-f]{64}$ && $3 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z][A-Za-z0-9-]*\.[0-9]+)?$ ]] ||
+    die 'Usage: bash recover-controller.sh STAGED_BINARY TRUSTED_BINARY_SHA256 TRUSTED_VERSION'
 (( EUID != 0 )) || die 'Run as the enrolled controller service account.'
 base=$HOME/.local/share/oikela/controller
 state=$base/state
