@@ -16,6 +16,10 @@ Project-authored documentation, including requirements, architecture, research p
 
 New first-party commercial service software follows the [open-source commitment](product-constitution.md#open-source-continuity). Preserve license and attribution notices when redistributing source, generated assets and packaged software.
 
+## Contribution provenance
+
+Follow the [contribution policy](../CONTRIBUTING.md#contributions-and-sign-off) for external DCO certification and the limited exemption for directly assigned agent work. Both paths preserve the component terms, third-party obligations, attribution, trademark policy and open-source commitment. Resolve any uncertainty about rights, provenance or compatibility with the owner before integration.
+
 ## Embedded artwork and generated copies
 
 [The brand embed declaration](../brand/assets.go) includes exactly two logo SVGs, the functional token stylesheet, Outfit and DM Sans WOFF2 files and their OFL notices. The [enrollment bundle](../cmd/oikela/enroll.go) distributes these same brand files next to the application binary. The website build copies the two identical lockups and also bundles the Greek Noto Sans subset with its OFL notice.

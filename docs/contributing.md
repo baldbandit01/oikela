@@ -28,6 +28,7 @@ has separate commands and browser dependencies.
 ## Prepare a change
 
 Use the reviewed-branch workflow in the [contribution policy](../CONTRIBUTING.md).
+Document [contribution origin](../CONTRIBUTING.md#contributions-and-sign-off) and material AI involvement in the PR.
 Describe the affected household or operator journey, the existing behavior,
 and how a reviewer can reproduce the change. Use disposable data in tests
 and examples. Check legacy configuration and recovery as applicable. For a

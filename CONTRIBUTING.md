@@ -37,6 +37,14 @@ After initial repository setup, all integration goes through PRs. No direct or f
 
 Contributions use the license of the material being changed. Read the [component terms](docs/licensing.md) before contributing. If scope is unclear, ask before submitting. You retain your copyright. No assignment or special proprietary relicensing grant is required.
 
-By signing off a contribution, you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org/). Review your Git author and committer identity first. Sign-offs include a name and email in the commit record, which may become public. Use a verified privacy-preserving address where appropriate. Only sign if you can make the certification. Use `git commit -s` with your own identity. Preserve contributor attribution and sign-offs when merging.
+### External contributions
 
-Disclose material AI assistance in the PR. The human submitting the work is responsible for reviewing provenance, correctness and compatibility. An agent must never invent an identity or sign a legal certification for another person. An assigned agent can prepare changes. Obtain any missing human certification before integration. No fresh owner approval is needed for a properly signed and otherwise eligible routine merge.
+Every external contribution, including AI-assisted work, requires human [Developer Certificate of Origin 1.1](https://developercertificate.org/) certification before integration. The human submitter must disclose material AI assistance in the PR and review provenance, correctness and license compatibility. Check your Git author and committer details. Use `git commit -s` with your own identity only if you can make the certification. Your name and email may become public. Use a verified privacy-preserving address where appropriate. Preserve attribution and sign-offs when merging.
+
+### Owner-authorized project development
+
+Work performed directly by an AI agent under an explicit owner-authorized project assignment is exempt from mandatory human DCO certification. In the PR, identify the assignment and show how the work falls within its scope using a traceable reference or a non-sensitive record of the owner's direction. An agent cannot reclassify external work on its own. External portions of a mixed PR still require sign-off. If authority is unclear, resolve it before relying on the exemption.
+
+Document material AI involvement, review provenance and correctness, verify license compatibility and preserve attribution. Refer unresolved intellectual property, provenance or licensing concerns to the owner as Class C before integration. Agents must never fabricate identities, signatures, legal certifications or human review records.
+
+The [owner decision](docs/decisions/adr-authorized-project-development.md) applies immediately to eligible pending work and certifies nothing retroactively. All engineering and integration requirements above still apply, including independent A and B merge authority after verification and review and the existing C and D requirements.

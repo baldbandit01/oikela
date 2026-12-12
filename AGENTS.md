@@ -10,6 +10,8 @@ Investigate, implement, test, fix failures and demonstrate the outcome. Make rou
 
 Work locally in the selected development environment by default. Use disposable synthetic state for service and integration tests. External infrastructure requires a named target and separate authority. Diagnose capabilities when relevant. Never carry forward an old allocation.
 
+For each PR, document material AI involvement and the basis for [contribution eligibility](CONTRIBUTING.md#contributions-and-sign-off). Connect your own work to an explicit owner-authorized assignment. Keep external contributions subject to human DCO certification. Check provenance, licensing and attribution and escalate unresolved rights questions to the owner. Never invent identities, signatures, certifications or human reviews.
+
 Follow the [GitHub workflow](CONTRIBUTING.md) within the authorized assignment. Capture unresolved actionable work in Issues when authorized. Keep secrets, personal details and operational evidence out of tracked files, PRs and issue bodies.
 
 For code changes use the [development checks](docs/development.md). Test relevant failures and recovery as well as success. Report what passed, failed, was skipped or could not run, and the scope of the evidence. Update the affected guide or decision with the change.

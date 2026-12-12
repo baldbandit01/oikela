@@ -14,4 +14,8 @@ Give reproducible checks, results, any blocked or skipped checks, and the checks
 
 Describe compatibility, security, data, recovery, documentation or release effects. Flag any decision still needed.
 
-Confirm all contributor sign-offs and applicable licenses. Describe any material AI assistance and human verification.
+## Contribution origin
+
+Identify external contributions (including AI-assisted work) and confirm their human DCO 1.1 sign-offs. For direct agent work exempt from human certification, cite the owner-authorized assignment and explain its scope. Account for both in mixed PRs.
+
+Describe material AI involvement, provenance review, license compatibility, attribution and any outstanding rights questions. Report only reviews actually performed.
