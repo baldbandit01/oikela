@@ -1,96 +1,166 @@
-# Maintain Oikela releases
+# Build and qualify GitHub Releases
 
-GitHub is the development platform, with `main` as the integrated branch.
-GitHub Releases is the official distribution destination. The source,
-installer delivery, and controller update feed have separate readiness
-checks. This guide documents packaging and acceptance. Follow the
-[release policy](release-policy.md) for SemVer, review, authorization and promotion.
-
-## Version and artifact selection
-
-Use a new approved version for the selected source revision. Preserve the
-[existing version lineage](baseline-transition.md). Historical release tags
-stay with their historical source revisions. Use a versioned GitHub release
-for the matching tag and candidate artifacts after cutover checks pass.
-Label candidate scope so people can distinguish it from production support.
-See [GitHub release management](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
+GitHub is the source of record and GitHub Releases is the distribution channel.
+A local build creates no tag, release, upload or promotion. Follow the
+[release policy](release-policy.md) for approval, immutable version tags,
+publication, verification, promotion and recovery. Preserve the
+[historical version lineage](baseline-transition.md).
 
 ## Build a versioned release
 
-These commands require a stable numeric version such as MAJOR.MINOR.PATCH.
-The packager and update entry generator reject prerelease suffixes. Until
-prerelease packaging is implemented and verified, keep prereleases out of this
-workflow. Do not remove a suffix to make a candidate appear stable.
-
-Build from the exact source revision selected for the release. Verify the
-static Linux AMD64 binary and run the regression tests before packaging.
+Use a clean Linux AMD64 checkout of the reviewed commit. Install the
+[development prerequisites](cloud-development.md), Python 3.11 or later,
+`file` and util-linux. Prepare the pinned toolchain and verify both source
+and product behavior. Run as an ordinary user with loopback port 18794 free.
+The qualifier builds disposable versions in private temporary storage.
 
 ```bash
-version=${OIKELA_NEXT_RELEASE_VERSION:?Set the newly approved release version}
-revision="$(git rev-parse HEAD)"
-build_dir="$(mktemp -d)"
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
-  -ldflags "-X main.releaseVersion=$version" -o "$build_dir/oikela-linux-amd64" ./cmd/oikela
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false \
-  -o "$build_dir/oikela-enroll.exe" ./cmd/oikela
-read -r binary_sha256 _ < <(sha256sum "$build_dir/oikela-linux-amd64")
-read -r windows_sha256 _ < <(sha256sum "$build_dir/oikela-enroll.exe")
-bash bootstrap/package-release.sh --version "$version" --revision "$revision" \
-  --binary "$build_dir/oikela-linux-amd64" --binary-sha256 "$binary_sha256" \
-  --windows-binary "$build_dir/oikela-enroll.exe" --windows-binary-sha256 "$windows_sha256" \
-  --output-dir "$build_dir/package"
-(
-  cd "$build_dir/package"
-  sha256sum -c SHA256SUMS
-  sha256sum -c "oikela-$version-linux-amd64.tar.gz.sha256" setup-controller.sh.sha256
-  sha256sum -c "oikela-$version-windows-amd64.zip.sha256"
-)
+bash tests/cloud-development.sh setup
+bash tests/cloud-development.sh verify
+bash tests/cloud-development.sh qualify
 ```
 
-## Verify and distribute approved assets
+Select a new SemVer version without the tag's leading v. The packaging profile
+accepts three numeric components of up to nine digits without leading zeroes,
+optionally followed by a numbered prerelease such as `-rc.1`. It rejects
+build suffixes and other forms. Never strip a suffix to enable promotion.
+Prereleases have pinned launchers and no stable channel or controller manifest.
+Keep them out of Latest.
 
-The release archive filename and `RELEASE` metadata use the unprefixed
-semantic version. Source tags use a `v` prefix. Verify the version, full
-revision, and architecture in the metadata. Keep the Linux AMD64 archive,
-Windows AMD64 ZIP, standalone host launcher and their checksum sidecars
-together. The standalone launcher is generated after packaging and pins the
-archive digest. The archive also contains a launcher for staged use.
+Supply reviewed public notes including compatibility, upgrade and recovery
+instructions (1–12,000 UTF-8 bytes after trimming). Use a new directory
+outside the checkout. From the repository root, after setup, run
 
-After explicit release approval, publish only the matching reviewed assets
-and release notes. Verify asset names and checksums using the same download
-path and repository visibility the users will have. Provide expected digests
-through an independently trusted channel. Keep a verified staged copy for
-offline enrollment and recovery. An approved release can use
-`bootstrap/write-controller-release.sh` to generate an update entry
-from the verified archive and release notes.
+```bash
+cache=${OIKELA_CLOUD_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/oikela-cloud}
+export PATH="$cache/go-1.27.5/bin:$PATH" GOCACHE="$cache/go-build" GOMODCACHE="$cache/go-mod"
+version=${OIKELA_NEXT_RELEASE_VERSION:?Set the approved version}
+notes=${OIKELA_RELEASE_NOTES:?Set the path to the reviewed notes}
+out=$(mktemp -d)/release
+bash bootstrap/package-release.sh --version "$version" --revision "$(git rev-parse HEAD)" \
+  --notes "$notes" --output-dir "$out"
+(cd "$out" && sha256sum -c SHA256SUMS)
+```
+
+The builder checks the exact commit and clean tree, exports selected tracked
+paths, verifies cached modules, vendors dependencies, constructs source and
+compiles both executables with CGO disabled. It checks file formats and runs
+the Linux version command. A failed build leaves no partially populated
+destination. Keep the complete output together and immutable. Record the
+reviewed commit and independently authenticated digests outside the download
+channel. Never rebuild to replace published bytes.
+
+| Asset | Acceptance |
+|---|---|
+| `oikela-V-linux-amd64.tar.gz` | Static executable, host tools including serial key capture and recovery, example, installation guide, metadata, source, terms, notes and internal checksums |
+| `oikela-V-windows-amd64.zip` | AMD64 PE enrollment program and matching Linux payload, platform metadata, source, terms, notes and checksums |
+| `get-oikela.sh`, `get-oikela.ps1`, `setup-controller.sh` | Compare each generated pin with the corresponding finished archive. The host launcher inside the tar is for custom or staged use. |
+| `oikela-V-source.tar.gz` | Same source bytes delivered in each kit and by the running release. Verify an offline rebuild. |
+| `RELEASE`, `RELEASE-NOTES.md`, stable-only `controller-release.json` | Compare Linux revision, version, binary and source hashes, notes and archive hash with the approved record. |
+| `SHA256SUMS` and per-asset `.sha256` files | Check every asset against the recorded inventory. Sidecars alone cannot authenticate the publisher. |
+
+### Corresponding source and notices
+
+Review the [licensing boundaries](licensing.md) and source inventory before
+distribution. Both kits include LICENSE, LICENSES, TRADEMARKS.md, the
+component record, both font notices and THIRD-PARTY.txt. The latter includes
+Go runtime and vendored module terms and notices. The source contains
+editable embedded artwork inputs, generation tools, Go code and embedded
+files, installation and build scripts, the vendored module tree, notices
+and BUILD.json. Inspect new dependencies, generated files and nested licenses
+manually. Exclude unapproved art, private records, site inputs and secrets.
+No seed image or unrelated site or design exports belong in the kit.
+
+Extract the verified source alone in a new directory. Use the Go version in
+BUILD.json and the same Python and compression toolchain. No Git remote or
+module download is needed. Run from that directory
+
+```bash
+python3 -I bootstrap/package_release.py --rebuild --output-dir ../rebuilt
+```
+
+Compare both executables with the extracted Windows kit and the Linux
+binary with its recorded SHA-256. Keep source available alongside each
+version, including withdrawn versions. For a packaged build, signed-in
+users can download the source and licenses in the home portal and under
+**Account → Controller updates** even when GitHub is unavailable. Retain
+equivalent access when distributing modifications.
 
 ## Distribution transition
 
-The v0.2.20 workstation candidate still has verified legacy Forgejo package
-artifacts. The legacy update index was last observed at v0.2.19. These are
-separate surfaces. There are no installed households to migrate. Use a fresh disposable
-installation and two distinct candidate builds to test GitHub distribution,
-updates, interrupted downloads, rollback and offline recovery with Forgejo
-unavailable. Archive historical packages separately. A legacy bridge release
-is unnecessary. Forgejo may still appear as an application in a reference profile.
+There is no legacy bridge. Archive earlier packages separately. Repository
+visibility and publisher credentials stay outside the installed product.
+Use [staged artifacts](install-controller.md#verify-and-stage-the-release)
+while downloads require authentication. A trusted maintainer may obtain the
+exact assets through their existing authenticated GitHub session. Do not put
+a token into a launcher, URL, configuration, controller or binary.
 
-| Surface | Existing behavior | What to verify before cutover |
-| --- | --- | --- |
-| Linux and Windows workstation launchers | `OIKELA_RELEASE_PACKAGE_BASE` supplies a base URL. The launchers append a bare version and pinned asset name, and do not follow redirects. | Resolve the exact GitHub release tag and assets. Verify download and repository access on both platforms. Recheck pins and enrollment handoff. |
-| Interactive host setup | `OIKELA_RELEASE_REGISTRY` and `OIKELA_RELEASE_PUBLISHER` select a Forgejo-style registry. Discovery calls the Forgejo package API. Custom HTTPS and staged files take separately trusted digests. | Verify GitHub release selection, host prerequisites, and independently trusted digests. Re-run staged install and recovery with the legacy service unavailable. |
-| Resident controller updates | Release builds can inject `releaseIndexURL` and `releasePackageBase` using the existing Go linker settings. The client expects Oikela's release metadata and uses a bare-version asset path. The client rejects redirects. Source builds have no update feed by default. | Verify the index, approved version selection, acquisition of the exact reviewed archive, authenticated access if applicable, credential handling, restart and rollback. |
-| Lower-level staged wrapper | Can verify local staged files. Its explicit unauthenticated HTTPS retrieval supports HTTPS redirects if supplied with an independent digest. | Exercise the staged recovery procedure and real GitHub asset URLs under the intended access model before documenting them as operational. |
+GitHub Latest selects the stable version. Do not sort versions or use the
+moving Git tag to authorize a download. Obtain a launcher from the resolved
+permanent release and independently verify it before executing. The pinned
+launcher uses `https://github.com/baldbandit01/oikela/releases/download/vV/ASSET`.
+Launchers ignore curl configuration and follow at most three HTTPS redirects.
+The host's custom Latest path reads the public
+[Latest API](https://api.github.com/repos/baldbandit01/oikela/releases/latest)
+and asks for a separately trusted archive digest.
 
-GitHub release assets use tag-based download routes. The API can return a
-redirect or serve the data directly. Release clients need explicit handling
-of that behavior while preserving HTTPS, digest checks, and credential
-boundaries. A new base URL alone is insufficient for the current clients.
-See [GitHub's asset download documentation](https://docs.github.com/en/rest/releases/assets#get-a-release-asset).
+Stable controllers query that API on startup if due and daily thereafter.
+The client rejects a draft, prerelease or malformed tag. It requires uploaded
+assets with GitHub SHA-256 digests, fetches the versioned controller manifest,
+and matches the manifest digest, version and archive hash. Only versioned
+asset downloads can follow redirects to `release-assets.githubusercontent.com`
+over HTTPS. Signed redirect query strings stay out of persisted errors.
+The trust root is GitHub HTTPS and repository control. These checks provide
+no independent publisher signature.
 
-For a release configured with an update feed, the linker settings are
-`-X oikela/internal/resident.releaseIndexURL=URL` and
-`-X oikela/internal/resident.releasePackageBase=URL`. Use approved HTTPS
-endpoints and keep credentials out of the binary and URLs. Document the
-actual update and install paths only after the staged and native checks
-pass. [Installer guidance](install-controller.md) continues to cover
-verified candidate artifacts and offline staging.
+A check retrieves notes without downloading the archive. An authenticated
+administrator approves the reviewed version and digest from a successful
+check no older than 48 hours. The separate installer retrieves that exact
+archive, verifies digest and executable version, swaps atomically and tests
+the claimed service over loopback. Failure attempts rollback and checks the
+old version. Never silently downgrade. See [interruption recovery](troubleshooting.md#recover-an-interrupted-controller-update).
+Source builds have no configured channel. A private or incomplete release
+may produce a failed check. Continue with verified staging.
+
+### Qualification and promotion gates
+
+The Cloud rehearsal uses disposable builds 0.90.1 and 0.90.2 from the same
+commit. They are synthetic identifiers, with no reserved tags. It exercises
+real release binaries and a loopback TLS proxy with a temporary trust root.
+SSH, service management and GitHub responses are simulated. It checks both
+archive manifests, offline byte-for-byte rebuilds, the provider TLS fixture,
+Linux launcher truncation and retry, interrupted guest enrollment, claim
+rotation and replay denial, sign-in, update approval, digest mismatch,
+truncated download, failed restart, rollback, upgrade, source retrieval and
+offline recovery after a simulated interrupted swap. The host installer
+fixtures run separately under `verify`. They cover pinned, Latest and staged
+selection, prerequisite approval, planning and mocked provider operations.
+
+Before claiming native qualification record OS, tool versions, exact commit,
+version, hashes and results for the following cases on authorized targets.
+
+1. On Windows AMD64 with OpenSSH, 64-bit PowerShell and current curl.exe,
+   follow the [Windows guide](install-controller.md#windows-workstation).
+   Test a path containing spaces. Verify the ZIP and both binaries, run the
+   enrollment help command, then exercise the signed-off launcher and host CA.
+   Interrupt the transfer, reject a mismatched ZIP, retry, interrupt first
+   boot and resume from the original private directory. Check host-key
+   denial, loopback handoff, single-use claim and cleanup. Repeat from staged
+   files without GitHub. Check temporary directories after success and failure.
+2. On Linux AMD64 and a separately approved disposable Proxmox node,
+   compare online and staged plans with the same trusted inventory and seed.
+   Decline first, verify no changes, then approve only the intended guest.
+   Check serial identity, SSH pinning, enrollment key retirement and recovery.
+   Exercise actual systemd user restart, an unhealthy candidate and a power
+   interruption. Inspect the journal, restore offline, verify sign-in and
+   data, reconcile guest ownership and remove only approved disposable state.
+3. After separate publication authority, verify immutable assets at the exact
+   tag with Latest withheld, using intended user access. Compare API asset
+   digests and redirect hosts. Check missing access and download failures.
+   Under the [promotion procedure](release-policy.md#publish), verify both
+   GitHub Latest and the separate lightweight Git tag against the peeled
+   commit. Exercise discovery after promotion, check that a prerelease or
+   older maintenance publication cannot take over, and rehearse partial
+   pointer failure in isolation. Stop on divergence. Retain prior packages.
+   Confirm source availability and compatibility separately for workstation
+   and controller versions before advertising support.

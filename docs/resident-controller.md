@@ -145,14 +145,16 @@ also saves the non-root username and public key to suggest when planning a
 future workload. Saving defaults does not change existing workload accounts.
 
 Use **Account → Controller updates** to read release notes and approve an
-upgrade. A build with a configured update feed checks its release index
-if the last check is over a day old, then daily. See the [distribution transition](releases.md#distribution-transition)
-for feed readiness. A separate guest systemd user unit downloads the approved archive, verifies
+upgrade. Packaged stable builds check GitHub Latest daily and bind the
+selected version and archive digest to the matching controller manifest.
+See [distribution and verification](releases.md#distribution-transition).
+A separate guest systemd user unit downloads the approved archive, verifies
 the pinned SHA-256, replaces the executable, and restarts the controller.
 It tests the running version over loopback and restores the previous
 executable if the update fails. The feature does not run schema migration
 or install host software. An interrupted update that leaves its process
-state uncertain requires inspection before another attempt.
+state uncertain requires [offline inspection and recovery](troubleshooting.md#recover-an-interrupted-controller-update)
+before another attempt.
 
 An isolated systemd rehearsal exercised the authenticated update page with a
 local TLS release fixture. Startup discovered a newer release and displayed
