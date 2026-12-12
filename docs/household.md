@@ -5,6 +5,11 @@ enrollment](install-controller.md). Check [implementation status](status.md)
 for the profiles exercised and their limits. To explore the interface without
 a real household, [run the local preview](operator-preview.md).
 
+The binding [Lake Test](decisions/adr-lake-test.md) requires setup and ordinary
+phone administration without the original installation computer. The tunnel
+instructions below describe the current legacy candidate, which has not yet
+met that requirement; they are not the intended consumer access experience.
+
 ## Finish household setup
 
 1. **Claim.** Use the browser address and code printed by the installer through the trusted local connection. Save the offered temporary recovery material privately. If interrupted, [resume the existing controller](troubleshooting.md#claim-or-setup-was-interrupted).

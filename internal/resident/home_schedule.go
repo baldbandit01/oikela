@@ -111,7 +111,7 @@ func (p *providerControl) startScheduledBackup(access *identityAccess, requested
 }
 
 func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request, host, csrf string, access *identityAccess) {
-	p.serveProtectionAtOrigin(w, r, "http://"+host, csrf, access)
+	p.serveProtectionAtOrigin(w, r, controllerOrigin(host), csrf, access)
 }
 
 func (p *providerControl) serveProtectionAtOrigin(w http.ResponseWriter, r *http.Request, origin, csrf string, access *identityAccess) {

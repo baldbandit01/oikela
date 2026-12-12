@@ -2372,3 +2372,32 @@ prior decisions, qualification and unresolved implementation choices.
 Oikela remains open source. The complete self-managed product must provide safe administration, protection, recovery, portability, succession and exit without a paid tier. Official commercial operations may charge for services, infrastructure or support. All first-party software developed specifically to deliver, administer or operate the Oikela ecosystem, including official commercial fleet and management tools, must remain open source.
 
 Independent providers may compete and choose their own terms for separately developed products, subject to the licenses of any material they use. They need no special permission from the project merely to compete. These commitments do not require disclosure of household data, production credentials or unrelated internal business systems. Contributors retain their rights. No mandatory copyright assignment or exclusive relicensing grant applies.
+
+# Appendix F — The Lake Test
+
+Binding owner decision, 2026-12-12, across all current and future providers:
+
+> A consumer should be able to throw the computer they used to install Oikela
+> into a lake and still administer their household from their phone, even
+> during enrollment, provided they retain authorized access to the server.
+
+The workstation is disposable throughout enrollment and normal operation.
+No essential credential, configuration or recovery material may exist only
+there. A fresh authorized browser resumes the same server-owned operation
+without duplicate/orphan resources or weakened ownership checks. Provide a
+supported, guided server-authorized access/recovery process.
+
+Support physical infrastructure-console and separate-workstation installation,
+including infrastructure elsewhere. Guide private HTTPS discovery and explicit
+private device connectivity without manual tunnels, routes or topology knowledge.
+Preserve service identities across local/remote access and independent loopback
+technical recovery. Public management is advanced research, excluded from
+ordinary onboarding. Trusted HTTPS never means bypassing browser warnings.
+
+Prove permanent loss of all original-client files, keys, cookies and processes
+at every significant enrollment stage, immediately after onboarding and during
+routine operation using an ordinary supported mobile browser. Historical
+workstation-tunnel profiles are insufficient. No computers are physically
+damaged in qualification. See [the binding decision](decisions/adr-lake-test.md),
+R-WORKSTATION-001, F-SETUP-LAKE and the
+[qualification matrix](controller-enrollment-lab.md#the-lake-test).

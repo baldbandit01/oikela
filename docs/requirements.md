@@ -76,4 +76,15 @@ and [decision record](decisions/adr-onboarding-refinement.md).
 | F-SETUP-PROTECT | Guided online/internal/USB/NAS/existing service destination paths; accurate distinct loss scenarios, actual write/restore, first protected household capture, outage and restart recovery. |
 | F-SETUP-APPS | Photos install after completed core, SSO and protected data, failure/retry without impairing core, preserve legacy regression and recoverability. |
 | F-SETUP-UX | Five-stage Direction D, outcome-oriented language, progressive disclosure, accessibility and real owner walkthrough, branded failure states; engineering and usability acceptance separate. |
+| F-SETUP-LAKE | Binding owner decision 2026-12-12: discard all original-client state at every significant enrollment checkpoint, immediately after onboarding and during routine use; a fresh authorized phone resumes the same server-owned operation without duplicate/orphan resources or weakened ownership. Both console and workstation/hosted-server scenarios, every provider. See [The Lake Test](decisions/adr-lake-test.md) and [qualification matrix](controller-enrollment-lab.md#the-lake-test). |
 | N-DEV-LIFECYCLE | Reproduce scenarios from preserved evidence/configuration, scoped disposable environment reset and teardown including operation-owned resources, no orphans, no unrelated changes. |
+
+**R-WORKSTATION-001 — Non-negotiable, owner decision 2026-12-12:** no essential
+operational state, credential or recovery material may exist exclusively on
+the installation workstation, even before the controller exists. Verified owners
+use guided server-authorized recovery and ordinary supported mobile browsers.
+Guide private HTTPS and explicit private remote connectivity without manual
+tunnels/routes; preserve service identities, independent loopback rescue and
+admin/household separation. Acceptance is F-SETUP-LAKE, across every provider.
+The current native installer is noncompliant before the resident exists;
+research checkpoint evidence is scoped separately.

@@ -1,7 +1,6 @@
 # Durable household management after installer shutdown
 
-**Status:** Investigation and proposed Class C design, 2026-12-12. Not an
-accepted architecture, new supported profile or production qualification.
+**Status:** Research realization, 2026-12-12. The later [Lake Test decision](adr-lake-test.md) accepts separate private HTTPS management and workstation independence throughout enrollment. Concrete bootstrap trust/provider contracts and production qualification remain open.
 **Assignment:** Investigate and resolve the original installer/workstation
 dependency; implement eligible reversible improvements and prepare an
 isolated executable experiment for consequential trust decisions. Material
@@ -93,13 +92,11 @@ No service remains running after the tests.
 
 The tagged handler loads a private `management-research.json` containing its
 origin and TLS material, validates the chain, name, key, expiry and mode,
-requires completed household state and an existing administrator link, and
-supports only protection, receipt download, backup initiation and sign-out.
+supports initial claim and authenticated setup at the saved private HTTPS origin, then restricts completed households to protection, receipt download, backup initiation, server-authorized browser pairing and sign-out.
 The origin is tied exactly to the saved household namespace. Installer,
 provider, SSH, updates, linking and local-password routes are absent.
 TLS must terminate at the handler; forwarded headers cannot establish trust.
-The prototype has no CLI/service/firewall enablement and cannot open a new
-product listener, even in a tagged binary.
+The tagged prototype now has explicit `resident --state DIR serve-management`, `management-access` and `recover-browser` commands. It can bind only a reviewed private address, runs independent loopback rescue in the same process, and changes no DNS, firewall, device routes or service units. Default binaries reject these experimental commands. Running the experiment is not an ordinary supported installation path.
 
 SSO uses the existing verifier, nonce, state, PKCE, audience and subject
 checks. Management uses separate `__Host-` Secure/HttpOnly/SameSite cookies,
@@ -147,12 +144,11 @@ a new complete backup/restore, boot a VM, restart systemd/network/DNS/identity
 infrastructure, qualify browser/native operating-system trust stores, run a
 physical second device, or demonstrate successor usability. Test-root trust
 is explicit and isolated; it proves TLS enforcement, not publicly trusted
-certificate issuance. The OIDC fixture explicitly permits both exact
-callbacks on an existing client; the recommended separate web-client
-migration is not implemented. These limits prevent claiming the intended
+certificate issuance. The current lifecycle fixture registers a separate exact-callback confidential management client using an owner-issued scoped grant, preserves the native client and local administrator identity, and uses that new client for subsequent real OIDC exchanges. Provider-native qualification and a consumer migration interface remain open. These limits prevent claiming the intended
 production outcome is already delivered.
 
-Validation in this checkout on 2026-12-12:
+Initial prototype validation at `82c7702` on 2026-12-12 (current follow-up
+results are recorded below):
 
 - `tests/cloud-development.sh verify`: passed default Go tests and vet,
   all 81 Python tests, and shell syntax checks.
@@ -176,10 +172,7 @@ Validation in this checkout on 2026-12-12:
 
 ## Decisions and promotion gates
 
-The remaining Class C decision is concrete: adopt the separate private
-management origin and narrow privilege surface, choose direct private
-controller HTTPS or the authenticated gateway alternative, and approve the
-dedicated OIDC client/migration and certificate/namespace custody. Recommend
+The owner has accepted separate private HTTPS with narrow management routes. Remaining consequential contracts are listed in [The Lake Test](adr-lake-test.md#remaining-consequential-decisions): durable pre-controller authority, server ownership proof, bootstrap namespace/certificate custody and guided private-connectivity recovery. Recommend
 the direct private listener first where the site can provide reviewed
 device-to-controller HTTPS routing; use the gateway alternative only when
 its additional transport trust is justified. Neither choice approves a
@@ -202,3 +195,28 @@ this experiment on its research branch. No new third-party code, dependency,
 license or mandatory service was introduced. Git author and committer were
 checked against the authenticated account's numeric GitHub noreply identity
 before commits; no human certification or review is fabricated.
+
+
+### Lake Test follow-up evidence
+
+The later owner decision extends workstation independence to enrollment, not
+only completed households. See the binding ADR and loss matrix. The research
+command now also runs nine resident-checkpoint loss cases and private-access
+choice/denial checks. The native preparation/resume functions have a negative
+reproducer of their client-only journal/key dependency. These are distinct
+results; green regression checks do not mean the complete product passes The
+Lake Test. Public-address binding is rejected and public management is absent
+from ordinary outcome-based choices. A private IP bind alone does not prove
+isolation from existing NAT, proxy or provider rules; their actual private
+reachability and denial need separate qualification.
+
+Current follow-up checks passed the complete default suite (Go tests/vet,
+81 Python tests and shell syntax), the full tagged suite with race detection
+and tagged vet (207 passing cases/subtests), and the pinned Kopia recovery
+test within that tagged run. The two remaining optional fixtures require a
+loop-mounted disk and an authorized live adoption inventory; neither was
+supplied. The native journal-loss test reproduces a product failure; it is
+not a compliance pass. Test-root TLS, seeded checkpoints and synthetic
+device maps do not qualify public trust issuance, phone usability, provider
+enrollment, kernel private binding, automated private connectivity or live
+infrastructure restart.

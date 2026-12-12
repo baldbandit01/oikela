@@ -14,7 +14,7 @@ func TestResearchPortalLinksExactHouseholdManagementOrigin(t *testing.T) {
 	if !researchPortalOrigin(config) {
 		t.Fatal("canonical management origin rejected")
 	}
-	for _, origin := range []string{"http://manage.home.example.test", "https://manage.other.example.test", "https://manage.home.example.test/", "https://manage.home.example.test:443", "https://manage.home.example.test?next=evil", "https://manage.home.example.test@evil.example.test"} {
+	for _, origin := range []string{"http://manage.home.example.test", "https://manage.other.example.test", "https://manage.home.example.test/", "https://manage.home.example.test:443", "https://manage.home.example.test:", "https://manage.home.example.test?next=evil", "https://manage.home.example.test@evil.example.test"} {
 		invalid := config
 		invalid.ControllerOrigin = origin
 		if researchPortalOrigin(invalid) {

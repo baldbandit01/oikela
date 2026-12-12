@@ -47,7 +47,7 @@ case ${1:-} in
         export GOPROXY=off GOFLAGS=-mod=readonly
         "$go_bin" test -tags oikela_management_research -race -count=1 -v \
             ./internal/resident ./internal/household \
-            -run 'TestManagementResearch|TestResearchPortal'
+            -run 'TestManagementResearch|TestResearchPortal|TestLakeTestResearch|TestResearchPrivateAccess'
         ;;
     verify)
         test "$("$go_bin" version)" = "go version go$go_version linux/amd64"

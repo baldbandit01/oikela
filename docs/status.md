@@ -1,5 +1,15 @@
 # Implementation status
 
+**Lake Test gap:** the binding [workstation-independence requirement](decisions/adr-lake-test.md)
+applies during enrollment as well as ongoing management. The current native
+installer keeps essential enrollment records and a connection key on its
+initiating computer and is not fully compliant. The isolated research build
+exercises private HTTPS claim, server-authorized resident checkpoint
+continuation and management/OIDC migration. It does not yet establish
+pre-controller recovery, automatic trusted bootstrap, guided remote device
+enrollment or actual mobile qualification. See the
+[stage matrix](controller-enrollment-lab.md#the-lake-test).
+
 This page records what the development snapshot implements and what has
 been qualified. The snapshot follows the v0.2.20 workstation installer
 candidate. The [GitHub distribution rehearsal](releases.md#qualification-and-promotion-gates)

@@ -106,11 +106,13 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	type authorization struct{ challenge, nonce, subject, callback string }
+	type authorization struct{ challenge, nonce, subject, callback, client string }
 	var mu sync.Mutex
 	subject := "owner"
 	pending := map[string]authorization{}
-	callbacks := map[string]bool{origin + "/auth/callback": true}
+	callbacks := map[string]bool{}
+	ownerGrant := ""
+	managementRegistered := false
 	identityPair, err := tls.X509KeyPair([]byte(identityCert.Leaf), []byte(identityCert.LeafKey))
 	if err != nil {
 		t.Fatal(err)
@@ -128,12 +130,12 @@ func TestManagementResearchLifecycle(t *testing.T) {
 			q := r.URL.Query()
 			mu.Lock()
 			defer mu.Unlock()
-			if !callbacks[q.Get("redirect_uri")] || q.Get("client_id") != "owner-client" || q.Get("scope") != "openid" || q.Get("code_challenge_method") != "S256" {
+			if !callbacks[q.Get("client_id")+" "+q.Get("redirect_uri")] || q.Get("scope") != "openid" || q.Get("code_challenge_method") != "S256" {
 				http.Error(w, "unregistered application or callback", http.StatusForbidden)
 				return
 			}
 			code, _ := secret()
-			pending[code] = authorization{q.Get("code_challenge"), q.Get("nonce"), subject, q.Get("redirect_uri")}
+			pending[code] = authorization{q.Get("code_challenge"), q.Get("nonce"), subject, q.Get("redirect_uri"), q.Get("client_id")}
 			http.Redirect(w, r, q.Get("redirect_uri")+"?"+url.Values{"code": {code}, "state": {q.Get("state")}}.Encode(), http.StatusSeeOther)
 		case "/token":
 			if r.ParseForm() != nil {
@@ -144,9 +146,16 @@ func TestManagementResearchLifecycle(t *testing.T) {
 			flow, ok := pending[r.Form.Get("code")]
 			delete(pending, r.Form.Get("code"))
 			mu.Unlock()
-			client, password, _ := r.BasicAuth()
+			client, password, basic := r.BasicAuth()
+			if !basic {
+				client, password = r.Form.Get("client_id"), r.Form.Get("client_secret")
+			}
+			expectedSecret := "fixture-secret"
+			if client == "management-client" {
+				expectedSecret = "management-secret"
+			}
 			digest := sha256.Sum256([]byte(r.Form.Get("code_verifier")))
-			if !ok || client != "owner-client" || password != "fixture-secret" || flow.callback != r.Form.Get("redirect_uri") ||
+			if !ok || client != flow.client || password != expectedSecret || flow.callback != r.Form.Get("redirect_uri") ||
 				base64.RawURLEncoding.EncodeToString(digest[:]) != flow.challenge {
 				http.Error(w, "invalid token exchange", http.StatusForbidden)
 				return
@@ -154,7 +163,44 @@ func TestManagementResearchLifecycle(t *testing.T) {
 			id := signFixtureJWT(t, key, map[string]any{"iss": issuer, "sub": flow.subject, "aud": client,
 				"iat": time.Now().Unix(), "exp": time.Now().Add(time.Minute).Unix(), "nonce": flow.nonce,
 				"email": "owner@example.test", "groups": []string{"household"}})
-			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "fixture-access", "token_type": "Bearer", "id_token": id})
+			grant, _ := secret()
+			mu.Lock()
+			if flow.subject == "owner" {
+				ownerGrant = grant
+			}
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": grant, "token_type": "Bearer", "id_token": id})
+		case "/management/v1/projects/_search", "/management/v1/projects/42/apps/_search", "/management/v1/projects/42/apps/oidc":
+			mu.Lock()
+			defer mu.Unlock()
+			if ownerGrant == "" || r.Header.Get("Authorization") != "Bearer "+ownerGrant {
+				http.Error(w, "owner authority required", http.StatusForbidden)
+				return
+			}
+			if r.URL.Path == "/management/v1/projects/_search" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"result": []any{map[string]string{"id": "42", "name": "Oikela household abcdef01", "state": "PROJECT_STATE_ACTIVE"}}})
+				return
+			}
+			if strings.HasSuffix(r.URL.Path, "/_search") {
+				apps := []any{}
+				if managementRegistered {
+					apps = append(apps, map[string]any{"id": "99", "name": "Oikela Management", "state": "APP_STATE_ACTIVE", "oidcConfig": map[string]any{"clientId": "management-client", "appType": "OIDC_APP_TYPE_WEB", "authMethodType": "OIDC_AUTH_METHOD_TYPE_POST", "redirectUris": []string{origin + "/auth/callback"}}})
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"result": apps})
+				return
+			}
+			var body struct {
+				Name, AppType, AuthMethodType string
+				RedirectUris                  []string
+				DevMode                       bool
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Name != "Oikela Management" || body.AppType != "OIDC_APP_TYPE_WEB" || body.AuthMethodType != "OIDC_AUTH_METHOD_TYPE_POST" || body.DevMode || len(body.RedirectUris) != 1 || body.RedirectUris[0] != origin+"/auth/callback" {
+				http.Error(w, "incorrect management client", http.StatusForbidden)
+				return
+			}
+			managementRegistered = true
+			callbacks["management-client "+origin+"/auth/callback"] = true
+			_ = json.NewEncoder(w).Encode(map[string]string{"appId": "99", "clientId": "management-client", "clientSecret": "management-secret"})
 		default:
 			http.NotFound(w, r)
 		}
@@ -175,7 +221,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	installerHost := installerListener.Addr().String()
 	installerOrigin := "http://" + installerHost
 	mu.Lock()
-	callbacks[installerOrigin+"/auth/callback"] = true
+	callbacks["owner-client "+installerOrigin+"/auth/callback"] = true
 	mu.Unlock()
 	installerAccess := newIdentityAccess(c)
 	installerAccess.client = researchDevice(t, roots, map[string]string{"auth." + domain + ":443": identityAddress})
@@ -247,7 +293,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	if err := p.save(); err != nil {
 		t.Fatal(err)
 	}
-	config := managementResearchConfig{Origin: origin, Leaf: managementCert.Leaf, Key: managementCert.LeafKey, CA: managementCert.CA}
+	config := managementResearchConfig{Origin: origin, Leaf: managementCert.Leaf, Key: managementCert.LeafKey, CA: managementCert.CA, BindAddress: "192.168.50.21:443"}
 	leafBlock, _ := pem.Decode([]byte(managementCert.Leaf))
 	caBlock, _ := pem.Decode([]byte(managementCert.CA))
 	keyBlock, _ := pem.Decode([]byte(managementCert.CAKey))
@@ -310,10 +356,32 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	}
 	researchJSON(t, dir, oidcSettingsFile, link)
 	p.state.HomePreparation.Status = "waiting"
-	if _, err := newManagementResearch(c, p); err == nil {
-		t.Fatal("management enabled before onboarding readiness")
+	if _, err := newManagementResearch(c, p); err != nil {
+		t.Fatal("private HTTPS setup must remain resumable before onboarding completion:", err)
 	}
 	p.state.HomePreparation.Status = "complete"
+	registry := household.Registry{Client: researchDevice(t, roots, map[string]string{"auth." + domain + ":443": identityAddress}), Issuer: issuer, Token: "household-only-grant"}
+	const operation = "abcdef0123456789abcdef01"
+	if _, err := registry.RegisterManagementResearch(context.Background(), operation, domain, "42", origin, household.ManagementClientResearch{}); err == nil {
+		t.Fatal("household-only authority registered a management client")
+	}
+	mu.Lock()
+	registry.Token = ownerGrant
+	mu.Unlock()
+	registered, err := registry.RegisterManagementResearch(context.Background(), operation, domain, "42", origin, household.ManagementClientResearch{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repeated, err := registry.RegisterManagementResearch(context.Background(), operation, domain, "42", origin, registered)
+	if err != nil || repeated != registered {
+		t.Fatal("management registration was not safely repeatable", err)
+	}
+	config.ManagementID, config.ManagementSecret = registered.ID, registered.Secret
+	researchJSON(t, dir, managementResearchFile, config)
+	if unchanged, err := installerAccess.record(); err != nil || unchanged != link {
+		t.Fatal("management callback migration changed the original administrator account")
+	}
+	t.Log("Registered a separate confidential HTTPS OIDC client with owner authority; native callbacks and administrator identity were preserved.")
 	startManagement := func(address string) (*httptest.Server, *managementResearch) {
 		t.Helper()
 		m, err := newManagementResearch(c, p)

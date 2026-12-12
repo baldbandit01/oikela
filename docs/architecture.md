@@ -2,6 +2,13 @@
 
 **Scope:** First one-public-IP reference profile. Provider and placement choices are reference defaults with qualification gates, rather than universal architectural commitments. Approved cross-profile commitments are in [control-plane decisions](control-plane-design.md).
 
+The binding [Lake Test](decisions/adr-lake-test.md) applies to this and every
+future provider/profile. Default household management uses private HTTPS and
+guided, explicitly authorized private remote connectivity; the reference
+public address does not imply public administration. Preserve stable service
+identities and independent loopback rescue. Workstation-exclusive enrollment
+authority is an implementation defect, not a permitted profile limitation.
+
 ## Decisions
 
 | Area | Reference default | Evidence or remaining qualification |

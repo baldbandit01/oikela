@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Adopt The Lake Test as a binding, provider-independent requirement from
+  enrollment onward. Reconcile specification, requirements, backlog and loss
+  qualification; record the current workstation-only enrollment gap.
+- Research only: add reviewed private-address binding, outcome-based access
+  choices, secure initial claim, server-authorized browser continuation and
+  separate confidential OIDC callback migration. No ordinary public option.
+
 - Explain the installer connection still required for household management,
   app setup and manual backups after onboarding. Household services and the
   resident automatic backup scheduler continue independently.

@@ -47,12 +47,13 @@ const setupInactivityTimeout = 45 * time.Minute
 type identityAccess struct {
 	// Set only by the isolated management research listener. Empty preserves
 	// the installer and independent rescue endpoint contracts.
-	researchOrigin string
-	mu             sync.Mutex
-	controller     *Controller
-	flows          map[string]identityFlow
-	sessions       map[string]loginSession
-	client         *http.Client
+	researchOrigin     string
+	researchClientPost bool
+	mu                 sync.Mutex
+	controller         *Controller
+	flows              map[string]identityFlow
+	sessions           map[string]loginSession
+	client             *http.Client
 }
 
 func newIdentityAccess(c *Controller) *identityAccess {
@@ -186,6 +187,9 @@ func (a *identityAccess) oidcProvider(ctx context.Context, link identityLink, ho
 				return ctx, nil, oauth2.Config{}, fmt.Errorf("managed sign-in must use the recorded household issuer")
 			}
 		}
+		endpoints.AuthStyle = oauth2.AuthStyleInParams
+	}
+	if a.researchClientPost {
 		endpoints.AuthStyle = oauth2.AuthStyleInParams
 	}
 	return ctx, provider, oauth2.Config{ClientID: link.ClientID, ClientSecret: link.ClientSecret,
@@ -327,7 +331,7 @@ func renderIdentity(w http.ResponseWriter, mode, csrf, host, message string) {
 	_ = identityPage.Execute(w, struct {
 		Mode, CSRF, Callback, Message string
 		Nav                           adminNav
-	}{mode, csrf, "http://" + host + "/auth/callback", message, adminNav{"account", csrf, true}})
+	}{mode, csrf, controllerOrigin(host) + "/auth/callback", message, adminNav{"account", csrf, true}})
 }
 
 func (a *identityAccess) settings(w http.ResponseWriter, r *http.Request, host, csrf string, linked bool) {
@@ -340,7 +344,7 @@ func (a *identityAccess) settings(w http.ResponseWriter, r *http.Request, host, 
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
-	if r.Method != http.MethodPost || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
+	if r.Method != http.MethodPost || r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 		http.Error(w, "Invalid identity request", http.StatusForbidden)
 		return
 	}

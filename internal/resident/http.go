@@ -95,7 +95,11 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		// Browser form submissions need their same-origin Origin header.
 		// Keep referrers off cross-origin requests.
 		w.Header().Set("Referrer-Policy", "same-origin")
-		if r.Host != host {
+		if r.Host != controllerHost(host) || (strings.HasPrefix(host, "https://") && r.TLS == nil) {
+			if strings.HasPrefix(host, "https://") {
+				http.Error(w, "Open the secure Oikela web address shown during setup.", http.StatusForbidden)
+				return
+			}
 			http.Error(w, "Oikela setup is only available through the trusted installer connection. Reopen the exact browser address shown by your installer. If the connection has closed, restart the installer tunnel and try again.", http.StatusForbidden)
 			return
 		}
@@ -219,7 +223,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 				renderIdentity(w, recoveryMode, csrf, host, message)
 			case http.MethodPost:
 				r.Body = http.MaxBytesReader(w, r.Body, 4096)
-				if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
+				if r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 					w.WriteHeader(http.StatusForbidden)
 					renderIdentity(w, recoveryMode, csrf, host, "Reload the sign-in page and try again.")
 					return
@@ -297,7 +301,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 				renderIdentity(w, "password", csrf, host, "")
 			case http.MethodPost:
 				r.Body = http.MaxBytesReader(w, r.Body, 8192)
-				if method == "" || verifier != "" || r.Header.Get("Origin") != "http://"+host ||
+				if method == "" || verifier != "" || r.Header.Get("Origin") != controllerOrigin(host) ||
 					r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 					http.Error(w, "Invalid password change request", http.StatusForbidden)
 					return
@@ -320,7 +324,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		}
 		if r.URL.Path == "/auth/logout" && r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, 1024)
-			if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
+			if r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 				http.Error(w, "Invalid sign-out request", http.StatusForbidden)
 				return
 			}
@@ -400,7 +404,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			}{CSRF: csrf, Nav: adminNav{"proxmox", csrf, true}, Guided: r.URL.Path != "/proxmox"}
 			switch r.Method {
 			case http.MethodPost:
-				if r.Header.Get("Origin") != "http://"+host {
+				if r.Header.Get("Origin") != controllerOrigin(host) {
 					http.Error(w, "Origin not accepted", http.StatusForbidden)
 					return
 				}
@@ -441,7 +445,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			return
 		}
 		if r.Method == "POST" && r.URL.Path == "/action" {
-			if r.Header.Get("Origin") != "http://"+host {
+			if r.Header.Get("Origin") != controllerOrigin(host) {
 				http.Error(w, "Origin not accepted", 403)
 				return
 			}

@@ -219,7 +219,7 @@ func (p *providerControl) serveHomePrepare(w http.ResponseWriter, r *http.Reques
 	var message string
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
+		if r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 			http.Error(w, "Invalid request", http.StatusForbidden)
 			return
 		}
