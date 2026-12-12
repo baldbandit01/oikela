@@ -133,7 +133,8 @@ def assemble(src, version, revision, notes):
     common = {n: files[n] for n in ("LICENSE", "TRADEMARKS.md", "THIRD-PARTY.txt", "docs/licensing.md",
                                     "brand/dist/fonts/outfit-OFL.txt", "brand/dist/fonts/dm-sans-OFL.txt")}
     common.update({k: v for k, v in files.items() if k.startswith("LICENSES/")})
-    common.update({LINUX: binaries[LINUX], "INSTALL.md": files["docs/install-controller.md"], **assets})
+    common.update({LINUX: binaries[LINUX], "INSTALL.md": files["docs/install-controller.md"],
+                   source_name: source, "RELEASE-NOTES.md": notes})
     metadata = (f"version={version}\nbinary_revision={revision}\nbinary_sha256={digest(binaries[LINUX])}\n"
                 f"source_sha256={digest(source)}\n")
     linux = dict(common, RELEASE=(metadata+"platform=linux/amd64\n").encode())

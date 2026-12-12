@@ -134,6 +134,7 @@ jobs:
           grep -Fx "binary_revision=$GITHUB_SHA" RELEASE
           sh ./get-oikela.sh --archive ./oikela-$VERSION-linux-amd64.tar.gz --verify-only
           tar -xzf oikela-$VERSION-linux-amd64.tar.gz
+          chmod u+x ./oikela-setup-linux-amd64
           test "$(./oikela-setup-linux-amd64 -version)" = "$VERSION"
           test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = "$VERSION"
 
