@@ -9,7 +9,7 @@ Follow the [owner decision](decisions/adr-private-prereleases.md) and [qualifica
 - Beta (feature complete) and RC (final qualification) each require the owner to open the line before the same cadence applies.
 - Stable requires individual owner authorization for repository, version and commit, full qualification and separate Latest promotion.
 
-No live operations or visibility changes. Pause publishing and reconcile in-flight jobs before a visibility switch. Public CI may qualify read-only. Public publication requires a separate owner decision naming repository, line and safeguards after reviewing provenance, history, RC exposure, artifacts, contact routes, external PR permissions and branch protections. Only then may that scope resume without per-build approval.
+No live operations or visibility changes. Pause publishing and reconcile in-flight jobs before a visibility switch. Public CI may qualify read-only. Enabling public releases requires a separate owner decision naming repository, line and safeguards after reviewing provenance, history, RC exposure, artifacts, contact routes, external PR permissions and branch protections. Only then may that scope resume without per-build approval.
 
 ## Choose the version
 

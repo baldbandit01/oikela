@@ -246,3 +246,16 @@ esac
         self.assertIn("needs: [source, plan, qualify, windows, workstation]", workflow)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertEqual(workflow.count("contents: write"), 1)
+
+    def test_download_bound_to_qualification(self):
+        version = "0.4.0-alpha.1"
+        sha = "a"*40
+        release = dict(immutable=True, target_commitish=sha, tag_name="v"+version, name="v"+version,
+                       prerelease=True, draft=False, published_at="today",
+                       body="SHA256SUMS `"+"a"*64+"`")
+        for expected in ["", "b"*64]:
+            with patch.object(rc, "SHA", sha), patch.object(rc, "api", side_effect=[
+                    release, {"object": {"sha": sha}}]), patch.object(subprocess, "run") as download:
+                with self.assertRaisesRegex(SystemExit, "Qualification identity"):
+                    rc.retrieve(version, expected)
+                download.assert_not_called()

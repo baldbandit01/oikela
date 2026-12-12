@@ -14,7 +14,7 @@ With no installed households, the owner needs real GitHub delivery to qualify in
 
 Original RC decision, retained for history.
 
-Use [three distribution levels](../release-policy.md). The owner authorizes the private baldbandit01/oikela repository to create permanent numbered prerelease tags, upload verified assets, publish experimental prereleases and validate downloads from reviewed integrated main after all RC gates pass. This includes the first candidate. The v0.2.20 lineage gains new distribution, source delivery and recovery features, so start at v0.3.0-rc.1. Preserve each version and its bytes.
+The original policy had three distribution levels. The owner authorizes the private baldbandit01/oikela repository to create permanent numbered prerelease tags, upload verified assets, publish experimental prereleases and validate downloads from reviewed integrated main after all RC gates pass. This includes the first candidate. The v0.2.20 lineage gains new distribution, source delivery and recovery features, so start at v0.3.0-rc.1. Preserve each version and its bytes.
 
 No stable publication, Latest designation, moving latest tag, visibility change or external infrastructure action is covered. Public visibility terminates this authority. Disable publishing before such a transition and require renewed authority before any resumption.
 

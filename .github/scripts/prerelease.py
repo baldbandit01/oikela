@@ -7,11 +7,11 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
-from datetime import datetime
-from zoneinfo import ZoneInfo
 import sys
 import tempfile
+from datetime import datetime
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 REPO = "baldbandit01/oikela"
 TRAIN = "0.4.0-alpha"
@@ -106,7 +106,7 @@ def verified(release):
         runs = api("actions/workflows/candidate.yml/runs?branch=main&status=success"
                    f"&per_page=100&page={page}")["workflow_runs"]
         for item in runs:
-            if item["created_at"] < release["published_at"]:
+            if item["created_at"] < run["created_at"]:
                 return False
             if item["event"] in ("schedule", "workflow_dispatch", "push"):
                 jobs = api(f"actions/runs/{item['id']}/jobs")["jobs"]
@@ -163,6 +163,7 @@ def plan():
 def scheduled(cron, now):
     # Pick the correct UTC trigger even when a queued job starts late.
     return int(cron.split()[1]) == 3 - now.utcoffset().total_seconds() / 3600
+
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -271,7 +272,7 @@ def publish(kit, version, expected):
     print("Published", release["html_url"], SHA, expected, flush=True)
 
 
-def retrieve(version):
+def retrieve(version, expected):
     require(PATTERN.fullmatch("v"+version), "Invalid retrieval version")
     tag = "v"+version
     release = api("releases/tags/"+tag)
@@ -280,6 +281,10 @@ def retrieve(version):
     require(manifest and release["immutable"] and release["prerelease"] and not release["draft"] and release["published_at"]
             and release["tag_name"] == tag and release["name"] == tag and
             api("git/ref/tags/"+tag)["object"]["sha"] == sha, "Unexpected release")
+    # Fresh delivery is pinned independently by the build job. A read-only
+    # retry uses the original release record and its permanent tag.
+    if expected != "retry":
+        require(sha == SHA and manifest[1] == expected, "Qualification identity changed")
     with tempfile.TemporaryDirectory() as dest:
         subprocess.run(["gh", "release", "download", tag, "--repo", "github.com/"+REPO, "--dir", dest], check=True)
         hashes = inspect(Path(dest), version, sha, check_notes=False)
@@ -292,8 +297,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["plan"]:
             plan()
-        case ["retrieve", version]:
-            retrieve(version)
+        case ["retrieve", version, expected]:
+            retrieve(version, expected)
         case ["notes", version]:
             print(notes(version))
         case ["check", kit, version]:

@@ -156,7 +156,7 @@ jobs:
           MANIFEST: ${{ needs.qualify.outputs.manifest }}
         run: python3 -I .github/scripts/prerelease.py publish "$RUNNER_TEMP/kit" "$VERSION" "$MANIFEST"
   retrieve:
-    needs: [publish, plan]
+    needs: [publish, plan, qualify]
     if: "!cancelled() && (needs.publish.result == 'success' || needs.plan.outputs.mode == 'retry')"
     runs-on: ubuntu-24.04
     permissions:
@@ -169,12 +169,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
+          EXPECTED: ${{ needs.plan.outputs.mode == 'retry' && 'retry' || needs.qualify.outputs.manifest }}
         run: |
-          python3 -I .github/scripts/prerelease.py retrieve "$VERSION"
+          python3 -I .github/scripts/prerelease.py retrieve "$VERSION" "$EXPECTED"
           bash bootstrap/select.sh "v$VERSION" --verify-only
   retrieve-windows:
-    needs: [publish, plan]
-    if: "!cancelled() && (needs.publish.result == 'success' || needs.plan.outputs.mode == 'retry')"
+    needs: [retrieve, plan]
+    if: "!cancelled() && needs.retrieve.result == 'success'"
     runs-on: windows-2025
     permissions:
       contents: read

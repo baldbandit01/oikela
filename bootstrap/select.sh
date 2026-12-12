@@ -29,12 +29,11 @@ case "$channel" in
             batch=$(json "releases?per_page=100&page=$page")
             jq -e 'type=="array" and length<=100' <<<"$batch" >/dev/null || die 'Invalid release page.'
             found=$(jq -r '.[] | select(.draft == false and .prerelease == true and .published_at)
-                | .tag_name | strings | select(test("^v0[.]4[.]0-alpha[.][1-9][0-9]{0,8}\\z"))' <<<"$batch")
-            while read -r tag; do
+                | .tag_name | strings | select(test("[[:cntrl:]]") | not)' <<<"$batch")
+            while IFS= read -r tag; do
                 if [[ $tag =~ $active ]]; then tags+=("$tag"); fi
             done <<<"$found"
             [[ $(jq length <<<"$batch") == 100 ]] || break
-
             ((page+=1))
         done
         (( ${#tags[@]} )) || die "No published alpha on the active line. $access"
@@ -44,7 +43,7 @@ case "$channel" in
        endpoint=releases/tags/$channel ;;
 esac
 release=$(json "$endpoint")
-tag=$(jq -er 'select(.draft == false and .published_at) | .tag_name' <<<"$release") || die "$access"
+tag=$(jq -er 'select(.draft == false and .published_at) | .tag_name | strings | select(test("[[:cntrl:]]") | not)' <<<"$release") || die "$access"
 pre=false
 if [[ $tag =~ $experimental ]]; then pre=true; else [[ $tag =~ $stable$ ]] || die 'Invalid version.'; fi
 [[ $channel == "$tag" || ($channel == stable && $pre == false) ]] || die 'Unexpected release channel.'
