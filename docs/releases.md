@@ -44,7 +44,7 @@ bash bootstrap/package-release.sh --version "$version" --revision "$(git rev-par
 
 The builder checks the exact commit and clean tree, exports selected tracked
 paths, verifies cached modules, vendors dependencies, constructs source and
-compiles both executables with CGO disabled. It checks file formats and runs
+compiles both product executables and both standalone setup programs with CGO disabled. It checks file formats and runs
 the Linux version command. A failed build leaves no partially populated
 destination. Keep the complete output together and immutable. Record the
 reviewed commit and independently authenticated digests outside the download
@@ -54,6 +54,7 @@ channel. Never rebuild to replace published bytes.
 |---|---|
 | `oikela-V-linux-amd64.tar.gz` | Static executable, host tools including serial key capture and recovery, example, installation guide, metadata, source, terms, notes and internal checksums |
 | `oikela-V-windows-amd64.zip` | AMD64 PE enrollment program and matching Linux payload, platform metadata, source, terms, notes and checksums |
+| `oikela-setup-linux-amd64`, `Oikela-Setup.exe` | Standalone workstation setup programs, pinned build version, source included in the matching source archive; compare API digests before execution |
 | `get-oikela.sh`, `get-oikela.ps1`, `setup-controller.sh` | Compare each generated pin with the corresponding finished archive. The host launcher inside the tar is for custom or staged use. |
 | `oikela-V-source.tar.gz` | Same source bytes delivered in each kit and by the running release. Verify an offline rebuild. |
 | `RELEASE`, `RELEASE-NOTES.md`, stable-only `controller-release.json` | Compare Linux revision, version, binary and source hashes, notes and archive hash with the approved record. |
@@ -79,8 +80,8 @@ module download is needed. Run from that directory
 python3 -I bootstrap/package_release.py --rebuild --output-dir ../rebuilt
 ```
 
-Compare both executables with the extracted Windows kit and the Linux
-binary with its recorded SHA-256. Keep source available alongside each
+Compare the two product executables with the extracted Windows kit and both
+standalone setup programs with the release assets byte for byte. Keep source available alongside each
 version, including withdrawn versions. For a packaged build, signed-in
 users can download the source and licenses in the home portal and under
 **Account → Controller updates** even when GitHub is unavailable. Retain
@@ -90,10 +91,11 @@ equivalent access when distributing modifications.
 
 There is no legacy bridge. Archive earlier packages separately. Repository
 visibility and publisher credentials stay outside the installed product.
-Use [staged artifacts](install-controller.md#verify-and-stage-the-release)
-while downloads require authentication. A trusted maintainer may obtain the
-exact assets through their existing authenticated GitHub session. Do not put
-a token into a launcher, URL, configuration, controller or binary.
+Use [standalone Setup](prerelease.md) with workstation-only authentication,
+or [staged artifacts](install-controller.md#verify-and-stage-the-release). A trusted maintainer may obtain the
+exact assets through their existing authenticated GitHub session. Setup accepts a hidden token or an existing workstation session, without
+saving it or passing it to enrollment. Do not embed credentials into a
+launcher, URL, configuration, controller or binary.
 
 GitHub Latest selects the stable version. Do not sort versions or use the
 moving Git tag to authorize a download. Obtain a launcher from the resolved
@@ -190,3 +192,8 @@ Use **Re-run failed jobs** on the same run with the original artifact. An owned 
 ### Upgrade boundary
 
 An experimental build reports its version for health and matching-version repair. Stable discovery rejects prereleases. A future experimental upgrade requires explicit installation-level opt-in, numeric channel ordering, verified workstation staging for private assets, compatibility and migration review, administrator digest approval, interruption and rollback tests and a separate return-to-stable decision. Never install a different version as a repair shortcut.
+
+The [installation experience assessment](installation-experience.md) records
+the consumer journey, native package alternatives, trust boundaries and
+remaining physical qualification. Hosted candidate gates now include the
+standalone programs and actual published kit retrieval on both platforms.

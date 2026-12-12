@@ -12,6 +12,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import tarfile
 import threading
 import time
 import urllib.parse
@@ -49,9 +50,13 @@ def inspect_package(out, version, revision):
     check("tar", "xzf", archive, cwd=linux)
     check("sha256sum", "-c", "SHA256SUMS", cwd=linux)
     assert f"binary_revision={revision}" in (linux / "RELEASE").read_text()
+    with tarfile.open(archive) as kit:
+        assert not {"oikela-setup-linux-amd64", "Oikela-Setup.exe"}.intersection(kit.getnames())
     assert sha(archive) in (out / "get-oikela.sh").read_text()
     assert sha(archive) in (out / "setup-controller.sh").read_text()
     windows = out / f"oikela-{version}-windows-amd64.zip"
+    with zipfile.ZipFile(windows) as kit:
+        assert not {"oikela-setup-linux-amd64", "Oikela-Setup.exe"}.intersection(kit.namelist())
     assert sha(windows) in (out / "get-oikela.ps1").read_text()
     with zipfile.ZipFile(windows) as z:
         z.extractall(out / "windows")
@@ -306,7 +311,9 @@ def main():
               "--output-dir", work / "rebuilt", cwd=src)
         for name in (BINARY, "oikela-enroll.exe"):
             assert sha(work / "rebuilt" / name) == sha(new / "windows" / name)
-        print("Rebuilt both executables byte for byte from corresponding source.", flush=True)
+        for name in ("oikela-setup-linux-amd64", "Oikela-Setup.exe"):
+            assert sha(work / "rebuilt" / name) == sha(new / name)
+        print("Rebuilt all four executables byte for byte from corresponding source.", flush=True)
         if version != NEW:
             env = dict(HOME=str(work), PATH=f"{work}:/usr/bin:/bin", TMPDIR=str(work),
                        HTTPS_PROXY="http://127.0.0.1:1")

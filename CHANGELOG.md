@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
+
 - Select the current experimental alpha on Linux and Windows. Exact RC1 pins still work. Stable remains the default.
 
 ## v0.3.0-rc.1
