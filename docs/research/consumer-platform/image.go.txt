@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package incus
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestHouseholdImage(t *testing.T) {
+	fp := fmt.Sprintf("%x", sha256.Sum256([]byte("approved")))
+	for _, sample := range []struct {
+		body, pin string
+		want      bool
+	}{
+		{"approved", fp, true}, {"changed", fp, false}, {"approved", fp[:12], true},
+	} {
+		do := func(*http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			rec.Header().Set("Content-Disposition", "attachment; filename=fixture.tar")
+			rec.Header().Set("Content-Type", "application/octet-stream")
+			rec.WriteString(sample.body)
+			return rec.Result(), nil
+		}
+		f, err := os.CreateTemp(t.TempDir(), "image")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = incusDownloadImage(sample.pin, "https://fixture.invalid", "", do, ImageFileRequest{MetaFile: f})
+		f.Close()
+		if (err == nil) != sample.want || (err != nil && !strings.Contains(err.Error(), "fingerprint")) {
+			t.Fatal(sample, err)
+		}
+	}
+}

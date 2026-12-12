@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package incus_test
+
+import (
+	"encoding/json"
+	incus "github.com/lxc/incus/v6/client"
+	"github.com/lxc/incus/v6/shared/api"
+	"net"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func TestHouseholdCreate(t *testing.T) {
+	for _, kind := range []api.InstanceType{"virtual-machine", "container"} {
+		t.Run(string(kind), func(t *testing.T) {
+			socket := t.TempDir() + "/api"
+			l, err := net.Listen("unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fp := strings.Repeat("a", 64)
+			var writes atomic.Int32
+			var record atomic.Pointer[api.InstancesPost]
+			s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/1.0" {
+					w.Write([]byte(`{"type":"sync","metadata":{"auth":"trusted","api_extensions":["virtual-machines"]}}`))
+					return
+				}
+				if r.URL.Path == "/1.0/events" {
+					http.Error(w, "unavailable", 403)
+					return
+				}
+				if r.URL.Query().Get("project") != "home" {
+					t.Error("missing project")
+				}
+				switch r.Method + " " + r.URL.Path {
+				case "POST /1.0/instances":
+					writes.Add(1)
+					var got api.InstancesPost
+					if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+						t.Error(err)
+						return
+					}
+					if got.Type != kind || got.Name != "app" || got.Source.Fingerprint != fp || got.Source.Alias != "" || got.Source.Type != "image" || (kind == "container" && got.Config["security.privileged"] != "false") {
+						t.Error("wire mismatch")
+					}
+					record.Store(&got)
+					panic(http.ErrAbortHandler) // stored, ack lost
+				case "GET /1.0/instances/app":
+					got := record.Load()
+					if got == nil {
+						http.NotFound(w, r)
+						return
+					}
+					json.NewEncoder(w).Encode(map[string]any{"type": "sync", "metadata": got})
+				default:
+					t.Error(r.Method, r.URL)
+					http.NotFound(w, r)
+				}
+			})}
+			go s.Serve(l)
+			defer s.Close()
+			connect := func() incus.InstanceServer {
+				c, err := incus.ConnectIncusUnix(socket, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(c.Disconnect)
+				return c.UseProject("home")
+			}
+			req := api.InstancesPost{Name: "app", Type: kind, Source: api.InstanceSource{Type: "image", Fingerprint: fp}}
+			req.Config = map[string]string{"user.intent": "synthetic"}
+			if kind == "container" {
+				req.Config["security.privileged"] = "false"
+			}
+			if _, err := connect().CreateInstance(req); err == nil {
+				t.Fatal("expected lost response")
+			}
+			obj, _, err := connect().GetInstance("app")
+			if err != nil || writes.Load() != 1 || obj.Name != "app" || obj.Type != string(kind) || obj.Config["user.intent"] != "synthetic" {
+				t.Fatal("reconciliation", writes.Load(), err)
+			}
+		})
+	}
+}
