@@ -13,3 +13,15 @@ Work locally in the selected development environment by default. Use disposable 
 Follow the [GitHub workflow](CONTRIBUTING.md) within the authorized assignment. Capture unresolved actionable work in Issues when authorized. Keep secrets, personal details and operational evidence out of tracked files, PRs and issue bodies.
 
 For code changes use the [development checks](docs/development.md). Test relevant failures and recovery as well as success. Report what passed, failed, was skipped or could not run, and the scope of the evidence. Update the affected guide or decision with the change.
+
+Communication and reporting
+- Communicate conversationally, using plain American English.
+- Lead with the outcome, its significance and any action required from the owner.
+- Default to concise responses. Routine completion reports should generally remain under 200 words.
+- Report meaningful findings, unexpected behavior, material risks and unresolved decisions.
+- Summarize successful testing unless individual results materially affect a decision.
+- Keep detailed technical evidence, investigation records, reproducible procedures and exhaustive validation matrices in appropriate engineering artifacts. Link to them when useful.
+- Avoid repeating information across executive summaries, tables and final status sections.
+- Expand when explicitly requested or when decision complexity warrants it.
+- When owner input is required, explain the decision, available options, trade-offs and recommendation.
+- Do not manufacture owner actions when work can continue independently.
