@@ -141,14 +141,18 @@ esac
 
     def test_planner(self):
         historical = dict(tag_name="v0.3.0-rc.1", target_commitish="a"*40,
-                          draft=False, published_at="today", prerelease=True)
+                          draft=False, published_at="today", prerelease=True, immutable=True)
         releases = [historical]
         with patch.object(rc, "guard"), patch.object(rc, "pages", side_effect=lambda p: (
                 releases if p == "releases" else [])), patch.object(rc, "verified", return_value=True) as done, \
                 patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}), \
                 patch.object(rc, "changes", return_value=["go.sum"]) as diff, \
                 patch.dict(os.environ, GITHUB_EVENT_NAME="push"):
-            self.assertEqual(rc.decision(), ("skip", ""))
+            self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1"))
+            with patch.dict(os.environ, BEFORE="b"*40):
+                diff.side_effect = [["bootstrap/select.sh"], []]
+                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1"))
+                diff.side_effect = None
             os.environ["GITHUB_EVENT_NAME"] = "schedule"
             self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.1"))
             diff.assert_called_with("a"*40)
@@ -159,7 +163,17 @@ esac
             diff.return_value = []
             for event in ("schedule", "push", "workflow_dispatch"):
                 os.environ["GITHUB_EVENT_NAME"] = event
-                self.assertEqual(rc.decision(), ("skip", ""))
+                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1") if event == "push" else ("skip", ""))
+
+    def test_success_without_both_downloads_is_not_a_receipt(self):
+        release = dict(tag_name="v0.4.0-alpha.1", body="<!-- oikela-run 123 -->",
+                       target_commitish="a"*40, published_at="today")
+        run = dict(head_sha="a"*40, head_branch="main", path=".github/workflows/candidate.yml",
+                   conclusion="success")
+        for result in ("skipped", "failure", "success"):
+            jobs = {"jobs": [dict(name="Delivered v0.4.0-alpha.1", conclusion=result)]}
+            with patch.object(rc, "api", side_effect=[run, jobs, {"workflow_runs": []}]):
+                self.assertEqual(rc.verified(release), result == "success")
 
     def test_no_external_authority(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY="fork/oikela", GITHUB_EVENT_NAME="push",
@@ -184,7 +198,7 @@ esac
                 state.append(dict(fields, id=1, assets=[], html_url="fixture"))
             if method == "PATCH":
                 writes.append(fields)
-                state[0].update(fields, published_at="today")
+                state[0].update(fields, published_at="today", immutable=True)
             if path.startswith("git/matching-refs"):
                 return []
             if path.startswith("git/ref/"):

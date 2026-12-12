@@ -22,6 +22,10 @@ on:
       - '.github/alpha.md'
       - '.github/scripts/**'
       - '.github/workflows/candidate.yml'
+      - '.github/workflows/checks.yml'
+      - 'tests/cloud-development.sh'
+      - 'tests/extended-fixtures.sh'
+      - 'tests/test_prerelease.py'
       - 'tests/candidate.sh'
       - 'tests/qualify_release.py'
       - 'tests/windows-candidate.ps1'
@@ -53,6 +57,7 @@ jobs:
       - id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
           CRON: ${{ github.event.schedule }}
         run: python3 -I .github/scripts/prerelease.py plan
 
@@ -147,6 +152,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
+          BEFORE: ${{ github.event.before }}
           MANIFEST: ${{ needs.qualify.outputs.manifest }}
         run: python3 -I .github/scripts/prerelease.py publish "$RUNNER_TEMP/kit" "$VERSION" "$MANIFEST"
   retrieve:

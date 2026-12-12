@@ -95,7 +95,12 @@ def verified(release):
     require(run["head_sha"] == release["target_commitish"] and run["head_branch"] == "main"
             and run["path"] == ".github/workflows/candidate.yml", "Wrong qualification run")
     if run["conclusion"] == "success":
-        return True
+        if release["tag_name"] == "v0.3.0-rc.1":
+            return True
+        jobs = api(f"actions/runs/{marker[1]}/jobs")["jobs"]
+        if any(j["name"] == "Delivered "+release["tag_name"] and
+               j["conclusion"] == "success" for j in jobs):
+            return True
     page = 1
     while True:
         runs = api("actions/workflows/candidate.yml/runs?branch=main&status=success"
@@ -123,15 +128,22 @@ def decision():
     if not last:
         last = next(r for r in releases if r["tag_name"] == "v0.3.0-rc.1")
     base = last["target_commitish"]
-    require(re.fullmatch("[0-9a-f]{40}", base) and last["prerelease"] and last["published_at"]
+    require(re.fullmatch("[0-9a-f]{40}", base) and last["prerelease"] and last["published_at"] and last["immutable"]
             and api("git/ref/tags/"+last["tag_name"])["object"]["sha"] == base,
             "Invalid baseline release")
     if not verified(last):
         require(PATTERN.fullmatch(last["tag_name"]), "Review historical RC verification")
         return "retry", last["tag_name"][1:]
     paths = changes(base)
-    if eligible(paths, os.environ["GITHUB_EVENT_NAME"]):
+    event = os.environ["GITHUB_EVENT_NAME"]
+    if event == "push" and os.getenv("BEFORE"):
+        # Only this push can make a change urgent. The nightly comparison stays cumulative.
+        recent = set(changes(os.environ["BEFORE"]))
+        paths = [path for path in paths if path in recent]
+    if eligible(paths, event):
         return "build", tag[1:]
+    if event == "push":
+        return "test", TRAIN+".1"
     return "skip", ""
 
 
@@ -253,7 +265,7 @@ def publish(kit, version, expected):
         # GitHub creates the permanent tag at the exact commit on publication.
         api(path, "PATCH", draft=False, prerelease=True, make_latest="false")
     release = checked()
-    require(not release["draft"] and release["published_at"], "Publication incomplete")
+    require(not release["draft"] and release["published_at"] and release["immutable"], "Publication incomplete")
     require(api("git/ref/tags/"+tag)["object"]["sha"] == SHA, "Wrong tag target")
     validate_assets(release, hashes)
     print("Published", release["html_url"], SHA, expected, flush=True)
@@ -265,7 +277,7 @@ def retrieve(version):
     release = api("releases/tags/"+tag)
     sha = release["target_commitish"]
     manifest = re.search(r"SHA256SUMS `([0-9a-f]{64})`", release["body"])
-    require(manifest and release["prerelease"] and not release["draft"] and release["published_at"]
+    require(manifest and release["immutable"] and release["prerelease"] and not release["draft"] and release["published_at"]
             and release["tag_name"] == tag and release["name"] == tag and
             api("git/ref/tags/"+tag)["object"]["sha"] == sha, "Unexpected release")
     with tempfile.TemporaryDirectory() as dest:
