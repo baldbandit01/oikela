@@ -52,6 +52,8 @@ class FixtureCoordinator:
         scope = approval["details"]["scope"]
         if scope.get("repository") != repository:
             raise Ineligible("authorization is bound to another repository")
+        if scope.get("risk") == "unknown" or scope.get("work_type") == "unknown":
+            raise Ineligible("refine work and decision classification before claiming")
         if fingerprint(current_scope) != approval["details"]["scope_fingerprint"]:
             raise Ineligible("scope changed; renewed owner authorization required")
         if scope["risk"] in {"C", "D", "mixed"} and not decisions_complete:

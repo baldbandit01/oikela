@@ -276,6 +276,12 @@ class DispatchFixtureTests(unittest.TestCase):
 
     def test_dependency_decision_and_overlap(self):
         self.c.paused = False
+        for field in ("risk", "work_type"):
+            unknown = ready("UNCLASSIFIED")
+            unknown["details"]["scope"][field] = "unknown"
+            unknown["details"]["scope_fingerprint"] = fingerprint(unknown["details"]["scope"])
+            with self.assertRaises(Ineligible):
+                self.c.claim("fixture/repo", unknown, unknown["details"]["scope"], "Ready", measurement_ready=True)
         e = ready("A"); s = e["details"]["scope"]; s["dependencies"] = ["dependency"]; s["risk"] = "C"
         e["details"]["scope_fingerprint"] = fingerprint(s)
         for kwargs in ({}, {"decisions_complete": True}, {"dependencies": {"dependency": "merged"}, "decisions_complete": True}):
