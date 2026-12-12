@@ -1,0 +1,121 @@
+"""Isolated dispatch protocol model. It cannot start a process or contact a service.
+
+All principals/authorization assertions here are fixtures. A live adapter must
+authenticate a human owner separately from the engineering principal. Passing
+these tests does not qualify that unavailable adapter or activate any backlog.
+"""
+import json
+import posixpath
+import sqlite3
+from .evidence import authorization, canonical, fingerprint
+
+
+class Ineligible(ValueError):
+    pass
+
+
+def paths(scope):
+    values = scope.get("paths") or ["*"]
+    if not isinstance(values, list) or not values:
+        raise Ineligible("component locks required")
+    for value in values:
+        if not isinstance(value, str) or (value != "*" and (value.startswith("/") or posixpath.normpath(value) != value or any(p in {"", ".", ".."} for p in value.split("/")) or any(c in value for c in "*?[]"))):
+            raise Ineligible("locks must be explicit relative paths or global")
+    return values
+
+
+def overlaps(left, right):
+    return any(a == "*" or b == "*" or a == b or a.startswith(b + "/") or b.startswith(a + "/") for a in left for b in right)
+
+
+class FixtureCoordinator:
+    def __init__(self, path, limit=2):
+        if type(limit) is not int or not 1 <= limit <= 2:
+            raise ValueError("initial repository limit is one or two")
+        self.db = sqlite3.connect(path, timeout=30, isolation_level=None)
+        self.db.executescript("""
+          PRAGMA synchronous=FULL;
+          CREATE TABLE IF NOT EXISTS claims (
+            key TEXT PRIMARY KEY, repository TEXT, issue TEXT, cycle TEXT,
+            scope TEXT, phase TEXT, execution_id TEXT, revoked INTEGER DEFAULT 0);
+        """)
+        self.limit = limit
+        self.paused = True
+
+    def claim(self, repository, approval, current_scope, status, *, dependencies=None, measurement_ready=False, decisions_complete=False):
+        if self.paused:
+            raise Ineligible("paused")
+        if not measurement_ready:
+            raise Ineligible("durable measurement not ready")
+        if not authorization(approval):
+            raise Ineligible("unverified human-owner Ready authorization")
+        scope = approval["details"]["scope"]
+        if scope.get("repository") != repository:
+            raise Ineligible("authorization is bound to another repository")
+        if fingerprint(current_scope) != approval["details"]["scope_fingerprint"]:
+            raise Ineligible("scope changed; renewed owner authorization required")
+        if scope["risk"] in {"C", "D", "mixed"} and not decisions_complete:
+            raise Ineligible("Class C/D authority incomplete")
+        for dep in scope.get("dependencies", []):
+            if (dependencies or {}).get(dep) != "accepted":
+                raise Ineligible("dependency not accepted")
+        locks = paths(scope)
+        key = canonical([repository, approval["issue_id"], approval["cycle_id"]])
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            existing = self.db.execute("SELECT phase,execution_id,revoked FROM claims WHERE key=?", (key,)).fetchone()
+            if existing:
+                if existing[2]:
+                    raise Ineligible("authorization withdrawn")
+                if existing[0] == "released":
+                    raise Ineligible("finished cycle cannot be relaunched")
+                self.db.execute("COMMIT")
+                return {"key": key, "created": False, "phase": existing[0], "execution_id": existing[1]}
+            if status != "Ready":
+                raise Ineligible("qualifying status absent")
+            active = self.db.execute("SELECT issue,scope FROM claims WHERE repository=? AND phase != 'released'", (repository,)).fetchall()
+            if any(issue == approval["issue_id"] for issue, _ in active):
+                raise Ineligible("another cycle for this issue is unresolved")
+            if len(active) >= self.limit:
+                raise Ineligible("repository concurrency limit")
+            if any(overlaps(locks, paths(json.loads(s))) for _, s in active):
+                raise Ineligible("component overlap")
+            # Claim precedes any possible launch in a future adapter. Unknown
+            # outcomes retain this slot; elapsed time never frees it.
+            self.db.execute("INSERT INTO claims(key,repository,issue,cycle,scope,phase) VALUES(?,?,?,?,?,'claimed')", (key, repository, approval["issue_id"], approval["cycle_id"], canonical(scope)))
+            self.db.execute("COMMIT")
+            return {"key": key, "created": True, "phase": "claimed", "execution_id": None}
+        except BaseException:
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
+            raise
+
+    def reconcile(self, key, result, execution_id=None):
+        if result not in {"unknown", "running", "absent", "stopped", "accepted"}:
+            raise ValueError("explicit executor readback required")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute("SELECT phase,execution_id,revoked FROM claims WHERE key=?", (key,)).fetchone()
+            if not row:
+                raise Ineligible("claim missing")
+            if row[0] == "released":
+                self.db.execute("COMMIT")
+                return "released"
+            if result == "running" and (not execution_id or row[1] not in {None, execution_id}):
+                raise Ineligible("executor identity mismatch")
+            # 'absent' is an authenticated exact-key executor result in the
+            # proposed adapter, never an age-based inference from this model.
+            phase = "released" if result in {"absent", "stopped", "accepted"} else "cancel-required" if row[2] else "in-progress" if result == "running" else "launch-unknown"
+            self.db.execute("UPDATE claims SET phase=?, execution_id=COALESCE(execution_id,?) WHERE key=?", (phase, execution_id, key))
+            self.db.execute("COMMIT")
+            return phase
+        except BaseException:
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
+            raise
+
+    def withdraw(self, key):
+        self.db.execute("UPDATE claims SET revoked=1,phase=CASE WHEN phase='released' THEN phase ELSE 'cancel-required' END WHERE key=?", (key,))
+
+    def close(self):
+        self.db.close()
