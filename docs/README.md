@@ -23,6 +23,7 @@ Start with [contribution and PR rules](../CONTRIBUTING.md). Use [private securit
 | --- | --- |
 | Prepare a checkout, build and run source checks | [Contributor guide](contributing.md) |
 | Configure a reusable development environment | [Cloud setup](cloud-development.md) |
+| Prioritize work, review owner decisions or inspect the paused engineering pilot | [Backlog operating guide](engineering/operating-guide.md), [coverage](engineering/coverage.md) and [measurement](engineering/measurement.md) |
 | Choose an appropriate test or reproduce a qualification result | [Testing and qualification](contributing.md#testing-and-qualification) and the [qualification record](controller-enrollment-lab.md) |
 | Build a release, verify its artifacts, or assess distribution compatibility | [Release maintainer guide](releases.md) and [version lineage](baseline-transition.md) |
 | Work on the website or brand assets | [Website guide](../website/README.md) and [brand system](../brand/README.md) |
