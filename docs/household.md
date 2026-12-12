@@ -20,6 +20,17 @@ household management. The controller's **Account** area manages controller
 access and recovery. An independently verified recovery sign-in is useful
 when the ordinary household identity service is unavailable.
 
+In this candidate, **Manage Home**, **Set up Photos** and the owner sign-in
+callback use the original workstation's loopback connection. Keep the
+installer tunnel open for management. Closing the installer or shutting down
+that workstation leaves the household services and resident backup scheduler
+running, but removes this browser path. The same link on another device
+addresses that device itself; household sign-in does not establish a route to
+the controller. [Reopen the verified connection](troubleshooting.md#claim-or-setup-was-interrupted)
+to resume management. Keep the independent SSH/console and local recovery
+instructions available separately. A durable management address is still an
+implementation and trust decision; onboarding completion does not prove it.
+
 - To change the controller recovery password, use **Account** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
 - Use **Account → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.
 - Use **Account → Controller updates** only with a configured and verified release channel. Read the notes and confirm the release there. See [distribution transition](releases.md#distribution-transition) before relying on in-app updates.
