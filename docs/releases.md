@@ -167,24 +167,24 @@ version, hashes and results for the following cases on authorized targets.
 
 ## Private candidate rehearsal
 
-Development checks run on each PR and main push, with uncached permission
-regressions under 022 and 077. Candidate qualification runs separately on
-changes to the candidate notes or workflow, or by manual dispatch. It
-exercises browser and Kopia fixtures, stable synthetic updates and an exact
-numbered candidate. Reproduce after setup with the following commands.
+[Policy and authority](release-policy.md) · [Workstation walkthrough](prerelease.md)
+
+Candidate qualification runs for changes to shipping code, packaging, release inputs or automation and by manual dispatch on main. Ordinary documentation edits do not publish. PR runs produce disposable development artifacts. For another RC choose **Actions → Candidate qualification → Run workflow → main**. Review the changelog, notes template and licensing changes before integration. Update the train, notes and fixtures together before starting another minor line.
+
+A serialized main run requires private visibility, the current head and a merged PR. It allocates the next numeric RC from permanent tags and releases including visible drafts. It runs the full development suite under both masks, module verification, tagged tests, credential pattern scanning of tracked and vendored inputs, browser and Kopia fixtures, synthetic stable upgrade and rollback, and exact candidate qualification. Review new dependencies and secrets manually as well. Reproduce after setup with
 
 ```bash
-bash tests/extended-fixtures.sh  # Node, Chrome or Chromium, HTTPS access
+bash tests/extended-fixtures.sh
 bash tests/cloud-development.sh qualify
-bash tests/candidate.sh "$(mktemp -d)/kit"
+bash tests/candidate.sh "$(mktemp -d)/kit" 0.3.0-rc.1
 ```
 
-Only use a successful main run at the reviewed SHA with passing development
-checks. PR artifacts are disposable. Check the Windows job as well as the
-Linux upload. The Windows job tests extraction, integrity, cleanup and
-native help. Neither hosted runner proves physical enrollment. Record
-the run ID, commit and SHA256SUMS digest independently before staging.
-Use the signed-in Actions UI within seven days. The artifact name includes
-the full commit. Verify the manifest digest before checking every asset.
-Retain the exact kit privately. No workflow publishes, promotes or tags.
-For a new candidate update the version, notes path and triggers together.
+Both platform builds, native Windows extraction and help, independent Linux staging, interruption, claim replay denial, recovery, notices, authenticated source and offline byte-identical rebuilds must pass. The hosted jobs do not prove full hardware or household usability. The seven-day artifact ID and manifest digest bind publication to tested bytes. Only the main publisher has contents write. It checks exact inventory, revision, notes and sidecars, uploads a draft, verifies GitHub digests, then publishes with a permanent tag, prerelease true and make_latest false. It downloads all assets again. Read-only jobs exercise authenticated selectors. Inspect the run, tag, checksums and retrieval before using the build.
+
+### Interrupted publication
+
+Use **Re-run failed jobs** on the same run with the original artifact. An owned draft must match run ID, commit, version, notes and manifest. Only missing assets can be added. An already published match is verified again. Never replace bytes, reuse tags or delete a release to retry. On mismatch, stale main, incomplete upload or expired artifact, preserve evidence, quarantine the candidate and inspect the release and tag. Resolve the cause through review and allocate a fresh number. If retrieval alone failed, retry verification before claiming availability. Never promote an experimental build.
+
+### Upgrade boundary
+
+An RC reports its version for health and matching-version repair. Stable discovery rejects prereleases. A future RC upgrade requires explicit installation-level opt-in, numeric RC ordering, verified workstation staging for private assets, compatibility and migration review, administrator digest approval, interruption and rollback tests and a separate return-to-stable decision. Never install a different version as a repair shortcut.

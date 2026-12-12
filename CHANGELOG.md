@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-## v0.3.0-rc.1 (proposed)
+## v0.3.0-rc.1
+
+- Select stable, an explicit experimental candidate or a pinned tag from the workstation. Publish qualified private RCs automatically.
 
 - Stage verified private packages on both workstations and restore a stopped controller from the same candidate.
 - Remove the Git guest requirement from the development planner. Regenerate one-IP plans.

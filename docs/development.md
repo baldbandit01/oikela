@@ -23,7 +23,7 @@ Ship Go product binaries and decision logic. Python is for development, fixtures
 | Integrated behavior | Components exercised together through normal entry points. Include meaningful failures, interruption and retry. |
 | Qualified profile | Identify versions and conditions, validate boundaries, operation, recovery and cleanup on the authorized target. |
 | Household usability | An intended participant completes the journey under its stated conditions. Check plain language, keyboard access, focus, contrast and responsive behavior. |
-| Published release | Reviewed build, distribution checks and explicit publication approval. State supported scope separately. |
+| Published release | Reviewed build, distribution checks and [applicable publication authority](release-policy.md). State supported scope separately. |
 
 Verify task-specific behavior as well as regression checks. Cover least privilege, interruptions, retry, cleanup and independent recovery where the change affects them. Distinguish historical results from current runs. Summarize evidence in the PR. Keep raw lab records private. Follow [qualification guidance](controller-enrollment-lab.md) for live environments. Verify target identity, scope and cleanup before using real infrastructure. A previous run confers no access.
 

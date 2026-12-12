@@ -18,4 +18,20 @@ if (@(Get-ChildItem $env:TEMP -Directory -Filter 'oikela-*').Count -ne $before) 
 Expand-Archive -LiteralPath $zip -DestinationPath 'enrollment files'
 $help = & '.\enrollment files\oikela-enroll.exe' enroll --help 2>&1 | Out-String
 if ($LASTEXITCODE -ne 1 -or $help -notmatch 'Usage of enroll') { throw 'Unexpected enrollment help' }
+# Exercise the selector against the exact staged package before publication.
+$version = ((Get-Content RELEASE)[0]).Substring(8)
+$assets = foreach ($name in @('get-oikela.ps1', (Split-Path $zip -Leaf))) {
+    @{ name=$name; id=1; state='uploaded'; digest='sha256:'+(Get-FileHash $name).Hash.ToLowerInvariant() }
+}
+$metadata = @{ tag_name="v$version"; draft=$false; published_at='today'; prerelease=$true; assets=$assets }
+function gh {
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq 'api') {
+        if ($args[-1] -like '*page=*') { return ConvertTo-Json -InputObject @($metadata) -Depth 5 }
+        return ConvertTo-Json -InputObject $metadata -Depth 5
+    }
+    if ($args[0] -ne 'release' -or $args[2] -ne "v$version") { throw 'Wrong release' }
+    Copy-Item -LiteralPath $args[6] -Destination $args[8]
+}
+& "$PSScriptRoot/../bootstrap/select.ps1" -Channel prerelease -VerifyOnly
 exit 0

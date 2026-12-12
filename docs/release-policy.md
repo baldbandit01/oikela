@@ -1,6 +1,14 @@
 # Releasing software on GitHub
 
-See the [packaging guide](releases.md) for current implementation limits. GitHub Releases is the selected distribution channel. Publish only after verification and explicit authorization for the repository, version and commit. A merge, draft, preview or experiment is not a release. This policy sets the destination. Confirm actual installer and updater support before advertising downloads.
+See the [packaging guide](releases.md) for current implementation limits. GitHub Releases is the selected distribution channel. Apply the [owner decision](decisions/adr-private-prereleases.md) and the following limits. A merge, draft, preview or experiment is not a release. This policy sets the destination. Confirm actual installer and updater support before advertising downloads.
+
+## Distribution levels
+
+- Development builds use temporary Actions artifacts. PR artifacts are for testing only.
+- Experimental numbered prereleases use permanent GitHub Releases under standing owner authority only for private baldbandit01/oikela. The [automated gates](releases.md#private-candidate-rehearsal) must pass on reviewed, integrated main. Publish verified assets as prereleases with Latest explicitly disabled. No moving tag change. Disclose outstanding hardware and household qualification prominently when the candidate is needed for those tests.
+- Stable production releases require individual owner authorization for the repository, version and commit, full qualification and separately approved Latest promotion under the procedure below.
+
+The standing grant covers tag creation, upload, publication and verification only. Stop on public visibility and obtain renewed authority. It grants no visibility changes, live operations or stable release authority.
 
 ## Choose the version
 
@@ -12,6 +20,8 @@ Use [Semantic Versioning 2.0.0](https://semver.org/) and a permanent Git tag suc
 - Each repository versions its releases independently. A documentation seed creates no version. Retain existing product lineage without attaching historical versions to new source.
 
 ## Publish
+
+The following full procedure applies to stable production releases. Experimental RCs follow the separate automated gates above.
 
 1. Prepare a release PR with version, changelog, scope, compatibility, upgrade and recovery notes. Verify clean builds, tests, packaging and supported platform checks. Record the exact reviewed commit on main.
 2. From that commit build the release assets once. Record versions, artifact names, SHA-256 checksums and provenance. Exclude credentials, private evidence, lab-only tooling and unapproved assets. Confirm distribution rights and required notices.

@@ -31,7 +31,7 @@ An approved experiment may inform a decision without committing the product to i
 
 Review the final diff against current main. Record the decision class, resolve review findings and satisfy repository review requirements. Run the full repository verification suite and all applicable integration, regression, platform, security, recovery and documentation checks. Include results for the exact candidate, including any authorized external test evidence. Revalidate after changes to the head or integration base. A missing, failed, skipped, pending or cancelled required test blocks the merge. Fix failures and rerun. Document genuine non-applicability. Do not downgrade a required test to get a green result. A CI badge alone does not cover checks outside CI. A solo maintainer can record their own review where repository rules permit it. Honor any configured independent review or branch protection.
 
-After initial repository setup, all integration goes through PRs. No direct or forced updates to `main`. A failed or missing required check blocks merge. Merging never publishes a [release](docs/release-policy.md).
+After initial repository setup, all integration goes through PRs. No direct or forced updates to `main`. A failed or missing required check blocks merge. Release-relevant merges trigger [private prerelease qualification](docs/release-policy.md). Only eligible RCs have standing publication authority. Stable publication and promotion require individual authorization.
 
 ## Contributions and sign-off
 
