@@ -17,7 +17,7 @@ claim of completion.
 | R-DOMAIN-001 | Non-negotiable | Stable namespace; guide acquisition or connection where needed. Private access need not require public domain ownership; default supported devices use trusted HTTPS without manual CA installation. No normal managed production solely on unstable IP. |
 | R-DNS-001 | Non-negotiable | Manage authoritative/delegated DNS with appropriately scoped provider credentials; normal service creation needs no manual records. |
 | R-BACKUP-001 | Non-negotiable | Block production-ready setup with zero valid backup destinations; explain weaker protection, limitations and residual risk. |
-| R-BACKUP-002 | Decided capability | Schedule, execute, retry, monitor capacity/availability and backup health, verify recoverability and alert when intervention needed; demonstrate actual restore. |
+| R-BACKUP-002 | Decided capability | Schedule, execute, retry, monitor capacity/availability and backup health, verify recoverability and alert when intervention needed; demonstrate actual restore. Honor the [durable owner stop](decisions/adr-photos-owner-stop.md) during Photos recovery. |
 | R-SECRETS-001 | Non-negotiable | Built-in creation, distribution, secure storage and rotation; controlled technical retrieval, no plaintext configuration history. |
 | R-UPGRADE-001 | Non-negotiable | Test compatibility, upgrade and recovery before upstream promotion; intentional unapproved versions outside managed guarantee. |
 | R-NONTECH-001 | Non-negotiable | Nontechnical setup, onboarding, administration, app selection, daily operation, backup, updates, remote use, monitoring and routine recovery. Observe real journeys, not just API success. |

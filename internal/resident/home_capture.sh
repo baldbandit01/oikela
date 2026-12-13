@@ -16,16 +16,23 @@ same_server() {
   test "$(cat operation)" = "$OIKELA_WORKLOAD" &&
     test "$(current_server)" = "$server"
 }
+owner_stopped() { [[ -e .photos-owner-stop || -L .photos-owner-stop ]]; }
+automatic_restart() {
+  test "$(timeout 10 docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$server")" = always
+}
 resume_server() {
   local state
   for attempt in 1 2 3; do
-    same_server || return 1
+    flock -w 60 8 || return 1
+    if owner_stopped; then return 76; fi
+    same_server && automatic_restart || return 1
     state=$(server_state) || return 1
     if [ "$state" = "exited $generation" ]; then
-      timeout 20 docker start "$server" </dev/null >&2 || { sleep 1; continue; }
+      timeout 20 docker start "$server" </dev/null >&2 || { flock -u 8 || return 1; sleep 1; continue; }
     elif [[ $state != running\ * ]]; then
       return 1
     fi
+    flock -u 8 || return 1
     # Liveness is weaker than a member sign-in. Never start again after
     # observing a running service, even if the probe fails.
     for probe in {1..20}; do
@@ -47,7 +54,7 @@ release_server() {
     if resume_server; then
       rm -f -- .backup-resume
     else
-      result=75
+      if [[ $? == 76 ]]; then result=76; else result=75; fi
     fi
   fi
   rm -rf -- "$scratch"
@@ -59,8 +66,12 @@ guard_server() {
   intent=0
   trap release_server EXIT
   trap 'exit 1' HUP INT TERM
+  exec 8>.photos-control.lock
+  flock -w 60 8
+  if owner_stopped; then exit 76; fi
   server=$(current_server)
   [[ $server =~ ^[0-9a-f]{64}$ ]]
+  automatic_restart
   prior=$(server_state)
   [[ $prior = running\ * ]]
   generation=${prior#running }
@@ -76,6 +87,7 @@ guard_server() {
   intent=1
   timeout 30 docker stop -t 20 "$server" </dev/null >&2
   test "$(server_state)" = "exited $generation"
+  flock -u 8
   printf 'paused\n'
   read -r -t 2700 outcome
   test "$outcome" = complete
@@ -99,7 +111,7 @@ trap 'exit 1' HUP INT TERM
 case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
   legacy-photos|core-with-photos-v1)
     export OIKELA_WORKLOAD OIKELA_CAPTURE scratch
-    coproc GUARD { exec setsid bash -c "$(declare -f current_server server_state same_server resume_server release_server guard_server); guard_server"; }
+    coproc GUARD { exec setsid bash -c "$(declare -f owner_stopped automatic_restart current_server server_state same_server resume_server release_server guard_server); guard_server"; }
     guard_pid=$GUARD_PID
     guard_in=${GUARD[1]}
     read -r message <&"${GUARD[0]}"

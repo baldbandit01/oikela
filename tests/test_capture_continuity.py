@@ -21,7 +21,13 @@ set -eu
 echo "$*" >>events
 case "$*" in
   *"ps -a -q immich-server") cat container;;
-  inspect*) echo "$(cat state) $(cat generation)";;
+  inspect*RestartPolicy*) cat policy;;
+  inspect*StartedAt*) echo "$(cat state) $(cat generation)";;
+  inspect*) cat state;;
+  "update --restart="*)
+    test "$3" = "$(cat container)"
+    test ! -e update-failed
+    echo "${2#--restart=}" >policy;;
   "stop -t 20 "*)
     test "$4" = "$(cat container)"
     echo exited >state
@@ -63,6 +69,7 @@ class CaptureContinuity(unittest.TestCase):
             self.write(name, "workload")
         self.write("state", "running")
         self.write("container", CONTAINER)
+        self.write("policy", "always")
         self.write("generation", "first")
         self.write("docker", DOCKER).chmod(0o700)
         self.write("curl", '#!/bin/bash\ngrep -q running state && echo pong\n').chmod(0o700)
@@ -205,6 +212,95 @@ class CaptureContinuity(unittest.TestCase):
 
         self.assertIn(CONTAINER, (self.home / ".backup-resume").read_text())
         self.assert_core_after_failure()
+
+    def control(self, action, token="", success=True):
+        source = Path(__file__).parents[1] / "internal/resident/photos_owner.sh"
+        script = source.read_text().replace("/opt/oikela-household", str(self.home))
+        result = subprocess.run(
+            ["bash", "-s"], cwd=self.home, input=script, text=True,
+            capture_output=True, timeout=12,
+            env=dict(PATH=f"{self.home}:/usr/bin:/bin", OIKELA_WORKLOAD="workload",
+                     action=action, release=token, expected=CONTAINER))
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return result.stdout.split()
+
+    def test_durable_stop_during_pause(self):
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.control("stop")
+                server, token, state = self.control("status")
+                self.assertEqual((server, state), (CONTAINER, "stopped"))
+                self.control("start", token, success=False)
+            finally:
+                os.killpg(worker.pid, signal.SIGKILL)
+                worker.communicate(timeout=12)
+        stall.unlink()
+        self.wait_for(lambda: not list(self.root.glob("oikela-capture.*")))
+        self.assertNotIn("start ", (self.home / "events").read_text())
+        # A new process reads durable intent. Model daemon boot from policy.
+        self.assertEqual((self.home / "policy").read_text().strip(), "no")
+        self.run_capture(success=False)
+        self.assertEqual(self.control("status"), [CONTAINER, token, "stopped"])
+        self.control("stop")
+        fresh = self.control("status")[1]
+        self.assertNotEqual(fresh, token)
+        self.control("start", token, success=False)
+        self.write("unavailable")
+        self.control("start", fresh, success=False)
+        self.assertEqual(self.control("status")[2], "stopped")
+        (self.home / "unavailable").unlink()
+        self.control("start", fresh)
+        self.assertEqual((self.home / "policy").read_text().strip(), "always")
+        self.assertEqual(self.control("status"), [CONTAINER, "none", "available"])
+        self.run_capture()
+
+    def test_stop_fences_normal_completion(self):
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.control("stop")
+            finally:
+                stall.unlink()
+                worker.communicate(timeout=12)
+            self.assertEqual(worker.returncode, 76)
+        self.assertEqual(self.control("status")[2], "stopped")
+        self.assert_core_after_failure()
+
+    def test_incomplete_stop_and_replacement(self):
+        broken = self.write("update-failed")
+        self.control("stop", success=False)
+        self.assertEqual(self.control("status")[2], "pending")
+        self.run_capture(success=False)
+        broken.unlink()
+        self.control("stop")
+        token = self.control("status")[1]
+        self.write("container", "d"*64)
+        self.control("start", token, success=False)
+        self.control("stop", success=False)
+        self.assertNotIn("start ", (self.home / "events").read_text())
+
+    def test_damaged_intent_never_grants_restart(self):
+        self.write(".photos-owner-stop", "truncated")
+        self.control("status", success=False)
+        self.control("start", "a"*32, success=False)
+        self.run_capture(success=False)
+        self.assertNotIn("start ", (self.home / "events").read_text())
+        self.assertNotIn("stop -t", (self.home / "events").read_text())
+
+    def test_setup_retry_respects_owner_stop(self):
+        self.control("stop")
+        for name in ("prepare.sh", "connect.sh"):
+            source = Path(__file__).parents[1] / "internal/photos" / name
+            script = source.read_text().replace("/opt/oikela-household", str(self.home))
+            # Only execute the prefix before the first application mutation.
+            prefix = script.split("if [ ! -e", 1)[0]
+            self.assertIn("photos-owner-stop", prefix)
+            result = subprocess.run(["bash", "-c", prefix], cwd=self.home,
+                                    env=dict(PATH="/usr/bin:/bin", OIKELA_OPERATION="workload"))
+            self.assertNotEqual(result.returncode, 0)
 
     def test_owner_stop(self):
         self.write("state", "exited")

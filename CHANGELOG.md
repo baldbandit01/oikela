@@ -8,7 +8,7 @@
 
 - Require a continuous minimum household ownership demonstration before household-scale Photo Import qualification, while preserving protected zero-app setup and independent synthetic importer experiments.
 
-- Guard the Photos pause during a backup against capture worker loss. Retry startup only for the original running container and report unconfirmed recovery.
+- Keep Photos stopped across backup interruptions and restarts when the owner chooses Stop Photos in Household protection. Recover the original running service after capture worker loss and report unconfirmed recovery.
 
 - Establish a traced GitHub backlog and a paused engineering pilot with private, provider-independent evidence tools and reproducible scorecards.
 

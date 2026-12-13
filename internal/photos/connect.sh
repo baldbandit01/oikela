@@ -2,6 +2,9 @@ set -euo pipefail
 umask 077
 cd /opt/oikela-household
 test "$(cat operation)" = "$OIKELA_OPERATION"
+exec 8>.photos-control.lock
+flock -n 8
+[[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
 if [ ! -e .photos-admin.json ]; then
   mv .photos-admin.json.new .photos-admin.json
 else

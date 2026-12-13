@@ -325,8 +325,13 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 	}
 	_, readErr := io.Copy(io.Discard, remote)
 	waitErr := cmd.Wait()
-	if exit, ok := waitErr.(*exec.ExitError); ok && exit.ExitCode() == 75 && profile != coreOnlyArchive {
-		return fmt.Errorf("backup interrupted. Photos recovery was not confirmed. Check access and the managed service before retrying")
+	if exit, ok := waitErr.(*exec.ExitError); ok && profile != coreOnlyArchive {
+		switch exit.ExitCode() {
+		case 76:
+			return fmt.Errorf("Photos was stopped by its owner. Start Photos before retrying this backup")
+		case 75:
+			return fmt.Errorf("backup interrupted. Photos recovery was not confirmed. Check access and the managed service before retrying")
+		}
 	}
 	if err != nil {
 		return err
