@@ -2,6 +2,9 @@ set -euo pipefail
 umask 077
 cd /opt/oikela-household
 test "$(cat operation)" = "$OIKELA_OPERATION"
+exec 8>.photos-control.lock
+flock -n 8
+[[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
 test "$(df -B1 --output=avail / | tail -1)" -ge 3000000000 || test -e compose.yaml
 # The official application images are pinned to their release manifest digests.
 if [ ! -e .env ]; then

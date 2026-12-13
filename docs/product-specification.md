@@ -1042,6 +1042,10 @@ The platform should:
 6. validate the resulting state;
 7. and notify the user only if meaningful action is required.
 
+For managed Photos, an explicit owner stop overrides automatic recovery,
+including during backup and after restart. Only a fresh owner start may
+release that stop. See the [owner decision](decisions/adr-photos-owner-stop.md).
+
 The normal user should receive:
 
 **“Your backup drive needs to be reconnected.”**

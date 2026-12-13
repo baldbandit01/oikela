@@ -1,0 +1,354 @@
+"""Synthetic guest. No Docker daemon, household or external network."""
+import hashlib
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+import io
+import os
+from pathlib import Path
+import signal
+import subprocess
+import tarfile
+import tempfile
+import time
+import unittest
+
+
+SCRIPT = (Path(__file__).parents[1] / "internal/resident/home_capture.sh").read_text()
+CONTAINER = "a" * 64
+DOCKER = r"""#!/bin/bash
+set -eu
+echo "$*" >>events
+case "$*" in
+  *"ps -a -q immich-server") cat container;;
+  inspect*RestartPolicy*) cat policy;;
+  inspect*StartedAt*) echo "$(cat state) $(cat generation)";;
+  inspect*) cat state;;
+  "update --restart="*)
+    test "$3" = "$(cat container)"
+    test ! -e update-failed
+    echo "${2#--restart=}" >policy;;
+  "stop -t 20 "*)
+    test "$4" = "$(cat container)"
+    echo exited >state
+    if test -e ambiguous; then exit 1; fi;;
+  "start "*)
+    test "$2" = "$(cat container)"
+    if test -e unavailable; then exit 1; fi
+    if test -e fail-once; then rm fail-once; exit 1; fi
+    echo running >state;;
+  *"pg_dump -U postgres"*)
+    if test -e broken; then exit 1; fi
+    if test -e stall; then touch paused; while test -e stall; do sleep 0.1; done; fi
+    echo PGDMP;;
+  *"pg_dump -U zitadel"*) echo PGDMP;;
+  *"pg_restore --list") grep -q PGDMP;;
+  *) exit 2;;
+esac
+"""
+
+
+class CaptureContinuity(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.script = SCRIPT
+        for prefix in ["/opt", "/var/tmp", "/etc/systemd/system",
+                       "/var/lib/docker/volumes/oikela-identity_bootstrap/_data"]:
+            self.script = self.script.replace(prefix, temp.name)
+        self.home = self.root / "oikela-household"
+        self.home.mkdir()
+        for name in ("compose.yaml compose.access.yaml .env .photos-admin.json "
+                     "photos-config.json oauth-ca.pem library/old identity/compose.yaml "
+                     "identity/.env identity/routes.yaml identity/ca.pem identity/tls.pem "
+                     "identity/tls.key ../login-client.pat ../oikela-home-portal/config.json "
+                     "../oikela-home-portal/oikela ../oikela-home-portal.service").split():
+            self.write(name, "original")
+        for name in ["operation", "../oikela-home-portal/operation"]:
+            self.write(name, "workload")
+        self.write("state", "running")
+        self.write("container", CONTAINER)
+        self.write("policy", "always")
+        self.write("generation", "first")
+        self.write("docker", DOCKER).chmod(0o700)
+        self.write("curl", '#!/bin/bash\ngrep -q running state && echo pong\n').chmod(0o700)
+        self.write("../unrelated", "preserve")
+
+    def write(self, name, value=""):
+        path = self.home / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_text(value)
+        return path
+
+    def start(self, profile="core-with-photos-v1"):
+        return subprocess.Popen(
+            ["bash", "-c", self.script], cwd=self.home, start_new_session=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=dict(PATH=f"{self.home}:/usr/bin:/bin", OIKELA_WORKLOAD="workload",
+                     OIKELA_CAPTURE="b"*24, OIKELA_ARCHIVE_PROFILE=profile))
+
+    def run_capture(self, profile="core-with-photos-v1", success=True):
+        with self.start(profile) as proc:
+            data, error = proc.communicate(timeout=15)
+            self.assertEqual(proc.returncode == 0, success, error)
+            if success:
+                with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                    return {f.name: archive.extractfile(f).read()
+                            for f in archive if f.isfile()}
+
+    def wait_for(self, condition):
+        end = time.monotonic() + 8
+        while not condition():
+            if time.monotonic() >= end:
+                self.fail("guest state did not converge")
+            time.sleep(.02)
+
+    def member_fixture(self):
+        home = self.home
+
+        class Member(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.headers.get("Authorization") != "Bearer synthetic":
+                    self.send_error(401)
+                    return
+                if self.path == "/core":
+                    data = (home / "identity/routes.yaml").read_bytes()
+                elif self.path == "/new" and (home / "state").read_text().strip() == "running":
+                    data = (home / "library/new").read_bytes()
+                else:
+                    self.send_error(503)
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(data)
+
+        server = HTTPServer(("127.0.0.1", 0), Member)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def read(path, auth=True):
+            client = HTTPConnection(*server.server_address, timeout=2)
+            try:
+                headers = {"Authorization": "Bearer synthetic"} if auth else {}
+                client.request("GET", path, headers=headers)
+                response = client.getresponse()
+                return response.status, response.read()
+            finally:
+                client.close()
+        return read
+
+    def test_worker_group_loss(self):
+        read = self.member_fixture()
+        a = self.run_capture()
+        self.write("library/new", "Saturday")
+        stall = self.write("stall")
+        self.write("fail-once")
+        started = time.monotonic()
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.assertEqual((self.home / "state").read_text().strip(), "exited")
+                self.assertEqual(read("/core"), (200, b"original"))
+                self.assertEqual(read("/new")[0], 503)
+                intent = self.home / ".backup-resume"
+                self.assertEqual(intent.read_text().splitlines(),
+                                 ["workload", "b"*24, CONTAINER, "running first", "stop-and-resume"])
+                self.run_capture(success=False)
+            finally:
+                lost = time.monotonic()
+                os.killpg(worker.pid, signal.SIGKILL)
+                worker.communicate(timeout=12)
+        self.wait_for(lambda: (self.home / "state").read_text().strip() == "running")
+        self.wait_for(lambda: not list(self.root.glob("oikela-capture.*")))
+        self.assertFalse((self.home / ".backup-resume").exists())
+        self.assertEqual((self.root / "unrelated").read_text(), "preserve")
+        self.assertEqual(read("/new", False)[0], 401)
+        self.assertEqual(read("/new"), (200, b"Saturday"))
+        recovered = time.monotonic()
+        self.assertLess(recovered - lost, 120)
+        if os.getenv("OIKELA_TIMING"):
+            print(f"Synthetic capture through authenticated read {recovered-started:.3f}s, "
+                  f"worker loss through read {recovered-lost:.3f}s, pipe EOF with no lease wait")
+        self.assertNotIn("library/new", a)
+        self.assertEqual(a["library/old"], b"original")
+        stall.unlink()
+        c = self.run_capture()
+        for key, expected in [("library/old", b"original"), ("library/new", b"Saturday")]:
+            self.assertEqual(hashlib.sha256(c[key]).digest(), hashlib.sha256(expected).digest())
+
+    def test_replacement_upgrade_and_later_owner_stop(self):
+        for field, value in [("container", "d"*64), ("generation", "new-start"),
+                             ("operation", "replacement")]:
+            with self.subTest(field=field):
+                self.write("state", "running")
+                self.write("container", CONTAINER)
+                self.write("operation", "workload")
+                self.write("generation", "first")
+                self.write("events")
+                self.write("stall")
+                (self.home / "paused").unlink(missing_ok=True)
+                with self.start() as worker:
+                    try:
+                        self.wait_for((self.home / "paused").exists)
+                        self.write(field, value)
+                    finally:
+                        os.killpg(worker.pid, signal.SIGKILL)
+                        worker.communicate(timeout=12)
+                self.wait_for(lambda: not list(self.root.glob("oikela-capture.*")))
+                self.assertNotIn("start ", (self.home / "events").read_text())
+
+    def test_failed_recovery_is_distinct(self):
+        self.write("unavailable")
+        with self.start() as worker:
+            worker.communicate(timeout=12)
+            self.assertEqual(worker.returncode, 75)
+        self.assertEqual((self.home / "state").read_text().strip(), "exited")
+
+        self.assertIn(CONTAINER, (self.home / ".backup-resume").read_text())
+        self.assert_core_after_failure()
+
+    def control(self, action, token="", success=True):
+        source = Path(__file__).parents[1] / "internal/resident/photos_owner.sh"
+        script = source.read_text().replace("/opt/oikela-household", str(self.home))
+        result = subprocess.run(
+            ["bash", "-s"], cwd=self.home, input=script, text=True,
+            capture_output=True, timeout=12,
+            env=dict(PATH=f"{self.home}:/usr/bin:/bin", OIKELA_WORKLOAD="workload",
+                     action=action, release=token, expected=CONTAINER))
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return result.stdout.split()
+
+    def test_durable_stop_during_pause(self):
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.control("stop")
+                server, token, state = self.control("status")
+                self.assertEqual((server, state), (CONTAINER, "stopped"))
+                self.control("start", token, success=False)
+            finally:
+                os.killpg(worker.pid, signal.SIGKILL)
+                worker.communicate(timeout=12)
+        stall.unlink()
+        self.wait_for(lambda: not list(self.root.glob("oikela-capture.*")))
+        self.assertNotIn("start ", (self.home / "events").read_text())
+        # A new process reads durable intent. Model daemon boot from policy.
+        self.assertEqual((self.home / "policy").read_text().strip(), "no")
+        self.run_capture(success=False)
+        self.assertEqual(self.control("status"), [CONTAINER, token, "stopped"])
+        self.control("stop")
+        fresh = self.control("status")[1]
+        self.assertNotEqual(fresh, token)
+        self.control("start", token, success=False)
+        self.write("unavailable")
+        self.control("start", fresh, success=False)
+        self.assertEqual(self.control("status")[2], "stopped")
+        (self.home / "unavailable").unlink()
+        self.control("start", fresh)
+        self.assertEqual((self.home / "policy").read_text().strip(), "always")
+        self.assertEqual(self.control("status"), [CONTAINER, "none", "available"])
+        self.run_capture()
+
+    def test_stop_fences_normal_completion(self):
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.control("stop")
+            finally:
+                stall.unlink()
+                worker.communicate(timeout=12)
+            self.assertEqual(worker.returncode, 76)
+        self.assertEqual(self.control("status")[2], "stopped")
+        self.assert_core_after_failure()
+
+    def test_incomplete_stop_and_replacement(self):
+        broken = self.write("update-failed")
+        self.control("stop", success=False)
+        self.assertEqual(self.control("status")[2], "pending")
+        self.run_capture(success=False)
+        broken.unlink()
+        self.control("stop")
+        token = self.control("status")[1]
+        self.write("container", "d"*64)
+        self.control("start", token, success=False)
+        self.control("stop", success=False)
+        self.assertNotIn("start ", (self.home / "events").read_text())
+
+    def test_damaged_intent_never_grants_restart(self):
+        self.write(".photos-owner-stop", "truncated")
+        self.control("status", success=False)
+        self.control("start", "a"*32, success=False)
+        self.run_capture(success=False)
+        self.assertNotIn("start ", (self.home / "events").read_text())
+        self.assertNotIn("stop -t", (self.home / "events").read_text())
+
+    def test_setup_retry_respects_owner_stop(self):
+        self.control("stop")
+        for name in ("prepare.sh", "connect.sh"):
+            source = Path(__file__).parents[1] / "internal/photos" / name
+            script = source.read_text().replace("/opt/oikela-household", str(self.home))
+            # Only execute the prefix before the first application mutation.
+            prefix = script.split("if [ ! -e", 1)[0]
+            self.assertIn("photos-owner-stop", prefix)
+            result = subprocess.run(["bash", "-c", prefix], cwd=self.home,
+                                    env=dict(PATH="/usr/bin:/bin", OIKELA_OPERATION="workload"))
+            self.assertNotEqual(result.returncode, 0)
+
+    def test_owner_stop(self):
+        self.write("state", "exited")
+        self.run_capture(success=False)
+        self.assertNotIn("start ", (self.home / "events").read_text())
+
+    def test_guard_timeout_denies_late_success(self):
+        # Shorten only the clock for the synthetic lease. The original
+        # producer remains alive after the guard has recovered the service.
+        self.script = self.script.replace("read -r -t 2700", "read -r -t 1")
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.wait_for(lambda: (self.home / "state").read_text().strip() == "running")
+                self.assertIsNone(worker.poll())
+                self.wait_for(lambda: not (self.home / ".backup-resume").exists())
+                self.run_capture(success=False)
+            finally:
+                stall.unlink()
+                worker.communicate(timeout=12)
+            self.assertNotEqual(worker.returncode, 0)
+
+    def test_ambiguous_stop(self):
+        self.write("ambiguous")
+        self.run_capture(success=False)
+        self.assertEqual((self.home / "state").read_text().strip(), "running")
+
+    def test_explicit_core_after_photos_failure(self):
+        self.write("broken")
+        self.run_capture(success=False)
+        self.assert_core_after_failure()
+
+    def test_storage_failure(self):
+        (self.home / "library").rename(self.home / "missing")
+        self.run_capture(success=False)
+        self.assert_core_after_failure()
+
+    def test_unresponsive_photos(self):
+        self.write("curl", "#!/bin/bash\nexit 1\n").chmod(0o700)
+        self.write("sleep", "#!/bin/bash\nexit 0\n").chmod(0o700)
+        self.run_capture(success=False)
+        self.assert_core_after_failure()
+
+    def assert_core_after_failure(self):
+        self.write("identity/routes.yaml", "new config")
+        self.write("events")
+        core = self.run_capture("core-v1")
+        self.assertEqual(core["identity/routes.yaml"], b"new config")
+        self.assertNotIn("photos.dump", core)
+        self.assertNotIn("immich", (self.home / "events").read_text())

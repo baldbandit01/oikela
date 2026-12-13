@@ -16,7 +16,9 @@ const householdBackupRetry = 30 * time.Minute
 
 type householdProtection struct {
 	Window, Pending    captureWindow
-	IncludesPhotos     bool `json:"-"`
+	Control            photoControl `json:"-"`
+	ServiceDetail      string       `json:"-"`
+	IncludesPhotos     bool         `json:"-"`
 	CaptureID          string
 	Status, Detail     string
 	Receipt            backup.Receipt
@@ -151,6 +153,18 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	protection.IncludesPhotos = !op.Plan.CoreOnly || (view.State.HomePhotos != nil && view.State.HomePhotos.Status == "ready")
+	// Service changes belong to the resident owner route. A separate
+	// management listener must opt into its own route and origin checks.
+	if protection.IncludesPhotos && r.TLS == nil && photosOwner(access, r) {
+		control, err := p.controlPhotos(r.Context(), "status", "", "")
+		if err != nil {
+			control.Status = "unknown"
+		}
+		protection.Control = control
+	}
+	if protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
+		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
+	}
 	model := struct {
 		Header                      homeHeader
 		Protection                  *householdProtection

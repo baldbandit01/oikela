@@ -523,6 +523,41 @@ factor alongside TOTP. Verify lost-phone and messaging-outage recovery before
 enabling it. For administrator sign-in, prefer an authenticator app or
 security key, with the independently recoverable Oikela local login retained.
 
+## Interrupted Photos capture
+
+Sign in with the permanent household owner account on the resident setup
+connection. In **Household protection**, choose **Stop Photos** to keep
+Photos off for everyone, including during a backup pause. Reload the page
+after a connection error. Wait for confirmation that Photos is stopped.
+An unconfirmed request may have reached the guest. Retry the stop if needed.
+Use **Start Photos** after the capture ends to restore automatic restart.
+Confirm sign-in and run a fresh backup. A service start does not protect
+new content. See the [owner-stop decision](decisions/adr-photos-owner-stop.md).
+
+The guest stores the workload, exact container and a fresh stop identifier
+in a private file. A managed stop disables Docker restart and confirms the
+container exited. A later stop invalidates older start forms. An owner
+start restores the managed restart policy. A replacement container or
+damaged record needs investigation. A direct Docker stop while the server
+is already paused cannot express this durable choice.
+
+During a combined capture the guest holds the backup lock and records the
+running Photos container, start generation, workload and capture in a private
+`.backup-resume` file before stopping it. A separate local process watches
+the capture pipe. Worker loss closes the pipe. The guard also times out
+after 45 minutes. It rechecks identity before restarting the same container.
+It never starts a previously stopped service or a replacement by name.
+
+After interruption, Protection checks the reviewed Photos HTTPS address
+and sign-in settings separately from the selected backup. A local ping
+only checks responsiveness. Confirm a member can sign in and
+open an original, then check the selected receipt separately. If recovery
+fails, inspect the recorded service and owner intent before retrying.
+Do not use a surviving intent file as automatic restart authorization after
+a reboot. Docker's restart policy governs boot. If both worker and guard
+are lost, check the service and owner control before taking action.
+The synthetic drill does not qualify real guest reboot or sign-in behavior.
+
 ## Replacement recovery drill
 
 The Protection page offers a recovery receipt from the latest verified snapshot.
