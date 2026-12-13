@@ -77,6 +77,11 @@ trigger, worker or real Ready transition is activated by this proposal.
 
 ## Proposed live protocol
 
+This section describes the human Ready route. The approved future
+[delegated route](../decisions/adr-bounded-delegation.md) needs a distinct
+authenticated mandate and work record at step 1. Steps 2–6 still apply.
+Keep both routes paused. Never feed a delegated record into the human verifier.
+
 Use a retained private transactional ledger and a supported managed executor.
 Authenticate the human owner separately from the engineering principal.
 The current GitHub connector acts under the owner’s login; checking that login

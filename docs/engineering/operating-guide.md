@@ -9,6 +9,10 @@ unattended real dispatch. The pilot remains paused.
 
 ## Owner workflow
 
+[Bounded A/B delegation](../decisions/adr-bounded-delegation.md) is approved
+in principle only. Until its separate activation, step 3 is the sole proposed
+dispatch authorization route. No issue is grandfathered into delegated Ready.
+
 1. Review the outcome, original acceptance criteria, dependencies, complexity
    and any Class C/D decisions. Recommended priority is advice, not authority.
 2. Let engineering refine independently. Resolve only the affected consequential
