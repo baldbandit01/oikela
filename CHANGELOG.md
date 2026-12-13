@@ -4,6 +4,8 @@
 
 - Keep engineering integrations off the browser and document Issue-based dispatch alternatives that do not require Projects access. Live dispatch remains paused.
 
+- Show when a backup was captured separately from when its archive was checked. Delayed checks no longer postpone a fresh backup. Keep the previous receipt on interruption.
+
 - Require a continuous minimum household ownership demonstration before household-scale Photo Import qualification, while preserving protected zero-app setup and independent synthetic importer experiments.
 
 - Guard the Photos pause during a backup against capture worker loss. Retry startup only for the original running container and report unconfirmed recovery.

@@ -184,7 +184,18 @@ func (p *providerControl) captureHousehold(ctx context.Context, job providerJob,
 		return backup.Receipt{}, err
 	}
 	defer client.Close()
-	return client.Capture(ctx, id, series, func(w io.Writer) error { return p.streamHouseholdCapture(ctx, w, job, id, verifier, profile) }, func(r io.Reader) error {
+	return client.Capture(ctx, id, series, func(w io.Writer) error {
+		// Only a new producer may replace the pending interval. A reconciliation
+		// that finds an existing snapshot skips this callback entirely.
+		if err := p.recordWindow(id, captureWindow{}); err != nil {
+			return err
+		}
+		start := time.Now().UTC()
+		if err := p.streamHouseholdCapture(ctx, w, job, id, verifier, profile); err != nil {
+			return err
+		}
+		return p.recordWindow(id, captureWindow{start, time.Now().UTC()})
+	}, func(r io.Reader) error {
 		return verifyHouseholdArchiveProfile(r, id, verifier, identity.Clients.PortalID != "", profile)
 	})
 }
