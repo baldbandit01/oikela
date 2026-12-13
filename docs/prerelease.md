@@ -20,6 +20,10 @@ install or configure a server until the existing enrollment approval.
 
 ## Download once
 
+For a reproducible example, open [v0.4.0-alpha.2](https://github.com/baldbandit01/oikela/releases/tag/v0.4.0-alpha.2).
+This is a fixed example. For another version use its own assets and hashes.
+
+
 1. Open [Releases](https://github.com/baldbandit01/oikela/releases) in your
    browser. Sign in if the project is private. Open the exact permanent
    release associated with a successful [Candidate qualification run](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml).
@@ -42,6 +46,13 @@ On Linux, in Downloads:
 sha256sum ./oikela-setup-linux-amd64
 ```
 
+Compare the full output against the reviewed v0.4.0-alpha.2 Setup digests.
+
+| File | SHA-256 |
+| --- | --- |
+| `Oikela-Setup.exe` | `1a30b825e83bcc81d2dfc1f91cba993ca5455788ffbab1654a8c4120f0418b2b` |
+| `oikela-setup-linux-amd64` | `a7958c5a3157cf6dea0007d0b25b94869c57601fec9e46c9722631b6f487cc13` |
+
 Follow your organization's execution policy. Setup currently has no OS
 publisher signature; do not disable policy, TLS validation or security
 software to launch it. Signing and public package-catalog distribution are
@@ -56,7 +67,8 @@ chmod u+x ./oikela-setup-linux-amd64
 ./oikela-setup-linux-amd64
 ```
 
-Choose **Stable**, **Experimental**, or **Exact version** at the prompt.
+Choose **Exact version** and enter `v0.4.0-alpha.2` for this example.
+Choose **Experimental** for the newest alpha. No stable release exists yet.
 Stable is the default and stops if no stable release exists. Experimental
 selects the highest published numeric alpha on the active 0.4.0 line;
 `prerelease` remains a command-line alias. Exact selection also supports
@@ -79,15 +91,11 @@ For repeatable commands, choose one below. Add `-private` for private access,
 kit without enrollment. The equivalent Linux program accepts the same flags.
 
 ```powershell
-.\Oikela-Setup.exe -channel experimental -private
-.\Oikela-Setup.exe -channel stable -public
-.\Oikela-Setup.exe -channel v0.3.0-rc.1 -private -verify-only
+.\Oikela-Setup.exe -channel v0.4.0-alpha.2 -private -verify-only
 ```
 
 ```sh
-./oikela-setup-linux-amd64 -channel experimental -private
-./oikela-setup-linux-amd64 -channel stable -public
-./oikela-setup-linux-amd64 -channel v0.3.0-rc.1 -private -verify-only
+./oikela-setup-linux-amd64 -channel v0.4.0-alpha.2 -private -verify-only
 ```
 
 ## Continue and recover

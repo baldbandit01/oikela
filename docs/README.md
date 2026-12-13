@@ -4,7 +4,11 @@ Start with the [local preview](operator-preview.md) if you want to see the
 interface. Use [implementation status](status.md) for current capabilities and
 qualification, and the [roadmap](roadmap.md) for future development sequence.
 
-## Household operators
+## Technical evaluators
+
+Start with [experimental downloads and verification](prerelease.md). The
+household guides describe a disposable test site. Keep the original setup
+computer available throughout enrollment.
 
 | Task | Guide |
 | --- | --- |

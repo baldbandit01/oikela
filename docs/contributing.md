@@ -2,8 +2,8 @@
 
 Oikela development belongs on the [GitHub repository](https://github.com/baldbandit01/oikela).
 `main` is the integrated branch. Read the [contribution policy](../CONTRIBUTING.md)
-and [requirements](requirements.md) before changing behavior. The [roadmap](roadmap.md)
-holds development priorities. Use [implementation status](status.md) and the
+and [requirements](requirements.md) before changing behavior. Use [Issues](https://github.com/baldbandit01/oikela/issues) for current priorities
+and the [roadmap](roadmap.md) for milestone dependencies. Use [implementation status](status.md) and the
 linked qualification records to understand what already works.
 
 Check [sign-off and assignment evidence](../CONTRIBUTING.md#contributions-and-sign-off) for each contribution before opening the PR.
