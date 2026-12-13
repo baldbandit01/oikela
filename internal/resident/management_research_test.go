@@ -23,6 +23,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -289,9 +290,10 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	last := backup.Receipt{SnapshotID: "synthetic-first-restore", SHA256: strings.Repeat("a", 64)}
 	p.state.HomePreparation = &homePreparation{Plan: homePreparationPlan{Home: homeIntent{Name: "Synthetic Home", Owner: "Alex", Domain: domain}, CoreOnly: true},
 		Status: "complete", Phase: "complete", Receipt: last, AccessVerifiedAt: now, RecoveryVerifiedAt: now, SetupRetiredAt: now, BackupVerifiedAt: now}
-	p.state.HomeBackup = &homeBackupOperation{Phase: "verified", ID: "synthetic-destination"}
+	p.state.HomeBackup = &homeBackupOperation{Phase: "verified", ID: strings.Repeat("b", 24)}
 	p.state.Job = &providerJob{}
-	p.state.HomeProtection = &householdProtection{Status: "verified", Receipt: last, VerifiedAt: now, NextAt: now.Add(time.Hour)}
+	window := captureWindow{Start: now.Add(-26 * time.Hour), End: now.Add(-25 * time.Hour)}
+	p.state.HomeProtection = verifiedProtection(last, window, now)
 	if err := p.save(); err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +430,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		t.Fatal("OIDC callback replay accepted")
 	}
 	r, body = researchSend(t, second, "GET", origin+"/home/protection", "", nil)
-	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Most recent verified backup") {
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Most recent verified backup") || !strings.Contains(body, "A fresh backup is due") || !strings.Contains(body, window.Start.Format("2 Jan 2006, 15:04:05 UTC")) {
 		t.Fatal("owner could not manage from the independent device")
 	}
 	changedLink := link
@@ -571,6 +573,14 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	if r.StatusCode != http.StatusSeeOther || p.view("", nil).State.HomeProtection.CaptureID != capture {
 		t.Fatal("retry did not preserve the interrupted backup identity")
 	}
+	if source := os.Getenv("OIKELA_TEST_KOPIA"); source != "" {
+		verifyManagementRetry(t, p, m.access, source, capture)
+		r, receiptBody = researchSend(t, third, "GET", origin+"/home/protection/recovery-receipt", "", nil)
+		fresh := p.view("", nil).State.HomeProtection
+		if r.StatusCode != http.StatusOK || !strings.Contains(receiptBody, fresh.Receipt.SnapshotID) || !strings.Contains(receiptBody, "CaptureInterval") {
+			t.Fatal("new receipt not visible to owner")
+		}
+	}
 	r, _ = researchSend(t, third, "POST", origin+"/auth/logout", origin, url.Values{"csrf": {m.csrf}})
 	if r.StatusCode != http.StatusSeeOther {
 		t.Fatal("owner could not sign out of management")
@@ -674,4 +684,65 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		t.Fatal("missing or unsafe sign-in attribution")
 	}
 	t.Log("Preserved local rescue after restart with both the management endpoint and identity service stopped.")
+}
+
+// Retry the same scheduled operation with a real disposable repository.
+// Substitute the guest producer with a small controller-only archive. This
+// verifies byte recovery and receipt continuity, not a working home restore.
+func verifyManagementRetry(t *testing.T, p *providerControl, access *identityAccess, source, capture string) {
+	t.Helper()
+	dir := t.TempDir()
+	tool, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "kopia-"+backup.Version), tool, 0700); err != nil {
+		t.Fatal(err)
+	}
+	binary, err := backup.EnsureBinary(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const password = "synthetic-lake-retry-only"
+	cmd := exec.CommandContext(t.Context(), binary, "--config-file="+filepath.Join(dir, "repository.config"), "--no-use-keyring", "--no-persist-credentials", "--disable-file-logging", "--no-progress", "repository", "create", "filesystem", "--path="+filepath.Join(dir, "objects"), "--no-check-for-updates", "--no-enable-actions")
+	cmd.Env = append(os.Environ(), "KOPIA_PASSWORD="+password, "XDG_CACHE_HOME="+dir, "XDG_CONFIG_HOME="+dir, "KOPIA_LOG_DIR="+dir)
+	if err = cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	client, err := backup.NewClient(binary, dir, backup.Binding{Password: password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	expected, err := os.ReadFile(filepath.Join(p.dir, providerStateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := t.TempDir()
+	err = p.scheduleBackup(access, true, time.Now, func(ctx context.Context, _ providerJob, _ homeBackupOperation, id, series, _ string, profile householdArchiveProfile) (backup.Receipt, error) {
+		if id != capture || profile == coreWithPhotosArchive {
+			return backup.Receipt{}, fmt.Errorf("wrong operation or profile")
+		}
+		return client.Capture(ctx, id, series, func(w io.Writer) error {
+			start := time.Now().UTC()
+			archive := tar.NewWriter(w)
+			if err := writeCaptureEntry(archive, "controller/"+providerStateFile, expected); err != nil {
+				return err
+			}
+			if err := archive.Close(); err != nil {
+				return err
+			}
+			return p.recordWindow(id, captureWindow{start, time.Now().UTC()})
+		}, func(r io.Reader) error { return extractRecovery(r, restored) })
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.jobs.Wait()
+	h := p.view("", nil).State.HomeProtection
+	actual, err := os.ReadFile(filepath.Join(restored, "controller", providerStateFile))
+	if err != nil || !bytes.Equal(actual, expected) || h.Status != "verified" || h.CaptureID != "" || h.Receipt.SnapshotID == "" || !h.Window.known(h.VerifiedAt) {
+		t.Fatalf("retry failed: %v %s", err, h.Detail)
+	}
+	t.Log("Recovered the same interrupted operation with pinned Kopia, compared restored controller bytes and recorded the capture interval.")
 }
