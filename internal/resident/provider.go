@@ -178,6 +178,7 @@ type providerControl struct {
 	credentials  *providerCredentials
 	draft        *providerDraft
 	running      bool
+	attempt      *backupAttempt
 	fatal        error
 	ctx          context.Context
 	cancel       context.CancelFunc

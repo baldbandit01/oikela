@@ -645,11 +645,15 @@
   {{template "dd-home-header" .Header}}
   <main class="dd-main dd-setup">
     <section class="dd-panel">
-      <div class="dd-intro"><h1>Household protection</h1><p>Oikela backs up your photos, sign-in and home settings every day.</p></div>
+      <div class="dd-intro"><h1>Household protection</h1><p>Daily backup of sign-in and home settings{{if .Protection.IncludesPhotos}} and Photos{{end}}.</p></div>
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
-      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. Your last verified copy is still available. Oikela will try again at {{.Next}}.</p>{{end}}
-      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home. Photos may briefly pause.</p>{{end}}
-      <div class="dd-status-list"><div><span>Most recent verified backup</span><strong>{{.Verified}}</strong></div><div><span>Next automatic backup</span><span>{{.Next}}</span></div></div>
+      {{if .Protection.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
+      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.IncludesPhotos}} Check whether you can open Photos. If unavailable, seek service recovery help.{{end}} Retry when ready.</p>{{end}}
+      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time.{{end}}</p>{{end}}
+      <p>Most recent verified backup</p>
+      <p><strong>{{.Protection.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
+      <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div><div><span>Next scheduled attempt</span><span>{{.Next}}</span></div></div>
+      <p>This checks the archive. It does not test signing in to restored apps.</p>
       {{if eq .Protection.Status "interrupted"}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
       <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
       <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>

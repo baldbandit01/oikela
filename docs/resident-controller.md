@@ -533,6 +533,14 @@ independently available in protected storage, along with the owner's recovery
 password. The receipt contains the snapshot identifier, archive SHA-256, and
 verification time. It does not contain a secret or grant repository access.
 
+New receipts also bound capture with controller UTC start and end times.
+Changes during that interval may be missing. Later changes are excluded.
+Readback checks the archive, not a working application or current repository
+availability. Keep earlier receipts. If capture time is unknown, including
+for older receipts, a new backup is due. The daily interval starts at the
+beginning of capture. An interrupted attempt retries after 30 minutes.
+Check access separately and use **Back up now** once the cause is resolved.
+
 On a replacement Linux AMD64 system, the engineering recovery entry point is:
 
 ```sh

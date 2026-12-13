@@ -43,7 +43,8 @@ type homePreparation struct {
 	Plan                                                 homePreparationPlan
 	Status, Phase, Detail                                string
 	Updated                                              time.Time
-	CaptureID                                            string         `json:",omitempty"`
+	CaptureID                                            string `json:",omitempty"`
+	Window                                               captureWindow
 	Receipt                                              backup.Receipt `json:",omitempty"`
 	BackupVerifiedAt                                     time.Time      `json:",omitempty"`
 	AccessVerifiedAt, RecoveryVerifiedAt, SetupRetiredAt time.Time
@@ -284,7 +285,15 @@ func (p *providerControl) serveHomeWelcome(w http.ResponseWriter, r *http.Reques
 	}
 	warning := view.State.HomeCertificateIssue
 	if warning == "" && view.State.HomeProtection != nil && view.State.HomeProtection.Status == "interrupted" {
-		warning = "The latest backup needs attention. Your last verified copy is still available."
+		warning = "Backup interrupted. Check protection before relying on the previous copy."
+	} else if warning == "" {
+		h := view.State.HomeProtection
+		if h == nil {
+			h = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
+		}
+		if h.Due() {
+			warning = "A fresh backup is due. Check protection for the last capture date."
+		}
 	}
 	model := struct {
 		Header                      homeHeader
