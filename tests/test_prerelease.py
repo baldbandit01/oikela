@@ -37,6 +37,20 @@ class Policy(unittest.TestCase):
         with self.assertRaises(SystemExit):
             rc.notes("0.4.0")
 
+    def test_reserved_draft(self):
+        previous = ["v0.4.0-alpha.2"]
+        self.assertEqual(rc.allocate(previous, []), "v0.4.0-alpha.4")
+        old = dict(tag_name=rc.RESERVED, draft=True, prerelease=True, id=480250566,
+                   target_commitish="c4d99a41b24275d1fa109405b5ce77ac5a8261c0", assets=[], body="")
+        for tags, releases in ((previous, [old]), ([rc.RESERVED], []), ([], [old, old])):
+            with self.assertRaises(SystemExit):
+                rc.allocate(tags, releases)
+        with patch.object(rc, "draft_fingerprint", return_value=
+                          "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273"):
+            self.assertEqual(rc.allocate(previous, [old]), "v0.4.0-alpha.4")
+            with self.assertRaises(SystemExit):
+                rc.allocate(previous, [old, dict(old, tag_name="v0.4.0-alpha.4", target_commitish="wrong")])
+
     def test_private_main_only(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
                         GITHUB_REF="refs/heads/main"), patch.object(rc, "RUN", "1"), patch.object(
