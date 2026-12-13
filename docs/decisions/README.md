@@ -72,8 +72,8 @@ See [roadmap](../roadmap.md#explicitly-later--candidate-work).
 
 The [Lake Test](adr-lake-test.md) is binding across enrollment, management and
 all providers. Separate private HTTPS with narrow management routes and
-independent loopback rescue is accepted. Public administration is advanced
-research, excluded from normal onboarding. Remaining decisions concern
+independent loopback rescue is accepted. Choose installer reachability separately from household access
+after setup. Keep administration private by default. Remaining decisions concern
 bootstrap trust, pre-controller state and server/private-connectivity authority;
 do not seek reapproval of the accepted direction.
 

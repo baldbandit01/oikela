@@ -11,8 +11,8 @@ server/provider authority before mutation; replacement clients reconcile and
 resume without the original journal, keys, cookies or process. Preserve
 ownership proof, exact authorization, least privilege and target-side rollback.
 Provide separate private HTTPS management, guided private away connectivity,
-stable identities and independent loopback rescue. Public management is not
-an ordinary setup option. The early durable authority and pairing/provider
+stable identities and independent loopback rescue. Separate opt-in public installer access
+from the household’s ongoing access and administrator permissions. The early durable authority and pairing/provider
 contracts remain under investigation; the product is not yet compliant.
 
 ## Use Go for the product control plane

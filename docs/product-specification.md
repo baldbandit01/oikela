@@ -2411,8 +2411,9 @@ Support physical infrastructure-console and separate-workstation installation,
 including infrastructure elsewhere. Guide private HTTPS discovery and explicit
 private device connectivity without manual tunnels, routes or topology knowledge.
 Preserve service identities across local/remote access and independent loopback
-technical recovery. Public management is advanced research, excluded from
-ordinary onboarding. Trusted HTTPS never means bypassing browser warnings.
+technical recovery. Offer explicit internet setup at the command line.
+Independently offer local, private away and signed-in public web access
+for the household after setup. Trusted HTTPS never means bypassing browser warnings.
 
 Prove permanent loss of all original-client files, keys, cookies and processes
 at every significant enrollment stage, immediately after onboarding and during
