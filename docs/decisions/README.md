@@ -11,6 +11,7 @@ approval source/date, validation and supersession.
 
 | Decision | Evidence / scope | Alternatives and implications |
 |---|---|---|
+| Minimum household ownership before household-scale Photo Import | [Accepted ADR](adr-minimum-household-ownership.md), direct Class C owner approval 2026-12-12; demonstration remains open in #70. | Adds a narrow continuous ownership gate before household-scale M5 qualification; preserves isolated importer experiments and full M4–M7 obligations. |
 | Private prereleases | [Accepted ADR](adr-private-prereleases.md), owner decision 2026-12-12. | Governance v4 supersedes automatic RC issuance with private alpha distribution. Stable publication retains individual approval. |
 | Authorized project development | [Accepted ADR](adr-authorized-development.md), owner amendment effective 2026-12-12. | Retain external DCO certification and document assignment evidence for direct agent work. |
 | Core household readiness and onboarding refinement | [Accepted ADR](adr-onboarding-refinement.md); owner assignment and explicit confirmation 2026-12-09. | Supersedes Photos-required setup and public-domain-ownership implication, preserves security/protection and the five-stage design; provider strategies remain open. |

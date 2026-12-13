@@ -80,6 +80,24 @@ and [decision record](decisions/adr-onboarding-refinement.md).
 | F-SETUP-LAKE | Binding owner decision 2026-12-12: discard all original-client state at every significant enrollment checkpoint, immediately after onboarding and during routine use; a fresh authorized phone resumes the same server-owned operation without duplicate/orphan resources or weakened ownership. Both console and workstation/hosted-server scenarios, every provider. See [The Lake Test](decisions/adr-lake-test.md) and [qualification matrix](controller-enrollment-lab.md#the-lake-test). |
 | N-DEV-LIFECYCLE | Reproduce scenarios from preserved evidence/configuration, scoped disposable environment reset and teardown including operation-owned resources, no orphans, no unrelated changes. |
 
+## Minimum ownership qualification sequence (owner approved 2026-12-12)
+
+The [accepted decision](decisions/adr-minimum-household-ownership.md) sequences
+existing requirements without replacing their full acceptance intent. Actual
+continuous evidence remains open in
+[#70](https://github.com/baldbandit01/oikela/issues/70), separate from decision
+[#71](https://github.com/baldbandit01/oikela/issues/71). Use the
+[qualification protocol](household-ownership-qualification.md).
+
+| Existing IDs | Required observation in this earlier journey |
+|---|---|
+| F-SETUP-CORE | Protected zero-app completion, independent recovery and trusted clean-device management after installer/tunnel closure; retain next-day return. |
+| F-SETUP-APPS | Install Photos afterward, keeping the completed core independent of optional application failure. |
+| F-PEOPLE | Grant ordinary member access, deny administration, revoke existing session/new sign-in/old share-link server access, and repeat denial after restore. |
+| R-CONFIGREC-001, R-BACKUP-002 | Independently recover a working home on clean replacement resources from a verified post-revocation point; make a new change and verify a new backup. Distinguish capture and verification times. |
+| R-EXIT-001 | Export the known original from the restored system, open it outside Oikela and match its independently held digest; document omissions. Full exit remains separate. |
+| F-IMPORT | Require this demonstration before household-scale #44 qualification; retain M4/#43 and matching qualified external app/runner/processor revisions. Disposable synthetic experiments remain independently available under existing authority, with sources read-only. |
+
 **R-WORKSTATION-001 — Non-negotiable, owner decision 2026-12-12:** no essential
 operational state, credential or recovery material may exist exclusively on
 the installation workstation, even before the controller exists. Verified owners

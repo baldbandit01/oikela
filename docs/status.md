@@ -4,6 +4,17 @@
 
 The [v0.2.20 lineage](baseline-transition.md) continues through historical [RC1](https://github.com/baldbandit01/oikela/releases/tag/v0.3.0-rc.1). Check [candidate runs](https://github.com/baldbandit01/oikela/actions/workflows/candidate.yml) for each version’s publication and Linux and Windows retrieval results. Staged launcher tests and simulated service recovery do not establish full native enrollment, real systemd recovery or household acceptance. See the [roadmap](roadmap.md) and [requirements](requirements.md).
 
+The [minimum ownership sequencing decision](decisions/adr-minimum-household-ownership.md)
+is accepted as of 2026-12-12. The continuous
+[qualification #70](https://github.com/baldbandit01/oikela/issues/70) remains open:
+independent clean-device management, member revocation surviving working
+replacement restore, independent original export and a fresh verified backup
+have not been demonstrated together by this reconciliation. Household-scale
+Photo Import #44 now requires that evidence in addition to M4/#43 and matching
+qualified importer revisions. Disposable synthetic importer experiments remain
+independent under existing authority. See the
+[protocol](household-ownership-qualification.md); no live drill or migration ran.
+
 **Lake Test gap:** the binding [workstation-independence requirement](decisions/adr-lake-test.md)
 applies during enrollment as well as ongoing management. The current native
 installer keeps essential enrollment records and a connection key on its

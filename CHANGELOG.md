@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep engineering integrations off the browser and document Issue-based dispatch alternatives that do not require Projects access. Live dispatch remains paused.
+
+- Require a continuous minimum household ownership demonstration before household-scale Photo Import qualification, while preserving protected zero-app setup and independent synthetic importer experiments.
+
+- Establish a traced GitHub backlog and a paused engineering pilot with private, provider-independent evidence tools and reproducible scorecards.
+
 - Adopt The Lake Test as a binding, provider-independent requirement from
   enrollment onward. Reconcile specification, requirements, backlog and loss
   qualification; record the current workstation-only enrollment gap.

@@ -51,7 +51,7 @@ no live infrastructure, public exposure or release.
 
 ## Reconciliation and current gap
 
-The [specification](../product-specification.md#appendix-f--the-lake-test),
+The [specification](../product-specification.md#appendix-g--the-lake-test),
 [requirements](../requirements.md), [qualification matrix](../controller-enrollment-lab.md#the-lake-test)
 and [issue #88](https://github.com/baldbandit01/oikela/issues/88) govern the
 requirement. Backlog links #15, #23, #24, #13, #40, #59 and #63 preserve the
