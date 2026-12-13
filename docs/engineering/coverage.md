@@ -2,7 +2,7 @@
 
 Reconciled December 12, 2026 against initial main `3346226d1b02b913e23bc581b2d08711711e2b2d`, then installer integration `dc7c7ea13eaab178137403b02444603a3d177308`. Snapshot UTC: `2026-12-12T09:37:06.222532Z`. Current operational work lives in [GitHub index #14](https://github.com/baldbandit01/oikela/issues/14).
 
-38 register IDs have linked operational coverage. The current approved-scope denominator is 37; R-HOSTED-001 remains a covered future principle outside the active delivery denominator. Multiple issue links describe complementary slices, never extra requirements. No orphaned registered ID was found.
+The [Lake Test decision](../decisions/adr-lake-test.md) adds two IDs to the original 38. All 40 register IDs have linked operational coverage. The active scope covers 39 because R-HOSTED-001 remains a future principle. Multiple issue links describe complementary slices, never extra requirements. No orphaned registered ID was found.
 
 This assessment does not equate a code path, passing fixture, historical lab run or published alpha with full requirement acceptance. Partial implementation evidence is preserved in issue references. This pilot inventory starts with zero full-requirement implementation/acceptance certifications: no full household lifecycle was requalified by this engineering assignment. Existing narrow implementation remains useful evidence, not absent work.
 
@@ -19,6 +19,7 @@ This assessment does not equate a code path, passing fixture, historical lab run
 | R-REMOTE-001 | [#30](https://github.com/baldbandit01/oikela/issues/30), [#31](https://github.com/baldbandit01/oikela/issues/31), [#43](https://github.com/baldbandit01/oikela/issues/43), [#60](https://github.com/baldbandit01/oikela/issues/60) |
 | R-PORTABILITY-001 | [#45](https://github.com/baldbandit01/oikela/issues/45), [#46](https://github.com/baldbandit01/oikela/issues/46), [#51](https://github.com/baldbandit01/oikela/issues/51) |
 | R-PROVIDER-001 | [#38](https://github.com/baldbandit01/oikela/issues/38), [#42](https://github.com/baldbandit01/oikela/issues/42), [#44](https://github.com/baldbandit01/oikela/issues/44), [#45](https://github.com/baldbandit01/oikela/issues/45), [#46](https://github.com/baldbandit01/oikela/issues/46), [#51](https://github.com/baldbandit01/oikela/issues/51), [#60](https://github.com/baldbandit01/oikela/issues/60) |
+| R-WORKSTATION-001 | [#88](https://github.com/baldbandit01/oikela/issues/88), [#59](https://github.com/baldbandit01/oikela/issues/59), [#60](https://github.com/baldbandit01/oikela/issues/60), [#63](https://github.com/baldbandit01/oikela/issues/63) |
 | R-SUCCESSION-001 | [#36](https://github.com/baldbandit01/oikela/issues/36), [#39](https://github.com/baldbandit01/oikela/issues/39), [#62](https://github.com/baldbandit01/oikela/issues/62) |
 | R-EXIT-001 | [#26](https://github.com/baldbandit01/oikela/issues/26), [#42](https://github.com/baldbandit01/oikela/issues/42), [#44](https://github.com/baldbandit01/oikela/issues/44), [#45](https://github.com/baldbandit01/oikela/issues/45), [#54](https://github.com/baldbandit01/oikela/issues/54) |
 | R-HOSTED-001 | [#46](https://github.com/baldbandit01/oikela/issues/46), [#65](https://github.com/baldbandit01/oikela/issues/65) |
@@ -44,6 +45,7 @@ This assessment does not equate a code path, passing fixture, historical lab run
 | F-SETUP-ACCESS | [#27](https://github.com/baldbandit01/oikela/issues/27), [#30](https://github.com/baldbandit01/oikela/issues/30) |
 | F-SETUP-PROTECT | [#32](https://github.com/baldbandit01/oikela/issues/32), [#61](https://github.com/baldbandit01/oikela/issues/61) |
 | F-SETUP-APPS | [#43](https://github.com/baldbandit01/oikela/issues/43) |
+| F-SETUP-LAKE | [#88](https://github.com/baldbandit01/oikela/issues/88), [#23](https://github.com/baldbandit01/oikela/issues/23), [#24](https://github.com/baldbandit01/oikela/issues/24), [#13](https://github.com/baldbandit01/oikela/issues/13), [#40](https://github.com/baldbandit01/oikela/issues/40) |
 | F-SETUP-UX | [#52](https://github.com/baldbandit01/oikela/issues/52) |
 | N-DEV-LIFECYCLE | [#49](https://github.com/baldbandit01/oikela/issues/49), [#55](https://github.com/baldbandit01/oikela/issues/55) |
 
@@ -69,8 +71,7 @@ direct owner assignment. The [accepted ADR](../decisions/adr-minimum-household-o
 and [acceptance mapping](../requirements.md#minimum-ownership-qualification-sequence-owner-approved-2026-12-12)
 add #70's continuous journey to F-SETUP-CORE, F-SETUP-APPS, F-PEOPLE,
 R-BACKUP-002, R-CONFIGREC-001, R-EXIT-001 and F-IMPORT coverage. Existing owning
-issues and the 38-ID inventory remain; no new requirement ID or certification
-is inferred. #70 reuses #35/#38/#43 and narrow #45 evidence; #44 retains #43 and
+issues and the then-current 38-ID inventory were unchanged by #71. It conferred no certification. #70 reuses #35/#38/#43 and narrow #45 evidence; #44 retains #43 and
 adds #70 for household-scale qualification, leaving disposable importer
 experiments independent. #70 does not require #44. This
 reconciliation supplies documentation evidence only, not household acceptance.

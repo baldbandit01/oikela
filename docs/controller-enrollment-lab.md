@@ -2,7 +2,14 @@
 
 ## The Lake Test
 
-Run `bash tests/cloud-development.sh research-management` after the
+For the latest tagged walkthrough in this branch, see the
+[twelve resident checkpoints and Kopia retry](decisions/adr-durable-household-management-research.md#lake-test-follow-up-evidence).
+The following nine-case trace describes the earlier pinned revision.
+
+On main, `bash tests/cloud-development.sh verify` runs the coordinator
+and legacy failure cases. For the combined trace use the
+[isolated research revision](https://github.com/baldbandit01/oikela/tree/3126997961b1397ff5f896116deabc7bb0b84971).
+There, run `bash tests/cloud-development.sh research-management` after the
 [development setup](development.md). Read the trace in three parts.
 
 1. [Ten synthetic coordinator checkpoints](lake-coordinator-lab.md) cover
@@ -72,8 +79,7 @@ through the authenticated server ceremony. The HTTP/TLS/authorization exchanges
 are real; provisioning/checkpoint side effects are seeded and the server
 process is retained. It does not qualify native early enrollment or reboot.
 
-Run the ordinary suite and `bash tests/cloud-development.sh research-management`
-for the tagged protocol experiments. Use intended Android/iOS browsers and an
+The tagged protocol experiments are exclusive to the research revision. Use intended Android/iOS browsers and an
 ordinary nontechnical participant for mobile acceptance; desktop HTTP clients
 and a mobile viewport alone cannot establish supported phone usability.
 Record each row as passed, failed, blocked or untested and retain limitations.

@@ -5,9 +5,9 @@
 dependency; implement eligible reversible improvements and prepare an
 isolated executable experiment for consequential trust decisions. Material
 AI implementation and verification by Codex under this owner assignment.
-**Branches:** `fix/household-management-handoff` contains the reversible
-disclosure and reproducer. `research/durable-household-management` builds on
-it and contains this proposal and experiment. Neither changes `main`.
+**Scope:** [PR #110](https://github.com/baldbandit01/oikela/pull/110)
+separates the approved direction and negative tests from the tagged protocol
+in [PR #89](https://github.com/baldbandit01/oikela/pull/89).
 
 The contribution policy's A/B/C/D rules govern the work. The accepted
 [administrator access](adr-administrator-access-and-recovery.md),
@@ -201,8 +201,29 @@ before commits; no human certification or review is fabricated.
 
 The later owner decision extends workstation independence to enrollment, not
 only completed households. See the binding ADR and loss matrix. The research
-command now also runs nine resident-checkpoint loss cases and private-access
-choice/denial checks. The native preparation/resume functions have a negative
+command now includes the ten coordinator cases, five negative installer
+cases and twelve seeded resident checkpoints. Each replacement follows the
+actual server redirects to Connect, network, home, storage, Prepare or
+protection. Check the pending action during activation, access verification,
+recovery, first backup and retirement. A late Prepare refresh reaches
+Welcome without reopening setup routes. Test the separate Photos review
+through a fresh owner login without starting an installation.
+
+For the additional retry check, set `OIKELA_TEST_KOPIA` to the verified
+Kopia 0.23.1 executable before running `research-management`. The fixture
+checks the pinned binary and creates a disposable filesystem repository.
+A simulated old capture with recent verification still shows as overdue.
+After the real backup request stops at missing guest credentials, the
+scheduler retries the same capture ID with a controller-only producer.
+Kopia restores the provider record for byte comparison. The new receipt
+shows the capture interval separately from verification. This does not
+establish a working household restore or a next-day participant return.
+
+The private claim model assumes the owner has an independent random setup
+secret before claim. See the [handoff and exit analysis](adr-lake-test.md#proposed-handoff-for-59-pending-owner-decision).
+No installer supplies this prerequisite yet.
+
+The native preparation/resume functions have a negative
 reproducer of their client-only journal/key dependency. These are distinct
 results; green regression checks do not mean the complete product passes The
 Lake Test. Public-address binding is rejected and public management is absent

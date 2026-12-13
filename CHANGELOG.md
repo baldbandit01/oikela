@@ -13,18 +13,15 @@
 - Adopt The Lake Test as a binding, provider-independent requirement from
   enrollment onward. Reconcile specification, requirements, backlog and loss
   qualification; record the current workstation-only enrollment gap.
-- Research only: add reviewed private-address binding, outcome-based access
-  choices, independent owner proof at claim and pairing, read-only Photos
-  review after sign-in, and
-  separate confidential OIDC callback migration. No ordinary public option.
 
-- Explain the installer connection still required for household management,
-  app setup and manual backups after onboarding. Household services and the
-  resident automatic backup scheduler continue independently.
-- Research branch only: exercise a separate HTTPS management origin with
-  linked administrator sign-in, protection, backup requests, restart and
-  independent rescue. The experiment requires an explicit test build tag;
-  it adds no product listener, route or certificate-provider dependency.
+- Document the installer connection currently needed for manual management
+  and reproduce loss of the enrollment files and loopback connection.
+
+- Show the current installer connection limit in Welcome and the portal.
+  The isolated research build tests private HTTPS claim, owner proof,
+  guided continuation, protection, Photos review, sign-in and rescue.
+  Default builds have no new management listener.
+
 - Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
 
 - Select the current experimental alpha on Linux and Windows. Exact RC1 pins still work. Stable remains the default.
