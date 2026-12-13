@@ -261,6 +261,23 @@ esac
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertEqual(workflow.count("contents: write"), 1)
 
+    def test_public_and_fork_plans_never_enter_release_decisions(self):
+        for event, repository in (("push", rc.REPO), ("schedule", rc.REPO),
+                                  ("workflow_dispatch", rc.REPO), ("pull_request", rc.REPO),
+                                  ("push", "fixture/fork")):
+            with self.subTest(event=event, repository=repository), tempfile.TemporaryDirectory() as work, \
+                    patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=repository,
+                               GITHUB_OUTPUT=work+"/out"), patch.object(rc, "decision") as decision, \
+                    patch.object(rc, "api", return_value={"visibility": "public"}) as api:
+                rc.plan()
+                decision.assert_not_called()
+                if event == "pull_request" or repository != rc.REPO:
+                    api.assert_not_called()
+                else:
+                    api.assert_called_once_with("")
+                self.assertEqual(Path(work, "out").read_text().splitlines(),
+                                 ["mode=test", "version=0.4.0-alpha.1"])
+
     def test_setup_executable_verified_before_execution(self):
         verifier = script("verify_setup")
         payload = b"fixture executable"
