@@ -269,11 +269,9 @@ boot and static-network verification through the app.
 
 ## M1 guided setup
 
-This section records the guided setup development phase.
-The M1 resume assignment authorizes Direction D and the onboarding storyboard.
-The two Stitch archives supply reference screens for Claim, Connect, Make It
-Yours, Prepare and Welcome and for the subsequent unified household
-experience. The approved brand assets and tokens are served locally. The
+This historical M1 record describes Direction D and the approved onboarding
+storyboard. Claim, Connect, Make It Yours, Prepare and Welcome lead into
+the household experience. The approved brand assets and tokens are served locally. The
 resident controller shares a guided header and stage indicator across Claim and
 Connect.
 
@@ -371,16 +369,13 @@ paths. They need explicit resource ownership, a scoped plan, target-side
 confirmed rollback and independent recovery. The unconfigured-site path and
 comprehensive interruption and failure qualification remain open.
 
-Make It Yours, Prepare and Welcome need integrated identity, domain and DNS,
-backup, and deployable household capabilities before they can finish truthfully.
-The roadmap currently places distinct administrator qualification in M3a and
-the first protected household application in M4. Proposed sequencing is to
-keep M1 focused on verified site readiness, then validate those dependencies
-in the homeowner journey as their owning gates are implemented. This proposal
-keeps a saved infrastructure connection distinct from a usable digital home
-and requires an owner decision if dependent outcomes are moved between
-milestones. Nontechnical participant evidence and a fresh live M1 rehearsal
-are pending.
+At the [December 12 snapshot](https://github.com/baldbandit01/oikela/tree/ce4f33d),
+the M1 record described dependencies for later stages. The current
+[core journey](household.md#finish-household-setup) implements Make It Yours,
+Prepare and Welcome. A saved connection alone cannot establish readiness.
+Owner access, recovery and protection checks come before opening the home.
+Photos remains optional. See [qualification evidence](status.md) and
+[milestone gates](roadmap.md) for what remains to be demonstrated.
 
 ## Scope and decisions
 

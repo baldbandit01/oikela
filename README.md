@@ -2,23 +2,41 @@
 
 ![Oikela Soft Spiral and wordmark](brand/dist/logos/horizontal-color.svg)
 
-Oikela helps households run their own digital home. It brings independent
-applications together so people can sign in, use services such as a private
-photo library, and protect and recover their data without having to manage
-each application separately.
+**Your digital life. Effortlessly yours.**
 
-The goal is to make everyday use as approachable as a hosted service while
-keeping the household in control. Backup and recovery are part of setting
-up a home. People should be able to inspect, move, or leave their setup, and
-another authorized person should be able to take over if the original
-administrator is unavailable. The [product specification](docs/product-specification.md)
-explains those commitments and what it will take to meet them.
+A family photo should still be yours when you change phones, switch providers,
+or lose the computer that set everything up. Oikela is an open-source project
+to give households a digital home of their own, as easy to use as a hosted
+service, with a real choice about where their data lives.
+
+We want independent apps to feel like parts of one home. Sign in once, decide
+who can see the family library, and know when your photos were last protected.
+If a disk fails, you should be able to recover. If you prefer another service,
+take your originals with you. If the person who set things up is away, another
+authorized person should be able to take over from a phone.
+
+The tools to protect and recover your home should stay free, even if you
+never pay for hosting. [Our commitments](docs/product-constitution.md)
+and [product specification](docs/product-specification.md) explain why backup,
+recovery and the freedom to leave belong in the design from day one.
 
 ## What you can try today
 
-**Oikela is alpha.** Start with the [fictional local preview](docs/operator-preview.md). It needs no server, credentials or household data.
+**Oikela is in alpha.** The controller implements guided setup, owner sign-in,
+backup checks and optional Photos. [Results and limits](docs/status.md) describe
+which parts have run together on disposable systems. We still need to prove
+recovery after losing the setup computer, everyday phone administration and
+the full journey with household members.
 
-Only technical evaluators should try installation on disposable Proxmox infrastructure with synthetic data. [Tested profiles](docs/status.md) cover parts of setup, backup and restore. Native platforms, complete disaster recovery and household usability still need qualification. Do not rely on production safety or migration between experimental builds.
+- **Explore the interface.** The [developer preview](docs/operator-preview.md)
+  runs fictional scenarios in a browser. You need a Linux x86-64 checkout,
+  [build tools and network access for setup](docs/contributing.md#set-up-and-build),
+  and a free loopback port. No server or household credentials are needed.
+- **Evaluate an installation.** Start with the [verified download steps](docs/prerelease.md)
+  on Windows or Linux AMD64. Choose **Experimental** or an exact alpha.
+  There is no stable release. Enrollment needs a prepared disposable Proxmox
+  site, synthetic data, independent access and the original setup computer.
+  Keep real household data out of this experiment.
 
 ## Find your guide
 
@@ -29,7 +47,7 @@ Only technical evaluators should try installation on disposable Proxmox infrastr
 | Evaluate the design, security boundaries, or qualification evidence | [Documentation index](docs/README.md) |
 | Understand release packaging or the distribution transition | [Release maintainer guide](docs/releases.md) |
 
-GitHub is the development platform, with `main` as the integrated branch.
+Track current priorities in [GitHub Issues](https://github.com/baldbandit01/oikela/issues).
 GitHub Releases is the distribution channel. See the
 [qualification limits and staging options](docs/releases.md#distribution-transition)
 before attempting a download or upgrade.

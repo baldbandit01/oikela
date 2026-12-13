@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Separate the developer preview from experimental setup and document exact Setup checksums. Retire the completed design handoff and superseded logo studies.
+
 - Keep engineering integrations off the browser and document Issue-based dispatch alternatives that do not require Projects access. Live dispatch remains paused.
 
 - Show when a backup was captured separately from when its archive was checked. Delayed checks no longer postpone a fresh backup. Keep the previous receipt on interruption.

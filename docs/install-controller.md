@@ -7,15 +7,15 @@ The Linux archive includes this guide as `INSTALL.md`. Read linked guides in the
 ## Start on your computer
 
 Follow [Download and set up Oikela](prerelease.md). Download the standalone
-Windows or Linux setup program, verify it, and choose stable, experimental
-or an exact version. No repository checkout or development tools are needed.
+Windows or Linux setup program, verify it, and choose **Experimental**
+or an exact alpha. The default **Stable** has no release yet. No repository checkout or development tools are needed.
 The program checks prerequisites and retains verified files for recovery.
 The rest of this guide covers the current test-site preparation and advanced
 entry points. Download and verification are independent of the server provider.
 
 ## Choose and verify installer artifacts
 
-Follow the [download walkthrough](prerelease.md) for private builds. Stable is the default. Select an alpha deliberately or pin an exact tag. Verify the commit and checksums against the reviewed run before executing a launcher. Keep the kit for [offline use](#verify-and-stage-the-release). Never pipe a moving URL into a shell or copy GitHub credentials to a node. Use only verified launchers for public downloads.
+Keep the kit for [offline use](#verify-and-stage-the-release). Never pipe a moving URL into a shell or copy GitHub credentials to a node.
 
 ## Enrollment entry points
 
