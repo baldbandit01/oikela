@@ -40,9 +40,38 @@ F-SETUP-STATE/CORE/ACCESS, R-CONFIGREC-001, N-SEC, N-REPRO and N-ISOLATE.
 - Preserve independent loopback/console technical rescue during household
   DNS, TLS, identity or connectivity failure. Ordinary owner flows do not
   expose loopback addresses or manual SSH-forwarding instructions.
-- Public management is a separate **advanced research/deployment** topic,
-  excluded from ordinary onboarding. This later explicit clarification
-  supersedes the earlier suggestion of a normal public/private selection.
+
+## Choosing access at two different times
+
+Owner clarification, 2026-12-13. This replaces the blanket exclusion of a
+public option during onboarding. Oikela continuously records its own progress
+under household control, independently of the installing device. A household
+must be able to continue without an Oikela-operated service.
+
+1. **How will you open setup?** Keep private setup available. Offer an
+   explicit command-line choice to reach the installer over the internet,
+   including for a server in a data center. Never infer permission from
+   location, an address, or failed private access.
+2. **How will your household get home?** Offer home network only, private
+   access from approved devices away from home, and web access from anywhere
+   with sign-in. The last is the preferred experience for many households.
+   Let the owner choose independently of setup. Neither choice grants
+   administrator rights or automatically publishes Manage Home.
+
+For today's walkthrough use a domain the household controls for the public
+route. Private use still needs a path without buying a domain. Explore an
+automatic address through a replaceable provider. Before choosing one, show
+who renews it, what happens if that provider disappears, and how a family
+moves without losing sign-in. Assume no Oikela hosting, domain registration
+or traffic forwarding.
+
+**Offline rehearsal** — run `python3 tests/lab/access_walkthrough.py`.
+Try internet setup followed by home-only use, then try the reverse. The
+exercise proposes a temporary setup page that closes on expiry or completion.
+It simulates owner verification and a lost computer with a disposable record
+standing in for the server. It opens no connections. Real public setup needs
+separate review of ownership proof, expiry, shutdown and recovery on restart
+before deployment. The rehearsal does not qualify these protections.
 
 The accepted private-management direction and Lake Test need no reapproval.
 They do not select a namespace/CA/connectivity operator, a pre-controller
@@ -171,7 +200,7 @@ exit without the departed provider today.
 |---|---|
 | Durable pre-controller authority | Compare recoverable provider operation metadata with a minimal server coordinator. Prove write-ahead intent, ownership readback, concurrent-client serialization and reconstruction without any original client files. No mandatory hosted coordinator without a separate decision. |
 | Server-to-browser ownership proof | Verify which existing server/provider authority may pair a replacement browser to the same Oikela account. Define expiry, revocation, attribution, compromise and succession. The service-account prototype is evidence, not a universal trust mapping. |
-| Bootstrap namespace/certificate custody | Recommend an opaque stable assigned namespace and replaceable DNS-01 issuance, plus a connected user-domain option. Decide operator obligations, privacy/CT, costs, recovery and exit. Prove issuance/renewal without public management ingress. |
+| Bootstrap namespace/certificate custody | Start public walkthroughs with a household-controlled domain. Compare replaceable DNS-01 issuance and an optional assigned namespace. Decide operator obligations, privacy/CT, costs, recovery and exit. Prove issuance/renewal without public management ingress. |
 | Guided private connectivity | Select a replaceable enrollment/recovery contract after phone, hosted-server, lost-device and coordination-outage evidence. No manual routing, implicit public fallback or workstation relay. Approval is distinct from verified reachability. |
 
 These decisions concern how to meet the requirement, not whether it applies.
