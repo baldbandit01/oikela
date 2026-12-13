@@ -29,12 +29,12 @@ type identityLink struct {
 }
 
 type identityFlow struct {
-	link                 identityLink
-	linking              bool
-	nonce, verifier      string
-	expires              time.Time
-	photosReview         string
-	returnToPhotosReview bool
+	link                  identityLink
+	linking               bool
+	nonce, verifier       string
+	expires               time.Time
+	photosReview          string
+	managementDestination string
 }
 
 type loginSession struct {
@@ -223,7 +223,14 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 		a.mu.Unlock()
 		return fmt.Errorf("too many pending sign-in attempts")
 	}
-	a.flows[state] = identityFlow{link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview, returnToPhotosReview: a.researchOrigin != "" && r.URL.Path == "/home/photos/review"}
+	var destination string
+	if a.researchOrigin != "" {
+		switch r.URL.Path {
+		case "/home/photos/review", "/setup/welcome":
+			destination = r.URL.Path
+		}
+	}
+	a.flows[state] = identityFlow{link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview, managementDestination: destination}
 	a.mu.Unlock()
 	a.setCookie(w, "oikela_oidc", state, "/auth/callback", 30*60)
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
@@ -314,8 +321,8 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 		return err
 	}
 	destination := "/proxmox"
-	if flow.returnToPhotosReview {
-		destination = "/home/photos/review"
+	if flow.managementDestination != "" {
+		destination = flow.managementDestination
 	}
 	if householdPath != "" && a.isManagedOwner(flow.link) {
 		if ownerReady != nil && flow.linking {

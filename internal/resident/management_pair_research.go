@@ -151,7 +151,7 @@ func (m *managementResearch) serveServerPair(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "Could not record server authorization", http.StatusServiceUnavailable)
 		return
 	}
-	destination := "/setup"
+	destination := "/setup/resume"
 	if established {
 		destination = "/home/protection"
 	}

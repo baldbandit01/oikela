@@ -182,6 +182,12 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.serveServerPair(w, r, true)
 		return
 	}
+	// A polling Prepare page can outlive credential retirement. Send it
+	// through the completed-home boundary without reopening setup handlers.
+	if r.Method == http.MethodGet && (r.URL.Path == "/setup/prepare" || r.URL.Path == "/setup/resume") {
+		http.Redirect(w, r, "/setup/welcome", http.StatusSeeOther)
+		return
+	}
 	if r.URL.Path == "/home/photos/review" {
 		if r.Method != http.MethodGet || photosReview(view.State.HomePreparation) == "" {
 			http.NotFound(w, r)
@@ -225,6 +231,10 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	method := m.access.session(r)
 	if method != "OIDC" && method != "server recovery" {
 		if r.Method == http.MethodGet {
+			if r.URL.Path == "/setup/welcome" {
+				m.startOwner(w, r, current)
+				return
+			}
 			http.Redirect(w, r, "/auth/oidc", http.StatusSeeOther)
 		} else {
 			http.Error(w, "Owner administrator sign-in required", http.StatusUnauthorized)
@@ -237,7 +247,7 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		http.Redirect(w, r, m.home, http.StatusSeeOther)
+		m.provider.serveHomeWelcome(w, r, m.access)
 	case "/", "/proxmox":
 		if r.Method != http.MethodGet {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

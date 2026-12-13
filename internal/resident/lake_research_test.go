@@ -19,6 +19,7 @@ import (
 
 	"oikela/internal/backup"
 	"oikela/internal/household"
+	"oikela/internal/proxmox"
 )
 
 func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
@@ -32,7 +33,7 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 	roots.AppendCertsFromPEM([]byte(cert.CA))
 	// These are saved controller checkpoints, not a rehearsal of the guest
 	// creation/provider side effects before a resident controller exists.
-	for _, stage := range []string{"claim", "connect", "network", "owner-activation", "access-verification", "recovery", "backup", "complete", "normal-operation"} {
+	for _, stage := range []string{"claim", "connect", "network", "home", "storage", "owner-activation", "access-verification", "recovery", "backup", "retiring", "complete", "normal-operation"} {
 		t.Run(stage, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "server")
 			c := openFixture(t, dir)
@@ -42,7 +43,19 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer p.cancel()
-			p.state.Home = &homeIntent{Name: "Lake Test Home", Owner: "Alex", Domain: domain}
+			if stage != "claim" && stage != "connect" {
+				target := proxmox.EnrollmentTarget{Node: "fixture", VMID: 106, Zone: "zone", Bridge: "private", DiskStorage: "disks"}
+				p.credentials = &providerCredentials{Target: target}
+				if stage != "network" {
+					plan := proxmox.WorkloadPlan{Node: target.Node, VMID: target.VMID, Zone: target.Zone, Bridge: target.Bridge, Address: "192.0.2.106/24", Gateway: "192.0.2.1"}
+					p.state.Job = &providerJob{Status: "ready", Review: proxmox.WorkloadReview{Plan: plan, Digest: "fixture-review"}}
+					p.state.SiteReadiness = &siteReadiness{Ready: true, Target: target, Address: plan.Address, Input: readinessInput{Gateway: plan.Gateway}}
+					p.state.Home = &homeIntent{Name: "Lake Test Home", Owner: "Alex", Domain: domain, PrimaryStorage: target.DiskStorage, Access: "private"}
+					if stage != "home" {
+						p.state.HomeDNS = &homeDNSOperation{Domain: domain, Phase: "verified", VerifiedAt: time.Now().UTC()}
+					}
+				}
+			}
 			ownerPassword, err := secret()
 			if err != nil {
 				t.Fatal(err)
@@ -56,10 +69,19 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if stage != "claim" && stage != "connect" && stage != "network" {
+			if p.state.HomeDNS != nil && stage != "storage" {
+				p.state.HomeBackup = &homeBackupOperation{Phase: "verified", ID: "fixture-destination"}
+				plan, ok := p.view("", nil).preparationPlan()
+				if !ok {
+					t.Fatal("invalid seeded preparation")
+				}
 				now := time.Now().UTC()
-				op := &homePreparation{Plan: homePreparationPlan{Home: *p.state.Home, CoreOnly: true}, Status: "waiting", Phase: stage}
+				op := &homePreparation{Plan: plan, Status: "waiting", Phase: stage}
+				if stage == "backup" || stage == "retiring" {
+					op.Status = "interrupted"
+				}
 				if stage == "complete" || stage == "normal-operation" {
+					researchJSON(t, dir, householdIdentityFile, householdIdentity{Domain: domain, Clients: household.Clients{ControllerID: "native-client", Owner: "owner"}})
 					op.Status, op.Phase = "complete", "complete"
 					op.Receipt = backup.Receipt{SnapshotID: "synthetic-lake-receipt", SHA256: strings.Repeat("b", 64)}
 					op.AccessVerifiedAt, op.RecoveryVerifiedAt, op.SetupRetiredAt, op.BackupVerifiedAt = now, now, now, now
@@ -212,6 +234,7 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 				if r.StatusCode != http.StatusSeeOther {
 					t.Fatal("server-authorized replacement phone could not resume")
 				}
+				destination := r.Header.Get("Location")
 				audit, err := os.ReadFile(filepath.Join(dir, "administrator-access.jsonl"))
 				method := "local recovery"
 				if stage == "complete" || stage == "normal-operation" {
@@ -224,13 +247,46 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 				if r.StatusCode != http.StatusForbidden {
 					t.Fatal("one-time server authorization replayed")
 				}
-				path := "/proxmox"
-				if stage == "complete" || stage == "normal-operation" {
-					path = "/home/protection"
+				want := "/setup/prepare"
+				switch stage {
+				case "claim", "connect":
+					want = "/proxmox/setup/connect"
+				case "network":
+					want = "/setup"
+				case "home":
+					want = "/setup/home"
+				case "storage":
+					want = "/setup/storage"
+				case "complete", "normal-operation":
+					want = "/home/protection"
 				}
-				r, _ = researchSend(t, phone, "GET", origin+path, "", nil)
-				if r.StatusCode != http.StatusOK {
-					t.Fatal("replacement phone could not open the saved administrator state")
+				for hop := 0; hop < 4; hop++ {
+					if !strings.HasPrefix(destination, "/") || strings.HasPrefix(destination, "//") {
+						t.Fatal("invalid continuation")
+					}
+					r, body = researchSend(t, phone, "GET", origin+destination, "", nil)
+					if r.StatusCode != http.StatusSeeOther {
+						break
+					}
+					destination = r.Header.Get("Location")
+				}
+				if r.StatusCode != http.StatusOK || destination != want || !strings.Contains(body, "</html>") {
+					t.Fatalf("resume landed on %s (%d), want %s", destination, r.StatusCode, want)
+				}
+				t.Log("Replacement opened", destination)
+				marker := map[string]string{"owner-activation": "Activate your owner account", "access-verification": "Confirm your owner access", "recovery": "Set up independent recovery", "backup": "Retry protection", "retiring": "Retry protection"}[stage]
+				if !strings.Contains(body, marker) {
+					t.Fatal("missing next step", marker)
+				}
+				if stage == "complete" {
+					redirect, _ := researchSend(t, phone, "GET", origin+"/setup/prepare", "", nil)
+					if redirect.StatusCode != http.StatusSeeOther || redirect.Header.Get("Location") != "/setup/welcome" {
+						t.Fatal("Prepare lost Welcome after retirement")
+					}
+					welcome, page := researchSend(t, phone, "GET", origin+"/setup/welcome", "", nil)
+					if welcome.StatusCode != http.StatusOK || !strings.Contains(page, "Welcome to Lake Test Home") || !strings.Contains(page, "/home/photos/review") || strings.Contains(page, "original workstation") || strings.Contains(page, "/auth/settings") || strings.Contains(page, "/home/remote") {
+						t.Fatal("invalid private Welcome", welcome.StatusCode)
+					}
 				}
 			}
 			after, err := os.ReadFile(filepath.Join(dir, providerStateFile))
