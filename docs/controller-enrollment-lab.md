@@ -1,5 +1,86 @@
 # Enrollment and qualification
 
+## The Lake Test
+
+On main, `bash tests/cloud-development.sh verify` runs the coordinator
+and legacy failure cases. For the combined trace use the
+[isolated research revision](https://github.com/baldbandit01/oikela/tree/3126997961b1397ff5f896116deabc7bb0b84971).
+There, run `bash tests/cloud-development.sh research-management` after the
+[development setup](development.md). Read the trace in three parts.
+
+1. [Ten synthetic coordinator checkpoints](lake-coordinator-lab.md) cover
+   client loss and an ambiguous create. The five legacy installer cases
+   deliberately reproduce the missing workstation dependency.
+2. Nine seeded resident cases start at claim and continue through routine
+   use. The first client without the fixture CA fails at TLS. With explicitly
+   prepared trust, repeat claim after losing the response, deny code-only
+   access, and verify the permanent recovery transition. The receipt is seeded.
+3. The separate lifecycle test closes the installer, signs in again and
+   reads protection. Set up Photos returns through owner sign-in to a
+   read-only review. Backup stops at missing guest credentials and retry
+   retains the capture ID. Restart and namespace-loss rescue use local fixtures.
+
+These are separate experiments. They leave the [continuous household
+journey](household-ownership-qualification.md), clean-device trust, next-day
+return and the #35/#38/#43 prerequisites open. No #71 sequencing change.
+
+The binding [owner decision](decisions/adr-lake-test.md) and R-WORKSTATION-001 /
+F-SETUP-LAKE apply to **all providers**. Before each run, record exact candidate,
+provider and mobile/browser versions and separately authorize any live target.
+Run both physical infrastructure-console and separate-workstation scenarios,
+including a server elsewhere using explicitly authorized private connectivity.
+No computers are physically damaged.
+
+At every checkpoint, permanently discard the initiating client: stop its
+processes, remove its entire profile/enrollment directory, cookies, keys,
+local trust files and receipts, and make its networking unavailable. Do not
+copy essential material from it to the replacement. Use only independently
+authorized server access and independently retained owner recovery authority.
+Start a clean browser profile on another device. A reload or restart using
+the original files is insufficient. Keep server resources, immutable evidence
+and the original reviewed operation identity intact.
+
+| Loss checkpoint | Required survivor and resumed outcome | Current evidence |
+|---|---|---|
+| Before plan approval | Server/provider ownership discovery; no mutation before new verified approval | Architecture/adapter gap |
+| Approved, before first write | Server-owned reviewed intent, operation ID, allocation and recovery authority | Legacy candidate retains only client journal/key: fails |
+| Image verification/upload | Same checksum-bound artifact and staging ownership; reconcile incomplete transfer | Synthetic coordinator and legacy reproducer. Native loss test open |
+| Create accepted, response lost | Discover exact owned guest/task; never issue a second create on uncertainty | Synthetic task readback and stale retry denial. Native discovery open |
+| Provider task in progress | Durable task/result identity; independent status readback and same operation | Full native loss test open |
+| First boot and host trust | Trusted server/console readback; guided re-enrollment without old private key | Client key/host-trust dependency remains |
+| Private HTTPS/initial claim | Rediscover same trusted name; server-authorized new claim invalidates old code | Tagged HTTPS claim/claim-rotation fixture |
+| Connection/network setup | Same server journal; authenticated new browser opens the saved state | Tagged resident checkpoint fixture |
+| Owner activation/linking | Verify existing identity or complete the same operation; no email-based linking or duplicate account | Tagged authorization checkpoint; full provider side effects open |
+| Access verification/recovery | New authorized device; no browser-only proof or workstation-only recovery material | Tagged checkpoint; real phone and issuance open |
+| First backup/setup retirement | Preserve exact capture/receipt; never retire the only recoverable authorization | Tagged checkpoint plus separate existing archive tests; interrupted full first capture open |
+| Immediately after Welcome | Fresh phone sign-in, protection/receipt and new backup initiation after installer loss | Tagged management/OIDC/mutation fixture; full completed backup and mobile run open |
+| Normal operation/server restart | Same identity/name and persisted jobs; new sign-in, same interrupted-operation retry; independent rescue | Tagged lifecycle and Kopia rescue regression evidence; real infrastructure restart open |
+
+For **every** row also deny wrong-owner/household-only identities, expired and
+replayed codes, forged Host/forwarded headers and direct unauthenticated
+mutations. Verify no duplicate guest, orphaned staging/token/account or
+unattributed write; use independent provider/guest readback, not only UI state.
+Exercise simultaneous replacement clients, issuer/DNS/coordination outage,
+certificate expiry/renewal, interrupted callback migration and cleanup.
+Network membership never proves administration. A public fallback or TLS
+warning bypass is a failure.
+
+`TestLakeTestLegacyEnrollmentLosesItsOnlyJournalAndConnectionKey` invokes the
+real local preparation/resume functions with synthetic plans, deletes the
+client directory, and reproduces the early dependency without a provider
+write. Its expected failure is a **negative reproducer**, not compliance.
+`TestLakeTestResearchServerEnrollmentContinuation` deletes synthetic client
+profiles at nine seeded resident checkpoints and reauthorizes a fresh client
+through the authenticated server ceremony. The HTTP/TLS/authorization exchanges
+are real; provisioning/checkpoint side effects are seeded and the server
+process is retained. It does not qualify native early enrollment or reboot.
+
+The tagged protocol experiments are exclusive to the research revision. Use intended Android/iOS browsers and an
+ordinary nontechnical participant for mobile acceptance; desktop HTTP clients
+and a mobile viewport alone cannot establish supported phone usability.
+Record each row as passed, failed, blocked or untested and retain limitations.
+The complete product must remain unqualified until every applicable row passes.
+
 ## Repeatable local qualification
 
 | Layer | Procedure | Evidence |
