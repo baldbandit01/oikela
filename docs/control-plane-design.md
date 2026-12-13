@@ -2,6 +2,19 @@
 
 **Status:** Approved product architectural commitments. First-slice implementation preferences and acceptance gates are scoped to their stated workflows. Reference profiles and open decisions are in [architecture](architecture.md).
 
+## Installation workstation independence
+
+The binding [Lake Test](decisions/adr-lake-test.md), owner decision 2026-12-12,
+applies before the resident controller exists and across every provider.
+Persist discoverable reviewed intent and operation/resource identity on a
+server/provider authority before mutation; replacement clients reconcile and
+resume without the original journal, keys, cookies or process. Preserve
+ownership proof, exact authorization, least privilege and target-side rollback.
+Provide separate private HTTPS management, guided private away connectivity,
+stable identities and independent loopback rescue. Public management is not
+an ordinary setup option. The early durable authority and pairing/provider
+contracts remain under investigation; the product is not yet compliant.
+
 ## Use Go for the product control plane
 
 Go is the primary language for oikela's bootstrap, resident controller,

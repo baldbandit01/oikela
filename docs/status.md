@@ -15,6 +15,16 @@ qualified importer revisions. Disposable synthetic importer experiments remain
 independent under existing authority. See the
 [protocol](household-ownership-qualification.md); no live drill or migration ran.
 
+**Lake Test gap:** the binding [workstation-independence requirement](decisions/adr-lake-test.md)
+applies during enrollment as well as ongoing management. The current native
+installer keeps essential enrollment records and a connection key on its
+initiating computer and is not fully compliant. The isolated research build
+exercises private HTTPS claim, server-authorized resident checkpoint
+continuation and management/OIDC migration. It does not yet establish
+pre-controller recovery, automatic trusted bootstrap, guided remote device
+enrollment or actual mobile qualification. See the
+[stage matrix](controller-enrollment-lab.md#the-lake-test).
+
 | Component | Implemented or observed | Remaining |
 |---|---|---|
 | Offline foundation | Python planner, collector and preflight, synthetic inventories and the Ansible guest-baseline rehearsal. | General service apply and arbitrary topology support. Python and Ansible remain development or rehearsal tools. |
@@ -24,6 +34,7 @@ independent under existing authority. See the
 | Native managed networking | Scoped host worker, reviewed allocation, authenticated transport, exact operation replay, disposable VM attachment and target-local rollback after real reboot. Fresh managed household HTTPS and owner sign-in exercised. | Wider product network profiles and resource-isolation qualification. Verify exact intended paths and denial independently. |
 | Addressing and protection | Connected-domain ACME using a separate validation authority, renewal after restart in local fixtures, provider-assigned-address input, mounted encrypted backup and snapshot replay. | Full live delegated-address and automatically provisioned disk/NAS journeys. |
 | Private access | Isolated CGNAT carried actual household HTTPS, with scoped relay and enrolled device proof. Local access survived revocation and relay disablement. NetBird and Headscale/Tailscale were compared with Linux devices. | Native phones, hosted enrollment and lost-device recovery, current provider economics and operator experience. |
+| Ongoing household management | Portal management links and controller OIDC callbacks use the installer workstation's loopback tunnel. The controller and automatic backup scheduler continue independently. | Durable private HTTPS management from another authorized device after installer/workstation shutdown and infrastructure restart. Household portal sign-in alone does not supply this path. |
 | Optional Photos | Real post-onboarding install, sign-in, synthetic upload, independently verified archive, matching originals and databases. | Mobile capture, migration/import at scale, provider portability and clean replacement. External Photo Import remains an independent integration dependency. |
 | Brand and site | Approved Soft Spiral geometry, editable and production assets, design-system handoff and static site with historical browser/contrast QA. | Original onboarding/use exports, rights and distribution verification, and live hosting qualification. |
 

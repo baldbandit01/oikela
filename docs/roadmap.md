@@ -1,5 +1,15 @@
 # Roadmap
 
+The binding [Lake Test](decisions/adr-lake-test.md), owner decision 2026-12-12,
+is a cross-provider acceptance gate from enrollment onward, not a later
+convenience feature. [Issue #88](https://github.com/baldbandit01/oikela/issues/88)
+links early server-owned enrollment recovery to #23 (private management),
+#24 (continuation qualification), #13 (physical/mobile usability), #40
+(credentials) and #59/#63 (remaining trust/state contracts). This requirement
+does not activate dispatch or authorize live resources. Follow the
+[loss matrix](controller-enrollment-lab.md#the-lake-test) before claiming
+workstation-independent installation.
+
 Adopted 2026-12-02. [Strategy](product-strategy.md) owns capability
 priorities; [status](status.md) owns current evidence. These dependency gates leave schedules, releases and support commitments open.
 Use narrow vertical journeys without treating a partial demo as production.
