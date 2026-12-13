@@ -19,12 +19,26 @@ def paths(scope):
     if not isinstance(values, list) or not values:
         raise Ineligible("component locks required")
     for value in values:
-        if not isinstance(value, str) or (value != "*" and (value.startswith("/") or posixpath.normpath(value) != value or any(p in {"", ".", ".."} for p in value.split("/")) or any(c in value for c in "*?[]"))):
+        if value == "*":
+            continue
+        if (not isinstance(value, str) or value.startswith("/")
+                or posixpath.normpath(value) != value
+                or any(p in {"", ".", ".."} for p in value.split("/"))
+                or any(c in value for c in "*?[]\\:\x00")):
             raise Ineligible("locks must be explicit relative paths or global")
     return values
 
 
 def overlaps(left, right):
+    # Missing change inventory is different from a verified empty inventory.
+    for group in (left, right):
+        if not isinstance(group, (list, tuple)):
+            return True
+        if group:
+            try:
+                paths({"paths": list(group)})
+            except Ineligible:
+                return True
     return any(a == "*" or b == "*" or a == b or a.startswith(b + "/") or b.startswith(a + "/") for a in left for b in right)
 
 
@@ -67,7 +81,7 @@ class FixtureCoordinator:
         try:
             existing = self.db.execute("SELECT phase,execution_id,revoked FROM claims WHERE key=?", (key,)).fetchone()
             if existing:
-                if existing[2]:
+                if existing[2] != 0:
                     raise Ineligible("authorization withdrawn")
                 if existing[0] == "released":
                     raise Ineligible("finished cycle cannot be relaunched")
@@ -103,12 +117,34 @@ class FixtureCoordinator:
             if row[0] == "released":
                 self.db.execute("COMMIT")
                 return "released"
-            if result == "running" and (not execution_id or row[1] not in {None, execution_id}):
+            bound = row[1]
+            if execution_id is not None and (
+                not isinstance(execution_id, str) or not execution_id.strip()
+                or (bound is not None and execution_id != bound)
+            ):
                 raise Ineligible("executor identity mismatch")
-            # 'absent' is an authenticated exact-key executor result in the
-            # proposed adapter, never an age-based inference from this model.
-            phase = "released" if result in {"absent", "stopped", "accepted"} else "cancel-required" if row[2] else "in-progress" if result == "running" else "launch-unknown"
-            self.db.execute("UPDATE claims SET phase=?, execution_id=COALESCE(execution_id,?) WHERE key=?", (phase, execution_id, key))
+            # Only a running observation establishes a binding. An unknown
+            # observation cannot substitute an identity or free a slot.
+            if result == "running":
+                if execution_id is None:
+                    raise Ineligible("executor identity missing")
+                bound = execution_id
+            if result in {"stopped", "accepted"}:
+                if bound is None or execution_id != bound:
+                    raise Ineligible("terminal observation requires bound executor")
+                if result == "accepted" and row[2] != 0:
+                    raise Ineligible("withdrawn or unknown authority")
+                phase = "released"
+            elif result == "absent":
+                # Exact-key proof of a failed launch only, never proof of stop.
+                if bound is not None or execution_id is not None:
+                    raise Ineligible("require confirmed stop for known executor")
+                phase = "released"
+            elif row[2] != 0:
+                phase = "cancel-required"
+            else:
+                phase = "in-progress" if result == "running" else "launch-unknown"
+            self.db.execute("UPDATE claims SET phase=?, execution_id=? WHERE key=?", (phase, bound, key))
             self.db.execute("COMMIT")
             return phase
         except BaseException:

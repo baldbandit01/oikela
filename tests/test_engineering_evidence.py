@@ -308,10 +308,37 @@ class DispatchFixtureTests(unittest.TestCase):
             reopened.withdraw(first["key"])
             with self.assertRaises(Ineligible): self.claim()
             self.assertEqual(reopened.reconcile(first["key"], "unknown"), "cancel-required")
-            self.assertEqual(reopened.reconcile(first["key"], "stopped"), "released")
+            self.assertEqual(reopened.reconcile(first["key"], "stopped", "fixture-execution"), "released")
             with self.assertRaises(Ineligible): self.claim()
         finally:
             reopened.close()
+
+    def test_only_bound_execution_can_release_slot(self):
+        self.c.limit = 1
+        self.c.paused = False
+        key = self.claim()["key"]
+        self.c.reconcile(key, "unknown", "unconfirmed")
+        with self.assertRaises(Ineligible):
+            self.c.reconcile(key, "stopped", "unconfirmed")
+        self.c.reconcile(key, "running", "A")
+        self.c.withdraw(key)
+        for result, identity in (("stopped", "B"), ("stopped", None),
+                                 ("accepted", "B"), ("accepted", "A"),
+                                 ("absent", None), ("running", "B")):
+            with self.assertRaises(Ineligible):
+                self.c.reconcile(key, result, identity)
+            with self.assertRaises(Ineligible):
+                self.claim("B")
+        self.assertEqual(self.c.reconcile(key, "stopped", "A"), "released")
+        self.assertTrue(self.claim("B")["created"])
+
+    def test_failed_launch_and_valid_completion(self):
+        self.c.paused = False
+        key = self.claim()["key"]
+        self.assertEqual(self.c.reconcile(key, "absent"), "released")
+        key = self.claim("B")["key"]
+        self.c.reconcile(key, "running", "B")
+        self.assertEqual(self.c.reconcile(key, "accepted", "B"), "released")
 
     def test_atomic_two_assignment_limit_across_processes(self):
         with ProcessPoolExecutor(max_workers=4) as pool:

@@ -110,6 +110,13 @@ class ShadowDecisionTests(unittest.TestCase):
         ):
             self.check(expected, work, Grant(records=(fingerprint(vars(work)),)))
 
+    def test_ambiguous_locks_hold_even_with_free_slot(self):
+        for busy in (None, ("./internal/resident/home_schedule.go",),
+                     ("internal//resident",), ("a/../internal/resident",),
+                     (r"internal\resident",), ("",), (None,)):
+            self.check("hold", FRESHNESS, busy=busy)
+        self.check("candidate only", FRESHNESS, busy=("docs/status.md",))
+
     def test_lake_draft_conflicts(self):
         # Relevant subset of PR #89 at 8043b80. Recompute before real selection.
         busy = ("docs/status.md", "internal/resident/home_schedule.go",
@@ -157,7 +164,7 @@ class SingleSlotTests(unittest.TestCase):
                 return "duplicate" if key == token else "busy"
             if action == "record" and phase != "claimed":
                 return "blocked"
-            verdict = assess(work, Grant(revoked=bool(revoked)), now=now,
+            verdict = assess(work, Grant(revoked=(revoked != 0)), now=now,
                              available=review, dependencies=dependencies,
                              claims=(), busy=busy)
             if (version != current or budget < 1 or verdict != "candidate only"
@@ -196,6 +203,9 @@ class SingleSlotTests(unittest.TestCase):
         self.assertEqual(self.step("record"), "blocked")
         self.assertEqual(self.step("claim", FRESHNESS), "busy")
         self.assertEqual(self.state()[:2], ("reconcile", 0))
+
+    def test_unknown_revocation_after_claim(self):
+        self.assert_stopped("UPDATE state SET revoked=NULL")
 
     def test_revoked_after_claim(self):
         self.assert_stopped("UPDATE state SET revoked=1")
