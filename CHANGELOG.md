@@ -12,7 +12,8 @@
   enrollment onward. Reconcile specification, requirements, backlog and loss
   qualification; record the current workstation-only enrollment gap.
 - Research only: add reviewed private-address binding, outcome-based access
-  choices, secure initial claim, server-authorized browser continuation and
+  choices, independent owner proof at claim and pairing, read-only Photos
+  review after sign-in, and
   separate confidential OIDC callback migration. No ordinary public option.
 
 - Explain the installer connection still required for household management,

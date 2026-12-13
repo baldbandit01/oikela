@@ -171,7 +171,14 @@ func ServeManagementResearch(ctx context.Context, c *Controller, output io.Write
 		return err
 	}
 	rescueHandler := handlerWithIdentity(c, p, newIdentityAccess(c), rescueListener.Addr().String(), "", rescueCSRF, "", nil)
-	rescue := &http.Server{Handler: rescueHandler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second}
+	rescue := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Do not offer a weaker, parallel claim ceremony on the rescue listener.
+		if r.URL.Path == "/claim" {
+			http.NotFound(w, r)
+			return
+		}
+		rescueHandler.ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second}
 	server := &http.Server{Handler: m, TLSConfig: m.tls, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 30 * time.Second}
 	defer func() {
 		closing, cancel := context.WithTimeout(context.Background(), 5*time.Second)

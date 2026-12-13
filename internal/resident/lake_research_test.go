@@ -5,6 +5,7 @@ package resident
 import (
 	"bytes"
 	"crypto/x509"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -42,11 +43,15 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 			}
 			defer p.cancel()
 			p.state.Home = &homeIntent{Name: "Lake Test Home", Owner: "Alex", Domain: domain}
+			ownerPassword, err := secret()
+			if err != nil {
+				t.Fatal(err)
+			}
 			var originalClaim string
 			if stage == "claim" {
 				originalClaim, err = PrepareClaim(dir)
 			} else {
-				_, err = c.InitializeRecovery()
+				ownerPassword, err = c.InitializeRecovery()
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -69,7 +74,7 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			researchJSON(t, dir, managementResearchFile, managementResearchConfig{Origin: origin, Leaf: cert.Leaf, Key: cert.LeafKey, CA: cert.CA, BindAddress: "192.168.50.21:443"})
+			researchJSON(t, dir, managementResearchFile, managementResearchConfig{InitialOwnerDigest: claimDigest(ownerPassword), Origin: origin, Leaf: cert.Leaf, Key: cert.LeafKey, CA: cert.CA, BindAddress: "192.168.50.21:443"})
 			m, err := newManagementResearch(c, p)
 			if err != nil {
 				t.Fatal(err)
@@ -84,6 +89,19 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 			}
 			if err := os.WriteFile(filepath.Join(workstation, "profile"), []byte("discarded cookies, keys and local configuration"), 0600); err != nil {
 				t.Fatal(err)
+			}
+			if stage == "claim" {
+				unprepared := researchDevice(t, x509.NewCertPool(), map[string]string{"manage." + domain + ":443": s.Listener.Addr().String()})
+				resp, err := unprepared.Get(origin + "/claim")
+				if err == nil {
+					resp.Body.Close()
+					t.Fatal("untrusted device accepted fixture CA")
+				}
+				var unknown x509.UnknownAuthorityError
+				if !errors.As(err, &unknown) {
+					t.Fatal("expected missing trust root", err)
+				}
+				t.Log("First unassisted attempt stopped at CA trust. Remaining steps use an explicit fixture root.")
 			}
 			original := researchDevice(t, roots, map[string]string{"manage." + domain + ":443": s.Listener.Addr().String()})
 			response, err := original.Get(origin + "/claim")
@@ -116,15 +134,41 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 				t.Fatal("replacement device inherited workstation credentials")
 			}
 			if stage == "claim" {
-				r, _ := researchSend(t, phone, "POST", origin+"/claim", origin, url.Values{"code": {originalClaim}})
+				_, page := researchSend(t, phone, "GET", origin+"/claim", "", nil)
+				fields := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(page)
+				if len(fields) != 2 || !strings.Contains(page, `action="/claim"`) {
+					t.Fatal("missing private claim form")
+				}
+				form := url.Values{"csrf": {fields[1]}, "code": {originalClaim}, "password": {ownerPassword}}
+				r, _ := researchSend(t, phone, "POST", origin+"/claim", origin, form)
 				if r.StatusCode != http.StatusForbidden {
-					t.Fatal("lost workstation claim was not revoked")
+					t.Fatal("superseded claim worked")
 				}
-				r, _ = researchSend(t, phone, "POST", origin+"/claim", origin, url.Values{"code": {code[1]}})
-				if r.StatusCode != http.StatusOK {
-					t.Fatal("replacement phone could not claim through trusted private HTTPS")
+				form.Set("code", code[1])
+				form.Set("password", strings.Repeat("a", 64))
+				r, _ = researchSend(t, phone, "POST", origin+"/claim", origin, form)
+				if r.StatusCode != http.StatusForbidden {
+					t.Fatal("installer code alone claimed the home")
 				}
-			} else {
+				form.Set("password", ownerPassword)
+				r, _ = researchSend(t, phone, "POST", origin+"/claim", origin, form)
+				if r.StatusCode != http.StatusSeeOther {
+					t.Fatal("owner could not claim")
+				}
+				// Lose the response and the newly created session before first use.
+				phone.CloseIdleConnections()
+				phone = researchDevice(t, roots, map[string]string{"manage." + domain + ":443": s.Listener.Addr().String()})
+				r, _ = researchSend(t, phone, "POST", origin+"/claim", origin, form)
+				if r.StatusCode != http.StatusForbidden {
+					t.Fatal("claim replayed")
+				}
+				next, err := issueServerPairResearch(dir, origin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				code[1] = next
+			}
+			{
 				r, body := researchSend(t, phone, "GET", origin+"/auth/server-pair", "", nil)
 				csrf := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(body)
 				if r.StatusCode != http.StatusOK || len(csrf) != 2 {
@@ -136,11 +180,44 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 					t.Fatal("foreign-origin pairing accepted")
 				}
 				r, _ = researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, form)
+				if r.StatusCode != http.StatusForbidden {
+					t.Fatal("helper paired without owner proof")
+				}
+				form.Set("password", ownerPassword)
+				r, _ = researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, form)
+				if r.StatusCode != http.StatusForbidden {
+					t.Fatal("failed proof did not consume code")
+				}
+				next, err := issueServerPairResearch(dir, origin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				form.Set("code", next)
+				var expired serverPairResearch
+				if err := readPrivateJSON(dir, serverPairResearchFile, &expired); err != nil {
+					t.Fatal(err)
+				}
+				expired.Expires = time.Now().Add(-time.Minute)
+				researchJSON(t, dir, serverPairResearchFile, expired)
+				r, _ = researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, form)
+				if r.StatusCode != http.StatusForbidden {
+					t.Fatal("expired grant accepted")
+				}
+				next, err = issueServerPairResearch(dir, origin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				form.Set("code", next)
+				r, _ = researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, form)
 				if r.StatusCode != http.StatusSeeOther {
 					t.Fatal("server-authorized replacement phone could not resume")
 				}
 				audit, err := os.ReadFile(filepath.Join(dir, "administrator-access.jsonl"))
-				if err != nil || !strings.Contains(string(audit), `"method":"server recovery"`) || strings.Contains(string(audit), code[1]) {
+				method := "local recovery"
+				if stage == "complete" || stage == "normal-operation" {
+					method = "server recovery"
+				}
+				if err != nil || !strings.Contains(string(audit), `"method":"`+method+`"`) || strings.Contains(string(audit), next) || strings.Contains(string(audit), ownerPassword) {
 					t.Fatal("missing or unsafe server-authorization attribution")
 				}
 				r, _ = researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, form)
@@ -169,20 +246,47 @@ func TestLakeTestResearchServerEnrollmentContinuation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := atomicWrite(filepath.Join(dir, "recovery.sha256"), []byte(verifier)); err != nil {
+				op := p.state.HomePreparation
+				pending := pendingHomeRecovery{Verifier: verifier}
+				if p.retireSetupRecovery(m.access, pending, op) == nil {
+					t.Fatal("retired before backup verification")
+				}
+				oldCode, err := issueServerPairResearch(dir, origin)
+				if err != nil {
 					t.Fatal(err)
 				}
-				op := p.state.HomePreparation
-				op.Status, op.Phase = "complete", "complete"
 				now := time.Now().UTC()
 				op.Receipt = backup.Receipt{SnapshotID: "synthetic-retirement", SHA256: strings.Repeat("d", 64)}
-				op.AccessVerifiedAt, op.RecoveryVerifiedAt, op.SetupRetiredAt, op.BackupVerifiedAt = now, now, now, now
+				op.AccessVerifiedAt, op.RecoveryVerifiedAt, op.BackupVerifiedAt = now, now, now
+				if err := p.retireSetupRecovery(m.access, pending, op); err != nil {
+					t.Fatal(err)
+				}
+				op.Status, op.Phase, op.SetupRetiredAt = "complete", "complete", now
+				stale, _ := researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, url.Values{"csrf": {m.csrf}, "password": {"independently-retained-lake-recovery"}, "code": {oldCode}})
+				if stale.StatusCode != http.StatusForbidden {
+					t.Fatal("pre-retirement code authorized new credential")
+				}
 				if err := p.save(); err != nil {
 					t.Fatal(err)
 				}
 				r, _ := researchSend(t, phone, "GET", origin+"/home/protection", "", nil)
+				if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/auth/oidc" {
+					t.Fatal("setup session survived retirement")
+				}
+				pair := func(password string) int {
+					next, err := issueServerPairResearch(dir, origin)
+					if err != nil {
+						t.Fatal(err)
+					}
+					resp, _ := researchSend(t, phone, "POST", origin+"/auth/server-pair", origin, url.Values{"csrf": {m.csrf}, "password": {password}, "code": {next}})
+					return resp.StatusCode
+				}
+				if pair(ownerPassword) != http.StatusForbidden || pair("independently-retained-lake-recovery") != http.StatusSeeOther {
+					t.Fatal("recovery password transition failed")
+				}
+				r, _ = researchSend(t, phone, "GET", origin+"/home/protection", "", nil)
 				if r.StatusCode != http.StatusOK {
-					t.Fatal("private access did not survive setup credential retirement")
+					t.Fatal("permanent recovery failed")
 				}
 				r, _ = researchSend(t, phone, "GET", origin+"/auth/settings", "", nil)
 				if r.StatusCode != http.StatusNotFound {

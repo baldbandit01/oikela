@@ -230,7 +230,7 @@ func (p *providerControl) serveHomeOwner(w http.ResponseWriter, r *http.Request,
 		http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
 		return
 	}
-	if method != "local recovery" && !(method == "server recovery" && access.researchOrigin != "") {
+	if method != "local recovery" {
 		http.Error(w, "Resume setup to activate the owner account", http.StatusForbidden)
 		return
 	}

@@ -685,6 +685,10 @@
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="{{.URL}}">Open Photos</a></div>
       {{else if and .Operation (eq .Operation.Status "running")}}
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
+      {{else if .ReadOnly}}
+        <p>Photos adds a library on your household hardware and uses your owner account. You’ll need storage for the originals and a backup destination.</p>
+        <p>This is a review only. Installation requires a separate administrator connection. Your home works without Photos.</p>
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
       {{else if not .OwnerSession}}
         <p>Sign in as the household owner to manage Photos.</p>
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="/auth/oidc">Sign in as owner</a></div>

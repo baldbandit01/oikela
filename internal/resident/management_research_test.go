@@ -241,6 +241,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	if r.StatusCode != http.StatusSeeOther {
 		t.Fatal("fixture local setup sign-in failed")
 	}
+	var callbackDestination string
 	complete := func(client *http.Client, start *http.Response, expected int) string {
 		t.Helper()
 		if start.StatusCode != http.StatusSeeOther {
@@ -252,6 +253,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		}
 		callback := auth.Header.Get("Location")
 		response, _ := researchSend(t, client, "GET", callback, "", nil)
+		callbackDestination = response.Header.Get("Location")
 		if response.StatusCode != expected {
 			t.Fatalf("callback returned %d, expected %d", response.StatusCode, expected)
 		}
@@ -499,6 +501,23 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	subject = "owner"
 	mu.Unlock()
 
+	// Follow the zero-app portal destination through a fresh owner login.
+	visitor := newDevice()
+	before := p.view("", nil).State.HomePhotos
+	entry, _ := researchSend(t, visitor, "GET", origin+"/home/photos/review", "", nil)
+	complete(visitor, entry, http.StatusSeeOther)
+	if callbackDestination != "/home/photos/review" {
+		t.Fatal("sign-in lost Photos destination")
+	}
+	reviewPage, html := researchSend(t, visitor, "GET", origin+callbackDestination, "", nil)
+	if reviewPage.StatusCode != http.StatusOK || !strings.Contains(html, "This is a review only") || strings.Contains(html, `value="install"`) {
+		t.Fatal("missing read-only Photos destination")
+	}
+	post, _ := researchSend(t, visitor, "POST", origin+"/home/photos/review", origin, url.Values{"action": {"install"}, "csrf": {m.csrf}})
+	if post.StatusCode != http.StatusNotFound || before != nil || p.view("", nil).State.HomePhotos != nil {
+		t.Fatal("Photos review allowed installation")
+	}
+
 	// Exercise the real persisted backup request. With no guest credentials in
 	// this isolated fixture, capture fails closed before any external operation.
 	token := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(body)
@@ -618,6 +637,22 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	management.Close()
+	// Permanent namespace loss: a valid replacement certificate is insufficient
+	// to transfer an existing household's issuer and account bindings.
+	replacement, err := household.NewCertificate("manage.new.example.test", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedOrigin := config
+	changedOrigin.Origin = "https://manage.new.example.test"
+	changedOrigin.Leaf, changedOrigin.Key, changedOrigin.CA = replacement.Leaf, replacement.LeafKey, replacement.CA
+	researchJSON(t, dir, managementResearchFile, changedOrigin)
+	if _, err := newManagementResearch(c, p); err == nil {
+		t.Fatal("changed namespace silently adopted existing household")
+	}
+	if after, err := installerAccess.record(); err != nil || after != link {
+		t.Fatal("failed move changed owner binding")
+	}
 	if err := os.Remove(filepath.Join(dir, managementResearchFile)); err != nil {
 		t.Fatal(err)
 	}

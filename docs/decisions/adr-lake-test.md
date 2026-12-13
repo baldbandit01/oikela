@@ -100,7 +100,9 @@ The tagged research build exercises private-bind policy, initial HTTPS claim,
 server-authorized continuation at resident checkpoints, confidential-client
 OIDC migration, narrow management, denial, interruption and rescue. Its
 temporary pairing grant requires the authenticated service account's
-protected server filesystem and explicit confirmation. It does not reset
+protected server filesystem, explicit confirmation and independent owner
+proof at redemption. A helper who only holds the code cannot sign in.
+The prototype does not reset
 owner credentials or grant membership a new role. That exact pairing/account
 mapping is a **proposed trust mechanism**, requiring review before adoption.
 
@@ -108,6 +110,51 @@ Synthetic resident checkpoints are not native provider enrollment. The
 pre-controller loss cases, automatic publicly trusted bootstrap issuance,
 guided private connectivity provider and actual mobile usability remain open.
 The current full installer must not be advertised as Lake Test compliant.
+
+## Proposed handoff for #59, pending owner decision
+
+| Moment | Surviving authority and limit | What expires |
+|---|---|---|
+| Before controller | A verified infrastructure principal may continue the exact approved operation. No household administration. Compare [coordinator and provider metadata](../lake-coordinator-lab.md). | Stop when ownership is ambiguous. Retire creation grants after verified handoff. Provider revocation remains unproved. |
+| Claim pending | The server issues a 15-minute code. The owner enters it with an independent random setup secret already held off the workstation. Only its digest is preconfigured in the experiment. | Reissue replaces the code. Successful claim disables further claims even if its response disappears. |
+| Owner activation interrupted | A new pairing code and the current recovery password reopen saved setup. The existing local recovery path also requires that password. Preserve the recorded issuer and subject. | A pairing attempt consumes the code even on wrong password. Verified first backup and permanent recovery retire setup access. |
+| Established home | Use the linked owner sign-in, or a fresh server code plus permanent recovery password for limited recovery. Keep technical rescue independent. | Old setup sessions, codes and passwords cannot administer the completed home. No helper, email or membership promotion. |
+
+The server-code-only variant would let a helper return after handoff. A
+device-only credential could vanish with the first browser. Prefer an
+independent owner factor before accepting claim. The test prepositions a
+random 32-byte secret and its SHA-256 digest (`InitialOwnerDigest`), then
+clears that config field after claim. It does not implement factor delivery,
+succession or protection from a malicious host that can rewrite the service.
+Owner proof provisioning, loss of all factors and recovery delegation need
+#59/#62. State custody, credential rotation and rollback need #63. An older
+snapshot cannot prove later revocations. Keep uncertain access restricted
+pending verified history in the proposed #70 safety drill.
+
+## Permanent address loss for #60
+
+Prefer replaceable naming, certificate and connectivity adapters. Compare
+[address candidates](adr-household-addressing-candidates.md) and the
+[Linux device experiments](../private-access-comparison.md). Neither
+qualifies a phone. Do not require an Oikela relay or a domain purchase.
+
+| Profile | Temporary outage | Provider disappears permanently |
+|---|---|---|
+| Opaque delegated name, private DNS and DNS-01 | Local resolution and valid cached credentials can work until expiry. Parent DNS and CA availability govern renewal. Operator bears allocation, abuse and renewal costs. | Retaining a delegated name requires parent cooperation. Without it, use independent console recovery and a new trusted zone. An independently owned domain can move DNS if registration survives. |
+| Connectivity-provider name and TLS | Phone enrollment and provider routing may be needed even at home. Coordination loss may prevent adding devices. Client, relay and plan costs depend on operator. | Losing the account can remove both name and route. Rebuild private reachability independently before issuing a new name. Reusing the old name requires the departed provider. |
+
+Both public certificate profiles disclose labels in CT. Keep keys on the
+server and restrict validation credentials. Verify renewal before switching.
+On permanent loss, start from console recovery without the old DNS or issuer.
+Verify a replacement private route, new chain and address independently.
+Freeze external sign-in until owners can verify a mapping of every old
+issuer/subject to its existing local person, app account and permissions.
+Re-register callbacks, rotate grants, invalidate old sessions and verify
+member denial before resuming. Never map by email. The current username
+and issuer derive from the domain. The test rejects a valid new certificate
+for a different namespace, preserves the link and demonstrates rescue.
+There is no verified identity migration yet. Neither profile can promise
+exit without the departed provider today.
 
 ## Remaining consequential decisions
 

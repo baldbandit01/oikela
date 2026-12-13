@@ -25,7 +25,7 @@ func TestResearchPortalLinksExactHouseholdManagementOrigin(t *testing.T) {
 	w := httptest.NewRecorder()
 	p.render(w, true, "")
 	if body := w.Body.String(); !strings.Contains(body, `href="https://manage.home.example.test/home/protection"`) ||
-		strings.Contains(body, "127.0.0.1") || strings.Contains(body, `href="https://manage.home.example.test/home/photos"`) {
+		!strings.Contains(body, `href="https://manage.home.example.test/home/photos/review"`) || strings.Contains(body, "127.0.0.1") || strings.Contains(body, `href="https://manage.home.example.test/home/photos"`) {
 		t.Fatal("research portal lost the canonical link or exposed an unsupported management operation")
 	}
 	w = httptest.NewRecorder()

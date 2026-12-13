@@ -29,6 +29,7 @@ type managementResearchConfig struct {
 	Access                         string
 	AwayApproved                   bool
 	ManagementID, ManagementSecret string
+	InitialOwnerDigest             string
 }
 
 type managementResearch struct {
@@ -148,11 +149,19 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The saved home does not match this secure address; use independent recovery", http.StatusServiceUnavailable)
 		return
 	}
-	if r.URL.Path == "/auth/server-pair" {
-		m.serveServerPair(w, r)
-		return
-	}
+	pair := r.URL.Path == "/auth/server-pair"
 	if view.State.HomePreparation == nil || !view.State.HomePreparation.complete() {
+		m.mu.Lock()
+		wasReady := m.ready
+		m.mu.Unlock()
+		if wasReady {
+			http.Error(w, "Setup state changed. Use independent recovery.", http.StatusServiceUnavailable)
+			return
+		}
+		if pair || r.URL.Path == "/claim" {
+			m.serveServerPair(w, r, false)
+			return
+		}
 		m.bootstrap.ServeHTTP(w, r)
 		return
 	}
@@ -169,23 +178,34 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Administrator authorization changed; use independent recovery", http.StatusServiceUnavailable)
 		return
 	}
+	if pair {
+		m.serveServerPair(w, r, true)
+		return
+	}
+	if r.URL.Path == "/home/photos/review" {
+		if r.Method != http.MethodGet || photosReview(view.State.HomePreparation) == "" {
+			http.NotFound(w, r)
+			return
+		}
+		if m.access.session(r) != "OIDC" {
+			m.startOwner(w, r, current)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", homePhotosPage{
+			Header:    homeHeader{Name: view.State.HomePreparation.Plan.Home.Name, Status: "ready"},
+			Operation: view.State.HomePhotos, ReadOnly: true, URL: "https://photos." + view.State.HomePreparation.Plan.Home.Domain,
+		})
+		return
+	}
 	if r.Method == http.MethodGet {
 		switch r.URL.Path {
-		case "/brand/css/tokens.css", "/brand/fonts/outfit.woff2", "/brand/fonts/dm-sans.woff2", "/brand/logos/horizontal-color.svg", "/brand/logos/horizontal-dark.svg":
-			m.assets.ServeHTTP(w, r)
-			return
 		case "/direction-d.css":
 			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 			_, _ = w.Write(directionDCSS)
 			return
 		case "/auth/oidc":
-			login := current
-			if m.managementID != "" {
-				login.ClientID, login.ClientSecret = m.managementID, m.managementSecret
-			}
-			if err := m.access.start(w, r, "", login, false); err != nil {
-				http.Error(w, "Owner sign-in unavailable. Use independent recovery if needed.", http.StatusServiceUnavailable)
-			}
+			m.startOwner(w, r, current)
 			return
 		case "/auth/callback":
 			if err := m.access.finish(w, r, "", "", nil, nil); err != nil {
@@ -251,4 +271,14 @@ func managementResearchRecoveryRecords(dir string) ([]string, error) {
 		return nil, err
 	}
 	return []string{managementResearchFile}, nil
+}
+
+func (m *managementResearch) startOwner(w http.ResponseWriter, r *http.Request, current identityLink) {
+	login := current
+	if m.managementID != "" {
+		login.ClientID, login.ClientSecret = m.managementID, m.managementSecret
+	}
+	if err := m.access.start(w, r, "", login, false); err != nil {
+		http.Error(w, "Owner sign-in unavailable. Use independent recovery if needed.", http.StatusServiceUnavailable)
+	}
 }

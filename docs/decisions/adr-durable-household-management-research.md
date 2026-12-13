@@ -92,7 +92,7 @@ No service remains running after the tests.
 
 The tagged handler loads a private `management-research.json` containing its
 origin and TLS material, validates the chain, name, key, expiry and mode,
-supports initial claim and authenticated setup at the saved private HTTPS origin, then restricts completed households to protection, receipt download, backup initiation, server-authorized browser pairing and sign-out.
+supports initial claim and authenticated setup at the saved private HTTPS origin, then restricts completed households to protection, receipt download, backup initiation, owner-proven browser pairing, read-only Photos review and sign-out.
 The origin is tied exactly to the saved household namespace. Installer,
 provider, SSH, updates, linking and local-password routes are absent.
 TLS must terminate at the handler; forwarded headers cannot establish trust.
@@ -108,7 +108,7 @@ existing audit records distinguish SSO and local recovery without tokens.
 
 In tagged builds, portal configuration accepts only the exact household
 management HTTPS origin in addition to the existing installer origin. Its
-owner view links to management; app installation remains on the independent
+owner view links to management and a read-only Photos review. App installation remains on the independent
 administrator connection. The prototype does not expose app/provider
 administration through the household route. The portal test verifies this
 rendered handoff; it does not run the portal's owner OIDC exchange end to end.
@@ -210,7 +210,7 @@ from ordinary outcome-based choices. A private IP bind alone does not prove
 isolation from existing NAT, proxy or provider rules; their actual private
 reachability and denial need separate qualification.
 
-Current follow-up checks passed the complete default suite (Go tests/vet,
+Historical checks at 8043b80 passed the complete default suite (Go tests/vet,
 95 Python tests and shell syntax) after reconciling current main, the full
 tagged suite with race detection and tagged vet (222 passing cases/subtests),
 and the pinned Kopia recovery
@@ -220,7 +220,7 @@ supplied. The native journal-loss test reproduces a product failure; it is
 not a compliance pass. Test-root TLS, seeded checkpoints and synthetic
 device maps do not qualify public trust issuance, phone usability, provider
 enrollment, kernel private binding, automated private connectivity or live
-infrastructure restart. The current-main extended fixtures also passed the
+infrastructure restart. The earlier extended fixtures also passed the
 real headless browser claim/Connect/responsive/keyboard checks and independent
 Kopia reconstruction. Those browser checks cover the existing guided setup;
 they are not actual mobile or publicly trusted private management qualification.
