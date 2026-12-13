@@ -6,6 +6,12 @@ A browser and OpenSSH Client are needed for enrollment; Setup checks for
 OpenSSH and explains how to add it. Download verification works without it.
 
 **Experimental builds are for disposable test sites and synthetic data.**
+
+Current setup still depends on files kept on the computer used to start it.
+Do not rely on this candidate to recover from losing that computer during
+installation. Workstation-independent setup and phone administration are
+required by [The Lake Test](decisions/adr-lake-test.md) and remain under
+development and qualification.
 Physical installation, power-loss recovery and intended household-member
 walkthroughs still require qualification. Current enrollment requires a
 prepared server and reviewed settings; ask the person preparing your test

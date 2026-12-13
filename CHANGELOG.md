@@ -12,6 +12,13 @@
 
 - Establish a traced GitHub backlog and a paused engineering pilot with private, provider-independent evidence tools and reproducible scorecards.
 
+- Adopt The Lake Test as a binding, provider-independent requirement from
+  enrollment onward. Reconcile specification, requirements, backlog and loss
+  qualification; record the current workstation-only enrollment gap.
+
+- Document the installer connection currently needed for manual management
+  and reproduce loss of the enrollment files and loopback connection.
+
 - Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
 
 - Select the current experimental alpha on Linux and Windows. Exact RC1 pins still work. Stable remains the default.

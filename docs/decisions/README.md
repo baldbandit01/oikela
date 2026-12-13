@@ -22,6 +22,7 @@ approval source/date, validation and supersession.
 | Target-local confirmed management rollback | [Control-plane decisions](../control-plane-design.md#require-target-side-rollback-for-management-changes). | Reject controller-dependent rollback or atomic apply alone; independent rollback survives path loss, verify fresh intended access, no fixed 60-second requirement. |
 | Seamless controller enrollment | [Approved installer milestone](../controller-bootstrap.md#approved-installer-milestone-complete-single-command-enrollment); owner-approved controller enrollment milestone. | Reject manual multi-step orchestration as normal experience; dynamic publisher/latest discovery resolves exact artifact, support staged offline recovery; human review of actual change. |
 | Resident state and independent recovery | [Resident state ADR](adr-resident-state-and-recovery.md), owner approval 2026-12-04. | Local transactional authority, versioned configuration export, optional Git history backup. |
+| Installation workstation independence — The Lake Test | [Binding owner decision](adr-lake-test.md), 2026-12-12. | Disposable installation client even during enrollment; guided private HTTPS, authorized private remote access, ordinary phone administration, server-owned continuation and independent loopback rescue across every provider. |
 | Administrator SSO and independent recovery | [Administrator access ADR](adr-administrator-access-and-recovery.md), owner approval 2026-12-04. | An administrator can link SSO to an Oikela account and retain a separate local recovery login. |
 | Operator review of managed drift | [Original discovery §19](../../brand/reference/Product-discovery-draft-original.md#19-managed-state-customization-and-drift), [reference architecture](../architecture.md#household-rollout), and owner confirmation 2026-12-04. | M3 shows changes to managed settings and offers explicit adopt, restore, or detach. Preserve unknown configuration and leave the workload intact on detach. |
 | Provider credential boundaries | [Provider credential ADR](adr-provider-credential-boundaries.md), owner approval 2026-12-04. | Separate inspection and workload identities, end enrollment authority at enrollment completion, recover credentials independently. |
@@ -69,9 +70,21 @@ See [roadmap](../roadmap.md#explicitly-later--candidate-work).
 
 ## Architectural questions for owner review
 
+The [Lake Test](adr-lake-test.md) is binding across enrollment, management and
+all providers. Separate private HTTPS with narrow management routes and
+independent loopback rescue is accepted. Choose installer reachability separately from household access
+after setup. Keep administration private by default. Remaining decisions concern
+bootstrap trust, pre-controller state and server/private-connectivity authority;
+do not seek reapproval of the accepted direction.
+
 The [household addressing and trusted HTTPS comparison](adr-household-addressing-candidates.md)
 records candidate strategies and the recommended incremental qualification
 path for Q5; provider selection remains open.
+
+The [durable management investigation and executable experiment](https://github.com/baldbandit01/oikela/pull/89)
+addresses the installer/workstation dependency across Q3, Q5 and Q8. The
+implementation is isolated on a research branch. The exact trust and
+provider contracts remain open.
 
 | ID / Priority | Question | Recommendation or alternatives; consequences |
 |---|---|---|

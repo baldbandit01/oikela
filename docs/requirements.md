@@ -25,6 +25,7 @@ claim of completion.
 | R-REMOTE-001 | Decided capability | Validate service use from intended remote endpoint, including client acquisition, authentication, device enrollment and connectivity; mere tunnel reachability insufficient. |
 | R-PORTABILITY-001 | Requirement; implementation open | Move capabilities between supported home/VPS/hosted/hybrid/multi-node placements without manual reconstruction or identity change. |
 | R-PROVIDER-001 | Requirement; implementation open | Replace providers where feasible preserving data, metadata, identity, permissions, relationships and intent; capability distinct from provider. |
+| R-WORKSTATION-001 | Non-negotiable, owner decision 2026-12-12 | The Lake Test: discard the installation computer at any stage; no essential workstation-only state, credential or recovery material. Guided server-authorized private HTTPS continuation and ordinary mobile management, no duplicate/orphan resources or manual tunnels/routes; every provider. See F-SETUP-LAKE and the [binding decision](decisions/adr-lake-test.md). |
 | R-SUCCESSION-001 | Decided capability; trust model open | Authorized successor can operate/recover/control without sharing original personal password or introducing an unreviewed backdoor. |
 | R-EXIT-001 | Non-negotiable | Export, migrate, detach and leave without artificial penalty; underlying apps independently operable where practical. |
 | R-HOSTED-001 | Future principle | Hosted convenience must preserve viable self-management and migration; economics unresolved. |
@@ -72,10 +73,11 @@ and [decision record](decisions/adr-onboarding-refinement.md).
 | F-SETUP-STATE | Claim, session expiry/recovery, reauthorization, browser close/restart, saved stage/choices, selective invalidation, duplicate submission, interrupted owner activation, actionable errors. No polling activity renewal. |
 | F-SETUP-CORE | Complete a protected home with no optional apps; actual owner auth/authorization, connectivity, storage, backup restore and independent recovery; temporary access retired/restricted; no premature Welcome. |
 | F-SETUP-NET | Managed/adopted/independently managed paths; evidence-based discovery and recommendations; explicit ownership, authorized modifications, rollback and effective isolation checks. |
-| F-SETUP-ACCESS | Local and remote private access and custom domains; trusted browser/native app access on supported systems, renewal/deployment, failure detection and recovery, private DNS, no unnecessary public exposure; external outage behavior. |
+| F-SETUP-ACCESS | Separate opt-in public installer access from local, private away and signed-in public household access after setup. Support custom domains; trusted browser/native app access on supported systems, renewal/deployment, failure detection and recovery, private DNS, no unnecessary public exposure; external outage behavior. |
 | F-SETUP-PROTECT | Guided online/internal/USB/NAS/existing service destination paths; accurate distinct loss scenarios, actual write/restore, first protected household capture, outage and restart recovery. |
 | F-SETUP-APPS | Photos install after completed core, SSO and protected data, failure/retry without impairing core, preserve legacy regression and recoverability. |
 | F-SETUP-UX | Five-stage Direction D, outcome-oriented language, progressive disclosure, accessibility and real owner walkthrough, branded failure states; engineering and usability acceptance separate. |
+| F-SETUP-LAKE | Binding owner decision 2026-12-12: discard all original-client state at every significant enrollment checkpoint, immediately after onboarding and during routine use; a fresh authorized phone resumes the same server-owned operation without duplicate/orphan resources or weakened ownership. Both console and workstation/hosted-server scenarios, every provider. See [The Lake Test](decisions/adr-lake-test.md) and [qualification matrix](controller-enrollment-lab.md#the-lake-test). |
 | N-DEV-LIFECYCLE | Reproduce scenarios from preserved evidence/configuration, scoped disposable environment reset and teardown including operation-owned resources, no orphans, no unrelated changes. |
 
 ## Minimum ownership qualification sequence (owner approved 2026-12-12)
@@ -95,3 +97,13 @@ continuous evidence remains open in
 | R-CONFIGREC-001, R-BACKUP-002 | Independently recover a working home on clean replacement resources from a verified post-revocation point; make a new change and verify a new backup. Distinguish capture and verification times. |
 | R-EXIT-001 | Export the known original from the restored system, open it outside Oikela and match its independently held digest; document omissions. Full exit remains separate. |
 | F-IMPORT | Require this demonstration before household-scale #44 qualification; retain M4/#43 and matching qualified external app/runner/processor revisions. Disposable synthetic experiments remain independently available under existing authority, with sources read-only. |
+
+**R-WORKSTATION-001 — Non-negotiable, owner decision 2026-12-12:** no essential
+operational state, credential or recovery material may exist exclusively on
+the installation workstation, even before the controller exists. Verified owners
+use guided server-authorized recovery and ordinary supported mobile browsers.
+Guide private HTTPS and explicit private remote connectivity without manual
+tunnels/routes; preserve service identities, independent loopback rescue and
+admin/household separation. Acceptance is F-SETUP-LAKE, across every provider.
+The current native installer is noncompliant before the resident exists;
+research checkpoint evidence is scoped separately.
