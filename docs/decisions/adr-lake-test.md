@@ -143,6 +143,15 @@ qualifies a phone. Do not require an Oikela relay or a domain purchase.
 | Opaque delegated name, private DNS and DNS-01 | Local resolution and valid cached credentials can work until expiry. Parent DNS and CA availability govern renewal. Operator bears allocation, abuse and renewal costs. | Retaining a delegated name requires parent cooperation. Without it, use independent console recovery and a new trusted zone. An independently owned domain can move DNS if registration survives. |
 | Connectivity-provider name and TLS | Phone enrollment and provider routing may be needed even at home. Coordination loss may prevent adding devices. Client, relay and plan costs depend on operator. | Losing the account can remove both name and route. Rebuild private reachability independently before issuing a new name. Reusing the old name requires the departed provider. |
 
+The independent [Connect experiment](https://github.com/baldbandit01/oikela-connect/pull/4)
+showed a direct path through two synthetic NATs, but the signed-in peer
+still lacked household ownership. The [restart study](https://github.com/baldbandit01/oikela-connect/pull/6)
+isolated a translation delay without settling phone recovery. Keep first
+remote enrollment [open](https://github.com/baldbandit01/oikela-connect/issues/5).
+Require independent person and device approval, fresh reachability checks
+and an explicit unavailable state when direct connectivity fails. Neither
+a dedicated public service nor a relay is selected.
+
 Both public certificate profiles disclose labels in CT. Keep keys on the
 server and restrict validation credentials. Verify renewal before switching.
 On permanent loss, start from console recovery without the old DNS or issuer.
