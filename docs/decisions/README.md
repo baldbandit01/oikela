@@ -81,7 +81,7 @@ The [household addressing and trusted HTTPS comparison](adr-household-addressing
 records candidate strategies and the recommended incremental qualification
 path for Q5; provider selection remains open.
 
-The [durable management investigation and executable experiment](adr-durable-household-management-research.md)
+The [durable management investigation](adr-durable-household-management-research.md) in [PR #89](https://github.com/baldbandit01/oikela/pull/89)
 addresses the installer/workstation dependency across Q3, Q5 and Q8. The
 implementation is isolated on a research branch. The exact trust and
 provider contracts remain open.
