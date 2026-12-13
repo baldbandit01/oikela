@@ -33,7 +33,7 @@ case "$*" in
     echo running >state;;
   *"pg_dump -U postgres"*)
     if test -e broken; then exit 1; fi
-    if test -e stall; then touch paused; sleep 30; fi
+    if test -e stall; then touch paused; while test -e stall; do sleep 0.1; done; fi
     echo PGDMP;;
   *"pg_dump -U zitadel"*) echo PGDMP;;
   *"pg_restore --list") grep -q PGDMP;;
@@ -215,7 +215,7 @@ class CaptureContinuity(unittest.TestCase):
         # Shorten only the clock for the synthetic lease. The original
         # producer remains alive after the guard has recovered the service.
         self.script = self.script.replace("read -r -t 2700", "read -r -t 1")
-        self.write("stall")
+        stall = self.write("stall")
         with self.start() as worker:
             try:
                 self.wait_for((self.home / "paused").exists)
@@ -224,8 +224,9 @@ class CaptureContinuity(unittest.TestCase):
                 self.wait_for(lambda: not (self.home / ".backup-resume").exists())
                 self.run_capture(success=False)
             finally:
-                os.killpg(worker.pid, signal.SIGKILL)
+                stall.unlink()
                 worker.communicate(timeout=12)
+            self.assertNotEqual(worker.returncode, 0)
 
     def test_ambiguous_stop(self):
         self.write("ambiguous")

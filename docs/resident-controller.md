@@ -532,7 +532,9 @@ the capture pipe. Worker loss closes the pipe. The guard also times out
 after 45 minutes. It rechecks identity before restarting the same container.
 It never starts a previously stopped service or a replacement by name.
 
-A local ping only checks responsiveness. Confirm a member can sign in and
+After interruption, Protection checks the reviewed Photos HTTPS address
+and sign-in settings separately from the selected backup. A local ping
+only checks responsiveness. Confirm a member can sign in and
 open an original, then check the selected receipt separately. If recovery
 fails, inspect the recorded service and owner intent before retrying.
 Do not use a surviving intent file as automatic restart authorization after

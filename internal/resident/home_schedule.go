@@ -16,7 +16,8 @@ const householdBackupRetry = 30 * time.Minute
 
 type householdProtection struct {
 	Window, Pending    captureWindow
-	IncludesPhotos     bool `json:"-"`
+	ServiceDetail      string `json:"-"`
+	IncludesPhotos     bool   `json:"-"`
 	CaptureID          string
 	Status, Detail     string
 	Receipt            backup.Receipt
@@ -151,6 +152,9 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	protection.IncludesPhotos = !op.Plan.CoreOnly || (view.State.HomePhotos != nil && view.State.HomePhotos.Status == "ready")
+	if protection.IncludesPhotos && protection.Status == "interrupted" {
+		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
+	}
 	model := struct {
 		Header                      homeHeader
 		Protection                  *householdProtection
