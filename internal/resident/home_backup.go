@@ -314,11 +314,14 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 	}
 	_, readErr := io.Copy(io.Discard, remote)
 	waitErr := cmd.Wait()
+	if exit, ok := waitErr.(*exec.ExitError); ok && exit.ExitCode() == 75 && profile != coreOnlyArchive {
+		return fmt.Errorf("backup interrupted. Photos recovery was not confirmed. Check access and the managed service before retrying")
+	}
 	if err != nil {
 		return err
 	}
 	if readErr != nil || waitErr != nil {
-		return fmt.Errorf("the household capture was interrupted or Photos could not be restarted")
+		return fmt.Errorf("the household capture was interrupted. Check service access separately before retrying")
 	}
 	records := []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile}
 	var certificate household.Certificate
