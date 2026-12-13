@@ -2,8 +2,7 @@
 
 ## Setup
 
-Select the Oikela repository at `main` in the private Oikela environment after
-the baseline is integrated. Use Linux x86-64, Git, Bash, curl, GNU tar and
+Start a fresh development branch from the current Oikela `main`. Use Linux x86-64, Git, Bash, curl, GNU tar and
 coreutils, Python 3, Perl, jq, OpenSSL and the OpenSSH client. Run this from the
 repository mount in the environment's install script.
 
@@ -66,3 +65,24 @@ household state for a source preview. Stop the task-owned process when done.
 
 Use a fresh task for the final setup check. Record the tested revision,
 toolchain and test results, and confirm the dependency manifests are unchanged.
+
+## Check privacy before a direct assignment push
+
+In each fresh Cloud checkout, confirm the authenticated GitHub account and
+configure its GitHub-provided no-reply address locally before committing.
+For a branch containing only your own directly assigned changes, fetch the
+base and run this check after the final commit and before each push.
+
+```sh
+git fetch origin main
+python3 -I engineering/check_outgoing.py
+```
+
+The optional check needs GitHub CLI access to the current account and a
+complete checkout. It compares the active Git identities, every outgoing
+author and committer, and bracketed email addresses in commit messages
+against the account’s numeric GitHub no-reply address. A mismatch stops
+the check without printing addresses. Review the cause privately. Preserve
+external attribution and DCO trailers on mixed branches and review those
+branches separately. This check cannot inspect future server-side merges,
+file contents or uploaded artifacts. Confirm the merge identity separately.
