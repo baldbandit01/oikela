@@ -23,6 +23,7 @@ import (
 type homePhotosOperation struct {
 	Review, Status, Phase, Detail, CaptureID string
 	Updated                                  time.Time
+	Window                                   captureWindow
 	Receipt                                  backup.Receipt
 }
 
@@ -214,7 +215,7 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 			}
 		} else {
 			op.Status, op.Phase, op.Detail, op.Receipt = "ready", "complete", "Photos sign-in and its restored backup are verified.", receipt
-			p.state.HomeProtection = &householdProtection{Status: "verified", Receipt: receipt, VerifiedAt: now, NextAt: now.Add(householdBackupInterval)}
+			p.state.HomeProtection = verifiedProtection(receipt, op.Window, now)
 		}
 		_ = p.save()
 	}()
