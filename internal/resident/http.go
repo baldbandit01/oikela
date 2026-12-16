@@ -363,6 +363,10 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			provider.serveHouseholdPhotos(w, r, host, csrf, method, identity)
 			return
 		}
+		if r.URL.Path == "/home/photos/service" && provider != nil {
+			provider.servePhotoControl(w, r, host, csrf, identity)
+			return
+		}
 		if r.URL.Path == "/home/remote" && provider != nil {
 			provider.servePrivateRelay(w, r, host, csrf, method, identity)
 			return

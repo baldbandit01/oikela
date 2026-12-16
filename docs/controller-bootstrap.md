@@ -4,10 +4,12 @@
 
 oikela bootstrap brings up and enrolls the controller. Once enrolled, the
 controller owns plan, approval, apply, and verification. The historical deployment is the
-first installation and Proxmox is the first provider. The current Python and Ansible tooling supports the first rehearsal. The
+first installation and Proxmox is the first provider. Python and Ansible remain rehearsal and comparison tools. The
 product runtime and first Go slice are defined below.
 
 ## Controller rehearsal sequence
+
+This is the historical comparison protocol. Use the [Go installer](install-controller.md) for current evaluation.
 
 Run the existing Python bootstrap first on the approved isolated network.
 Verify one stopped controller VM, generated Cloud-Init, first boot, operator

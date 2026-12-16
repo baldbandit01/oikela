@@ -37,6 +37,20 @@ class Policy(unittest.TestCase):
         with self.assertRaises(SystemExit):
             rc.notes("0.4.0")
 
+    def test_reserved_draft(self):
+        previous = ["v0.4.0-alpha.2"]
+        self.assertEqual(rc.allocate(previous, []), "v0.4.0-alpha.4")
+        old = dict(tag_name=rc.RESERVED, draft=True, prerelease=True, id=480250566,
+                   target_commitish="c4d99a41b24275d1fa109405b5ce77ac5a8261c0", assets=[], body="")
+        for tags, releases in ((previous, [old]), ([rc.RESERVED], []), ([], [old, old])):
+            with self.assertRaises(SystemExit):
+                rc.allocate(tags, releases)
+        with patch.object(rc, "draft_fingerprint", return_value=
+                          "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273"):
+            self.assertEqual(rc.allocate(previous, [old]), "v0.4.0-alpha.4")
+            with self.assertRaises(SystemExit):
+                rc.allocate(previous, [old, dict(old, tag_name="v0.4.0-alpha.4", target_commitish="wrong")])
+
     def test_private_main_only(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
                         GITHUB_REF="refs/heads/main"), patch.object(rc, "RUN", "1"), patch.object(
@@ -246,6 +260,23 @@ esac
         self.assertIn("needs: [source, plan, qualify, windows, workstation]", workflow)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertEqual(workflow.count("contents: write"), 1)
+
+    def test_public_and_fork_plans_never_enter_release_decisions(self):
+        for event, repository in (("push", rc.REPO), ("schedule", rc.REPO),
+                                  ("workflow_dispatch", rc.REPO), ("pull_request", rc.REPO),
+                                  ("push", "fixture/fork")):
+            with self.subTest(event=event, repository=repository), tempfile.TemporaryDirectory() as work, \
+                    patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=repository,
+                               GITHUB_OUTPUT=work+"/out"), patch.object(rc, "decision") as decision, \
+                    patch.object(rc, "api", return_value={"visibility": "public"}) as api:
+                rc.plan()
+                decision.assert_not_called()
+                if event == "pull_request" or repository != rc.REPO:
+                    api.assert_not_called()
+                else:
+                    api.assert_called_once_with("")
+                self.assertEqual(Path(work, "out").read_text().splitlines(),
+                                 ["mode=test", "version=0.4.0-alpha.1"])
 
     def test_setup_executable_verified_before_execution(self):
         verifier = script("verify_setup")

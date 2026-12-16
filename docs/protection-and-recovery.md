@@ -2,11 +2,29 @@
 
 ## Choose and verify protection
 
-Choose a backup location that covers the failure you care about. A separate
+Choose a backup location that covers the failure you care about.
+A second folder or snapshot on the same storage pool disappears if the
+pool fails. It cannot be your only [qualifying backup](decisions/adr-storage-protection.md).
+Keep the recovery instructions and keys somewhere you can reach without
+the original home. A separate
 copy on the same machine may help with an application failure. Recovering
 after loss of the machine requires a destination and recovery material
 outside it. Check [the current protection profile](status.md) before
 depending on a particular service or placement.
+
+During backup verification, Oikela rejects duplicate paths and files that
+would also have to be directories during recovery. Keep the previous receipt
+and check the source layout before retrying. A successful archive check
+still requires a separate application restore test.
+
+If Photos storage disappears during a backup, Photos may stay stopped.
+Check the original library and database before attempting a restart.
+Do not create empty directories in their place. A setup retry checks for
+missing directories and credentials after Compose preparation. A backup
+also compares the directory device and inode numbers during capture.
+These local checks cannot authenticate an external mount, detect a swap
+that predates the check or prevent every concurrent change. Keep the last
+verified point until storage and a new backup have been checked.
 
 After the first successful backup and restore check, open **Household
 protection** from the household or **Manage Home**. Check **Most recent

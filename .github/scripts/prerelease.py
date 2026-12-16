@@ -54,6 +54,16 @@ def guard():
                 for p in pages(f"commits/{SHA}/pulls")), "Expected a merged main PR")
 
 
+# Run 49091191617 lost main after uploading. Reserve its number permanently,
+# even for read-only planning tokens that cannot see unpublished releases.
+RESERVED = "v0.4.0-alpha.3"
+
+
+def draft_fingerprint(release):
+    assets = sorted((a["name"], a["state"], a["digest"]) for a in release["assets"])
+    return hashlib.sha256(json.dumps([release["body"], assets]).encode()).hexdigest()
+
+
 def allocate(tags, releases):
     names = set(tags) | {r["tag_name"] for r in releases}
     require(not any(re.fullmatch(r"v0\.4\.0(?:-(beta|rc)\.[0-9]+)?", n) for n in names),
@@ -61,11 +71,22 @@ def allocate(tags, releases):
     numbers = [int(m[1]) for name in names if (m := PATTERN.fullmatch(name))]
     number = max(numbers, default=0)
     drafts = [r for r in releases if PATTERN.fullmatch(r["tag_name"]) and r["draft"]]
+    reserved = [r for r in releases if r["tag_name"] == RESERVED]
+    require(RESERVED not in tags and len(reserved) <= 1, "Reserved draft collision")
+    if reserved:
+        old = reserved[0]
+        require(old["draft"] and old["prerelease"] and old["id"] == 480250566
+                and old["target_commitish"] == "c4d99a41b24275d1fa109405b5ce77ac5a8261c0"
+                and draft_fingerprint(old) == "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273",
+                "Interrupted alpha.3 changed. Inspect before continuing")
+        drafts.remove(old)
     if drafts:
         require(len(drafts) == 1 and drafts[0]["target_commitish"] == SHA and
                 drafts[0]["tag_name"] == f"v{TRAIN}.{number}" and drafts[0]["tag_name"] not in tags,
                 "Unresolved draft. Inspect before continuing")
         return drafts[0]["tag_name"]
+    if number == 2:
+        number += 1
     require(number < 999999999, "Alpha number exhausted")
     return f"v{TRAIN}.{number+1}"
 

@@ -1,7 +1,7 @@
 # Oikela | Brand production brief
-**Version 1.0 · 26 November 2026 · approved creative direction / production pending**
-
-This is the canonical handoff for the existing brand-production Work chat. Use the included images directly, not a recreation from memory. The task is production, not further concept exploration. No new naming, palette, typography or logo selection is required.
+Approved creative direction recorded November 26, 2026. See the
+[production system](../README.md) for current assets and usage. The
+[product specification](../../docs/product-specification.md) governs product claims.
 
 ## 1. Decision record
 
@@ -27,11 +27,9 @@ This is the canonical handoff for the existing brand-production Work chat. Use t
 1. `references/05-AUTHORITATIVE-soft-spiral-mark.png` is the exact selected mark cropped from `04-final-living-gather-board.png`. This is the geometry reference. Four unequal curved organic elements (top teal, left eucalyptus, lower lavender, right honey), with deep lagoon center dot and flowing white negative space. Preserve its orientation, unequal proportions, curvature, center, and overall silhouette. Do not substitute a flower, evenly spaced pinwheel or earlier Gather mark. Do not make it perfectly rotationally symmetric. Crop includes the concept-board background; it is not a transparent production asset.
 2. `references/06-soft-spiral-concept-context.png` and `04-final-living-gather-board.png` confirm which concept was chosen: **third column, Soft Spiral**. The header, logo-usage examples and construction diagram in this board show an older Gather symbol and are NOT authoritative for geometry. Labels claiming small-size performance or uniqueness are concept claims, not verified tests.
 3. `references/01-brand-and-landing-page.png` and `07-landing-page-detail.png` are authoritative for the overall visual feel and landing-page composition. Replace the old Gather symbol everywhere with the selected Soft Spiral. The original board says Inter; this is superseded by DM Sans. Its displayed palette is superseded by the exact tokens below. The generated image is not a literal implementation spec or a source of exact font outlines.
-4. `02-initial-logo-concepts.png` and `03-gather-bloom-exploration.png` are historical context only. Gather's compactness and Bloom's playfulness informed the final direction. Do not use these marks as final logos.
-5. Open circular marks were rejected because they occupy crowded visual territory. The third-party comparison images are kept with the design provenance records. Use the selected Soft Spiral geometry.
-6. `Product-discovery-draft-original.md` is the original product vision, retained unchanged including its historical terminology. It governs product claims and principles, not logo geometry.
-
-If an image is unavailable to the receiving environment, request that exact file from the user rather than inventing a replacement. The user explicitly wants no ambiguity and no restart of creative exploration.
+4. The retired Gather and Bloom studies informed compactness and playfulness.
+   Open circular marks were rejected because of their similarity to existing marks.
+5. [Original discovery draft](Product-discovery-draft-original.md) preserves historical terminology.
 
 ## 3. Brand strategy and voice
 
@@ -122,8 +120,4 @@ Frame this as the intended future experience, not current supported deployment f
 
 ## 9. Website delivery and deployment
 
-Separate deployable static website package (suggested repo `oikela-website`, not yet confirmed). Cloudflare Pages or equivalent static Cloudflare deployment with documented direct upload or CI from user's Forgejo workflow; no assumption of native Forgejo integration. HTML/CSS and minimal/no JS, no database/CMS/auth/framework required. Mobile-first, responsive, keyboard navigation, visible focus, semantic headings, skip link, reduced-motion support, appropriate alt text, contrast checks, light/dark following system preference. Self-host fonts and icons; no third-party analytics, cookies, tracking pixels or external runtime font requests. Include title/description/canonical URL, Open Graph metadata and image, sitemap, robots.txt, favicon, 404 page, suitable security headers and documented redirect configuration. Primary domain oikela.org; oikela.app initially redirects to .org over HTTPS (app is HSTS-preloaded). Don't expose private infrastructure. Do not actually alter DNS or deploy without user authorization. Provide build/run instructions, local preview, Cloudflare deployment procedure, DNS/HTTPS validation checklist, and verification results. Test mobile/tablet/desktop and both themes, links, asset loading, accessibility and absence of unexpected network requests. Keep vision copy honest about development status.
-
-## 10. Definition of done and boundaries
-
-Production Work chat should first confirm it can inspect every reference and specifically the authoritative crop. Then produce actual editable assets, proof sheet, guidelines, tokens and website separately. Deliver downloadable ZIPs and explicit QA/limitations. Do not replace references with text descriptions or hallucinate files. The current bundle is the canonical brief and original reference package only, not the completed brand assets or deployable site. Decisions not explicitly approved (gradient stops, precise geometry coordinates, semantic mappings, font weights, icon construction, repository URLs, licensing choices and deployment settings) must be recorded as implementation choices or open questions. Do not delay the brand build over deferred formal logo clearance.
+See [website build and deployment](../../website/README.md) for current instructions. HTML/CSS and minimal/no JS, no database/CMS/auth/framework required. Mobile-first, responsive, keyboard navigation, visible focus, semantic headings, skip link, reduced-motion support, appropriate alt text, contrast checks, light/dark following system preference. Self-host fonts and icons; no third-party analytics, cookies, tracking pixels or external runtime font requests. Include title/description/canonical URL, Open Graph metadata and image, sitemap, robots.txt, favicon, 404 page, suitable security headers and documented redirect configuration. Primary domain oikela.org; oikela.app initially redirects to .org over HTTPS (app is HSTS-preloaded). Don't expose private infrastructure. Do not actually alter DNS or deploy without user authorization. Provide build/run instructions, local preview, Cloudflare deployment procedure, DNS/HTTPS validation checklist, and verification results. Test mobile/tablet/desktop and both themes, links, asset loading, accessibility and absence of unexpected network requests. Keep vision copy honest about development status.

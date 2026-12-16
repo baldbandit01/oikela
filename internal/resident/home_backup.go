@@ -325,11 +325,19 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 	}
 	_, readErr := io.Copy(io.Discard, remote)
 	waitErr := cmd.Wait()
+	if exit, ok := waitErr.(*exec.ExitError); ok && profile != coreOnlyArchive {
+		switch exit.ExitCode() {
+		case 76:
+			return fmt.Errorf("Photos was stopped by its owner. Start Photos before retrying this backup")
+		case 75:
+			return fmt.Errorf("backup interrupted. Photos recovery was not confirmed. Check access and the managed service before retrying")
+		}
+	}
 	if err != nil {
 		return err
 	}
 	if readErr != nil || waitErr != nil {
-		return fmt.Errorf("the household capture was interrupted or Photos could not be restarted")
+		return fmt.Errorf("the household capture was interrupted. Check service access separately before retrying")
 	}
 	records := []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile}
 	managementRecords, err := managementResearchRecoveryRecords(p.dir)
@@ -436,8 +444,37 @@ func verifyHouseholdArchive(source io.Reader, id, verifier string, portal bool) 
 	return verifyHouseholdArchiveProfile(source, id, verifier, portal, legacyPhotosArchive)
 }
 
+// Recovery creates parent directories as needed and never replaces files.
+// Validate the same tree during readback, before advancing the good receipt.
+type recoveryTree map[string]byte
+
+func (tree recoveryTree) add(entry *tar.Header) (string, error) {
+	const implicitDir = 1
+	name := strings.TrimSuffix(entry.Name, "/")
+	if !filepath.IsLocal(name) || path.Clean(name) != name || name == "." ||
+		(name != "capture-complete" && !strings.HasPrefix(name, "guest/") && !strings.HasPrefix(name, "controller/")) ||
+		(entry.Typeflag != tar.TypeReg && entry.Typeflag != tar.TypeDir) {
+		return "", errInvalidHouseholdArchive
+	}
+	if previous, exists := tree[name]; exists && !(previous == implicitDir && entry.Typeflag == tar.TypeDir) {
+		return "", errInvalidHouseholdArchive
+	}
+	for parent := path.Dir(name); parent != "."; parent = path.Dir(parent) {
+		if previous, exists := tree[parent]; exists {
+			if previous == tar.TypeReg {
+				return "", errInvalidHouseholdArchive
+			}
+			break
+		}
+		tree[parent] = implicitDir
+	}
+	tree[name] = entry.Typeflag
+	return name, nil
+}
+
 func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal bool, profile householdArchiveProfile) error {
 	reader := tar.NewReader(source)
+	tree := recoveryTree{}
 	required := map[string]bool{"guest/identity.dump": false, "guest/identity/compose.yaml": false, "guest/identity/.env": false, "guest/login-client.pat": false, "guest/guest-capture": false, "controller/" + providerStateFile: false, "controller/" + providerSecretsFile: false, "controller/" + oidcSettingsFile: false, "controller/" + householdCertificateFile: false, "controller/" + householdIdentityFile: false, "controller/" + dnsCredentialsFile: false, "controller/recovery.sha256": false, "capture-complete": false}
 	switch profile {
 	case legacyPhotosArchive, coreWithPhotosArchive:
@@ -474,6 +511,9 @@ func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal
 		}
 		if err != nil {
 			return errInvalidHouseholdArchive
+		}
+		if _, err := tree.add(entry); err != nil {
+			return err
 		}
 		if profile == legacyPhotosArchive && entry.Name == "guest/archive-profile" {
 			return errInvalidHouseholdArchive

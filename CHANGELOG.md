@@ -2,11 +2,23 @@
 
 ## Unreleased
 
+- Stop Photos setup retries when established data paths are missing. Refuse an automatic restart if the storage directories change during backup.
+
+- Check that the linked administrator still matches when sign-in completes and whenever a single sign-on session is used.
+
+- Keep the previous recovery point when a backup contains duplicate files or conflicting paths that would prevent restoration.
+
+- Separate the developer preview from experimental setup and document exact Setup checksums. Retire the completed design handoff and superseded logo studies.
+
+- Clarify that a same-pool copy alone cannot meet managed production backup requirements. The capacity experiment now treats unknown physical backing separately from available space.
+
 - Keep engineering integrations off the browser and document Issue-based dispatch alternatives that do not require Projects access. Live dispatch remains paused.
 
 - Show when a backup was captured separately from when its archive was checked. Delayed checks no longer postpone a fresh backup. Keep the previous receipt on interruption.
 
 - Require a continuous minimum household ownership demonstration before household-scale Photo Import qualification, while preserving protected zero-app setup and independent synthetic importer experiments.
+
+- Keep Photos stopped across backup interruptions and restarts when the owner chooses Stop Photos in Household protection. Recover the original running service after capture worker loss and report unconfirmed recovery.
 
 - Establish a traced GitHub backlog and a paused engineering pilot with private, provider-independent evidence tools and reproducible scorecards.
 

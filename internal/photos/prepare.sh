@@ -2,14 +2,32 @@ set -euo pipefail
 umask 077
 cd /opt/oikela-household
 test "$(cat operation)" = "$OIKELA_OPERATION"
+exec 8>.photos-control.lock
+flock -n 8
+[[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
 test "$(df -B1 --output=avail / | tail -1)" -ge 3000000000 || test -e compose.yaml
+# Once Compose has been prepared, a missing path may mean lost storage.
+# Never create a replacement library, database or password on retry.
+[[ ! -L compose.yaml && ! -L library && ! -L database && ! -L .env ]]
+if [[ -e compose.yaml ]]; then
+  [[ -f compose.yaml && -d library && -d database && -s .env && -f .env ]]
+else
+  [[ ! -e compose.access.yaml && ! -e .photos-admin.json ]]
+  for dir in library database; do
+    if [[ -e $dir ]]; then
+      [[ -d $dir ]]
+      contents=$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)
+      [[ -z $contents ]]
+    fi
+  done
+  install -d -m 0700 library database
+fi
 # The official application images are pinned to their release manifest digests.
 if [ ! -e .env ]; then
   secret=$(openssl rand -hex 32)
   printf 'DB_PASSWORD=%s\nDB_USERNAME=postgres\nDB_DATABASE_NAME=immich\n' "$secret" >.env.new
   mv .env.new .env
 fi
-install -d -m 0700 library database
 # The service remains loopback-only during bootstrap. Household access is
 # enabled separately after the owner account and trusted access are verified.
 cat >compose.yaml.new <<'COMPOSE'

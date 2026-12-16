@@ -20,6 +20,11 @@ qualification evidence.
 
 ## Capability readiness
 
+The [storage and protection outcomes](decisions/adr-storage-protection.md)
+apply across milestones. Verify actual backing, isolation and core survival
+before treating a placement as qualified. Measure expansion and recovery on
+realistic replacement capacity. The decision does not qualify a backend.
+
 The roadmap tracks dependency gates. If a downstream outcome needs a shared
 capability whose requirements, implementation, or evidence are missing, record
 the gap in the foundational milestone that owns it. Update its acceptance

@@ -18,7 +18,7 @@ import (
 func TestHouseholdArchiveRequiresCompleteOperationAndRecovery(t *testing.T) {
 	const id = "abcdef0123456789abcdef01"
 	const verifier = "verified-recovery-fixture"
-	build := func(marker string, portal bool) []byte {
+	build := func(marker string, portal bool, originals ...string) []byte {
 		t.Helper()
 		var buffer bytes.Buffer
 		archive := tar.NewWriter(&buffer)
@@ -42,6 +42,9 @@ func TestHouseholdArchiveRequiresCompleteOperationAndRecovery(t *testing.T) {
 				add(name, "fixture")
 			}
 		}
+		for _, name := range originals {
+			add("guest/library/"+name, "photo")
+		}
 		add("guest/guest-capture", id+"\n")
 		add("controller/recovery.sha256", verifier)
 		if marker != "" {
@@ -53,6 +56,18 @@ func TestHouseholdArchiveRequiresCompleteOperationAndRecovery(t *testing.T) {
 		return buffer.Bytes()
 	}
 	if err := verifyHouseholdArchive(bytes.NewReader(build(id, true)), id, verifier, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, names := range [][]string{
+		{"same.jpg", "same.jpg"}, {"album", "album/photo.jpg"},
+		{"album/photo.jpg", "album"}, {"album/../photo.jpg"},
+	} {
+		data := build(id, true, names...)
+		if !errors.Is(verifyHouseholdArchive(bytes.NewReader(data), id, verifier, true), errInvalidHouseholdArchive) {
+			t.Errorf("verified a library that cannot be restored: %q", names)
+		}
+	}
+	if err := verifyHouseholdArchive(bytes.NewReader(build(id, true, "a/photo.jpg", "b/photo.jpg")), id, verifier, true); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {

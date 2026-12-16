@@ -11,7 +11,7 @@ default administration is private HTTPS with guided private away access.
 
 ## Independent journey assessment
 
-Evaluated the current main journey at 3346226 from the perspective of a person
+Evaluated the historical journey at 3346226 from the perspective of a person
 who can download an application but does not administer systems. This is an
 engineering assessment, not a participant usability study.
 
@@ -44,8 +44,9 @@ controller update channel or live infrastructure operation. Stable remains
 GitHub Latest. Experimental remains the owner-opened numeric alpha line;
 exact tags work independently, including historical RC1. Never promote PR
 artifacts. Governance v4's private main-only gates still govern publication.
-The next meaningful main build adds standalone release assets; it does not
-rewrite old release inventories or their immutable bytes.
+[v0.4.0-alpha.2](https://github.com/baldbandit01/oikela/releases/tag/v0.4.0-alpha.2)
+introduced standalone Setup downloads. Earlier immutable versions retain
+their original launchers. See [download and verification](prerelease.md).
 
 ## Boundaries and recovery
 

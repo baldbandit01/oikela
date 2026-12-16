@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -135,7 +134,7 @@ func (w *limitedArchiveWriter) Write(p []byte) (int, error) {
 
 func extractRecovery(source io.Reader, destination string) error {
 	reader := tar.NewReader(source)
-	seen := map[string]bool{}
+	tree := recoveryTree{}
 	for {
 		entry, err := reader.Next()
 		if err == io.EOF {
@@ -144,12 +143,10 @@ func extractRecovery(source io.Reader, destination string) error {
 		if err != nil {
 			return err
 		}
-		name := strings.TrimSuffix(entry.Name, "/")
-		if !filepath.IsLocal(name) || path.Clean(name) != name || name == "." || seen[name] ||
-			(name != "capture-complete" && !strings.HasPrefix(name, "guest/") && !strings.HasPrefix(name, "controller/")) {
-			return fmt.Errorf("unexpected recovery archive path")
+		name, err := tree.add(entry)
+		if err != nil {
+			return err
 		}
-		seen[name] = true
 		target := filepath.Join(destination, name)
 		switch entry.Typeflag {
 		case tar.TypeDir:

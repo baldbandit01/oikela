@@ -205,6 +205,41 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 	complete(browser, send(browser, "POST", app.URL+"/auth/settings", linkForm, ""), 303)
 	browser = newBrowser()
 	complete(browser, send(browser, "GET", app.URL+"/auth/oidc", nil, ""), 303)
+	// A callback in flight and an existing session must both lose authority
+	// when the controller changes its recorded administrator.
+	pendingBrowser := newBrowser()
+	pendingLogin := send(pendingBrowser, "GET", app.URL+"/auth/oidc", nil, "")
+	settings := filepath.Join(dir, oidcSettingsFile)
+	original, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := access.record()
+	if err != nil || link.Subject != "owner" {
+		t.Fatal("missing original link")
+	}
+	link.Subject = "replacement"
+	replacement, err := json.Marshal(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(settings, replacement); err != nil {
+		t.Fatal(err)
+	}
+	status := func(want int) {
+		t.Helper()
+		res := send(browser, "GET", app.URL+"/auth/session-status", nil, "")
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("session status %d, want %d", res.StatusCode, want)
+		}
+	}
+	status(http.StatusUnauthorized)
+	complete(pendingBrowser, pendingLogin, http.StatusForbidden)
+	if err := atomicWrite(settings, original); err != nil {
+		t.Fatal(err)
+	}
+	status(http.StatusUnauthorized)
 	mu.Lock()
 	subject = "household-only"
 	mu.Unlock()

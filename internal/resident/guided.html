@@ -648,8 +648,27 @@
       <div class="dd-intro"><h1>Household protection</h1><p>Daily backup of sign-in and home settings{{if .Protection.IncludesPhotos}} and Photos{{end}}.</p></div>
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
       {{if .Protection.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
-      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.IncludesPhotos}} Check whether you can open Photos. If unavailable, seek service recovery help.{{end}} Retry when ready.</p>{{end}}
+      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} Retry when ready.</p>{{end}}
       {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time.{{end}}</p>{{end}}
+      {{with .Protection.Control}}{{if .Status}}
+        <h2>Photos availability</h2>
+        {{if eq .Status "unknown"}}<p role="alert">Could not confirm the Photos controls. Check your connection and reload this page.</p>
+        {{else}}
+          <form method="post" action="/home/photos/service">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="server" value="{{.Server}}">
+            {{if eq .Status "stopped"}}
+              <p role="status">Photos is stopped by the owner. It will stay off across restarts. Combined backups cannot finish while Photos is off.</p>
+              <input type="hidden" name="stop" value="{{.Stop}}">
+              <button class="dd-button" name="action" value="start">Start Photos</button>
+            {{else}}
+              {{if eq .Status "pending"}}<p role="alert">A stop was requested but is unconfirmed. Stop Photos again to finish.</p>{{end}}
+              <p>Stopping Photos affects everyone and interrupts combined backups. Photos will stay off until you start it again.</p>
+              <button class="dd-button dd-secondary" name="action" value="stop">Stop Photos</button>
+            {{end}}
+          </form>
+        {{end}}
+      {{end}}{{end}}
       <p>Most recent verified backup</p>
       <p><strong>{{.Protection.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
       <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div><div><span>Next scheduled attempt</span><span>{{.Next}}</span></div></div>

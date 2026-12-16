@@ -596,7 +596,11 @@ Normal users should not manually create and maintain DNS records for individual 
 
 A managed production environment may not complete normal setup with zero backup protection.
 
-At least one valid backup destination must be configured.
+At least one valid backup destination must be configured. Under the
+[storage and protection decision](decisions/adr-storage-protection.md),
+verify an encrypted, separately addressable recovery point outside the
+primary physical pool and preserve independent recovery access. A same-pool
+copy alone cannot satisfy this requirement, even on a separate compute host.
 
 The target user may not understand the consequences of operating without backup. Making ownership accessible includes establishing a minimum recoverability baseline.
 
@@ -626,6 +630,14 @@ It should, where technically practical:
 - and notify the user only when intervention is required.
 
 Ownership must not require the user to remember to back up their data.
+
+Enforce core reserves and preserve essential operations during optional
+workload failure within qualified conditions. With healthy core and backup
+dependencies, a failed app capture must still allow new core protection.
+Preserve the last verified point, report exclusions and distinguish capture
+from verification. Bound routine interruption independently of accumulated
+media. Check compatibility and authorization before combining points.
+See the [approved outcomes](decisions/adr-storage-protection.md).
 
 
 
@@ -817,6 +829,11 @@ For example:
 **Primary copy only**
 
 Not permitted as a normal managed configuration.
+
+**Primary copy + snapshot on the same pool**
+
+Useful for some mistakes. Losing that pool loses both copies, so this alone
+does not qualify for managed production.
 
 **Primary copy + local external backup**
 
@@ -1041,6 +1058,10 @@ The platform should:
 5. roll back where appropriate;
 6. validate the resulting state;
 7. and notify the user only if meaningful action is required.
+
+For managed Photos, an explicit owner stop overrides automatic recovery,
+including during backup and after restart. Only a fresh owner start may
+release that stop. See the [owner decision](decisions/adr-photos-owner-stop.md).
 
 The normal user should receive:
 
@@ -2411,8 +2432,9 @@ Support physical infrastructure-console and separate-workstation installation,
 including infrastructure elsewhere. Guide private HTTPS discovery and explicit
 private device connectivity without manual tunnels, routes or topology knowledge.
 Preserve service identities across local/remote access and independent loopback
-technical recovery. Public management is advanced research, excluded from
-ordinary onboarding. Trusted HTTPS never means bypassing browser warnings.
+technical recovery. Offer explicit internet setup at the command line.
+Independently offer local, private away and signed-in public web access
+for the household after setup. Trusted HTTPS never means bypassing browser warnings.
 
 Prove permanent loss of all original-client files, keys, cookies and processes
 at every significant enrollment stage, immediately after onboarding and during
