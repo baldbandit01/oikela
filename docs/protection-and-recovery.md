@@ -8,6 +8,11 @@ after loss of the machine requires a destination and recovery material
 outside it. Check [the current protection profile](status.md) before
 depending on a particular service or placement.
 
+During backup verification, Oikela rejects duplicate paths and files that
+would also have to be directories during recovery. Keep the previous receipt
+and check the source layout before retrying. A successful archive check
+still requires a separate application restore test.
+
 After the first successful backup and restore check, open **Household
 protection** from the household or **Manage Home**. Check **Most recent
 verified backup** and **Next automatic backup**. Select **Back up now** to
