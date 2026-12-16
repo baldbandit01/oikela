@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// Isolated #93 arithmetic experiment. No placement, reserve, expansion or
-// retention policy is selected here. The caller supplies reviewed byte costs.
-// Constraints sharing a physical pool appear once with all applicable loads.
+// Isolated #93 experiment. The caller supplies reviewed byte costs and
+// one physical row per known pool, combining all loads on that pool.
+// Logical limits still constrain fit but cannot prove independence (#61).
 type libraryEstimate struct {
 	selected, count, perItemIndex, derivatives, staging, churn, recovery uint64
 }
@@ -16,6 +16,7 @@ type capacityLimit struct {
 	free, reserve         uint64
 	dailyGrowth           *uint64
 	fresh                 bool
+	physical              bool
 	live, backup, restore bool
 }
 type capacityFinding struct {
@@ -28,6 +29,7 @@ type capacityFinding struct {
 func assessLibrary(e libraryEstimate, limits []capacityLimit, leadDays uint64) capacityFinding {
 	var result capacityFinding
 	var live, backup, restore bool
+	var primaryPool, separateBackup, sharedBackup bool
 	for _, limit := range limits {
 		live = live || limit.live
 		backup = backup || limit.backup
@@ -35,6 +37,11 @@ func assessLibrary(e libraryEstimate, limits []capacityLimit, leadDays uint64) c
 		if !limit.fresh {
 			result.unknown = limit.label
 			continue
+		}
+		if limit.physical {
+			primaryPool = primaryPool || limit.live
+			separateBackup = separateBackup || (limit.backup && !limit.live)
+			sharedBackup = sharedBackup || (limit.backup && limit.live)
 		}
 		left := limit.free
 		spend := func(n uint64) bool {
@@ -65,6 +72,10 @@ func assessLibrary(e libraryEstimate, limits []capacityLimit, leadDays uint64) c
 	}
 	if !live || !backup || !restore {
 		result.unknown = "missing capacity evidence"
+	} else if sharedBackup && !separateBackup {
+		result.blocked = "backup shares primary pool"
+	} else if (!primaryPool || !separateBackup) && result.unknown == "" {
+		result.unknown = "unconfirmed physical backing"
 	}
 	return result
 }
@@ -76,7 +87,7 @@ func TestLibraryCapacityEvidence(t *testing.T) {
 	limits := []capacityLimit{
 		{label: "provisioned guest", free: HomeDiskGiB << 30, fresh: true, live: true, dailyGrowth: &growth},
 		{label: "usable filesystem", free: 140 * gb, fresh: true, live: true, dailyGrowth: &growth},
-		{label: "physical backing", free: 150 * gb, reserve: 10 * gb, fresh: true, live: true, dailyGrowth: &growth},
+		{label: "physical backing", physical: true, free: 150 * gb, reserve: 10 * gb, fresh: true, live: true, dailyGrowth: &growth},
 		{label: "backup destination", free: 120 * gb, fresh: true, backup: true, dailyGrowth: &growth},
 		{label: "recovery space", free: 130 * gb, fresh: true, restore: true, dailyGrowth: &growth},
 	}
@@ -94,9 +105,11 @@ func TestLibraryCapacityEvidence(t *testing.T) {
 	// claim follows for either the selected or excluded originals.
 	full := estimate
 	estimate = libraryEstimate{selected: gb, count: 100, perItemIndex: 100000, derivatives: gb, staging: gb, churn: gb, recovery: gb}
-	check(capacityFinding{warning: "provisioned guest", days: 5})
+	check(capacityFinding{unknown: "unconfirmed physical backing", warning: "provisioned guest", days: 5})
 	estimate = full
 	limits[0].free = 160 * gb
+	check(capacityFinding{unknown: "unconfirmed physical backing"})
+	limits[3].physical = true
 	check(capacityFinding{})
 	if got := assessLibrary(estimate, limits[:4], 7); got.unknown == "" {
 		t.Fatal("missing recovery evidence")
@@ -118,8 +131,12 @@ func TestLibraryCapacityEvidence(t *testing.T) {
 	check(capacityFinding{})
 	// Two logical stores can share the same constrained physical pool.
 	limits[2].backup = true
+	limits[3].physical = false // logical destination on the primary pool
 	check(capacityFinding{blocked: "physical backing"})
 	limits[2].free = 300 * gb
+	check(capacityFinding{blocked: "backup shares primary pool"})
+	// A supplemental same-pool copy may coexist with an independent one.
+	limits = append(limits, capacityLimit{label: "external disk", physical: true, free: 150 * gb, fresh: true, backup: true, dailyGrowth: &growth})
 	check(capacityFinding{})
 	estimate.count = math.MaxUint64
 	check(capacityFinding{blocked: "provisioned guest"})
