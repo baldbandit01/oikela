@@ -8,6 +8,8 @@
 
 - Separate the developer preview from experimental setup and document exact Setup checksums. Retire the completed design handoff and superseded logo studies.
 
+- Clarify that a same-pool copy alone cannot meet managed production backup requirements. The capacity experiment now treats unknown physical backing separately from available space.
+
 - Keep engineering integrations off the browser and document Issue-based dispatch alternatives that do not require Projects access. Live dispatch remains paused.
 
 - Show when a backup was captured separately from when its archive was checked. Delayed checks no longer postpone a fresh backup. Keep the previous receipt on interruption.

@@ -23,6 +23,13 @@ authority is an implementation defect, not a permitted profile limitation.
 
 ## Service placement
 
+Apply the [storage decision](decisions/adr-storage-protection.md) across
+profiles. Select compute, primary data and protection independently. Keep
+local disks, separate storage servers, NAS and cloud options available for
+qualification. Verify application semantics and physical backing. Moving
+compute off a storage server does not make a backup on its primary pool
+independent. Enforce reserves across shared resources.
+
 Name each Proxmox guest for the service it runs. The foundation uses Traefik
 and NetBird VMs and separate unprivileged LXCs for Zitadel and
 PostgreSQL. An optional Git service belongs outside the foundation. Add workload guests as those services enter scope. For a future

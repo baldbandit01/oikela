@@ -2,7 +2,11 @@
 
 ## Choose and verify protection
 
-Choose a backup location that covers the failure you care about. A separate
+Choose a backup location that covers the failure you care about.
+A second folder or snapshot on the same storage pool disappears if the
+pool fails. It cannot be your only [qualifying backup](decisions/adr-storage-protection.md).
+Keep the recovery instructions and keys somewhere you can reach without
+the original home. A separate
 copy on the same machine may help with an application failure. Recovering
 after loss of the machine requires a destination and recovery material
 outside it. Check [the current protection profile](status.md) before
