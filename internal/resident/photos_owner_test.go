@@ -56,7 +56,11 @@ if [[ $action == "action='status'" ]]; then echo "` + server + " " + stop + ` st
 	handler := handlerWithIdentity(c, p, access, host, "", "csrf", "", nil)
 	login := func(method string) *http.Cookie {
 		w := httptest.NewRecorder()
-		if err := access.signIn(w, method); err != nil {
+		link, err := access.record()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := access.signInAs(w, method, link); err != nil {
 			t.Fatal(err)
 		}
 		return w.Result().Cookies()[0]
@@ -105,7 +109,7 @@ if [[ $action == "action='status'" ]]; then echo "` + server + " " + stop + ` st
 	if err := atomicWrite(filepath.Join(c.dir, oidcSettingsFile), []byte(`{"Issuer":"https://auth.home.test","Subject":"other","ClientID":"resident"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if code := post(owner, origin, "csrf", "stop", server, ""); code != 403 {
+	if code := post(owner, origin, "csrf", "stop", server, ""); code != 401 {
 		t.Fatal(code)
 	}
 	got, err := os.ReadFile(log)

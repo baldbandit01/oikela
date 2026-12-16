@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check that the linked administrator still matches when sign-in completes and whenever a single sign-on session is used.
+
 - Keep the previous recovery point when a backup contains duplicate files or conflicting paths that would prevent restoration.
 
 - Separate the developer preview from experimental setup and document exact Setup checksums. Retire the completed design handoff and superseded logo studies.

@@ -37,9 +37,10 @@ type identityFlow struct {
 }
 
 type loginSession struct {
-	method       string
-	expires      time.Time
-	lastActivity time.Time
+	issuer, subject string
+	method          string
+	expires         time.Time
+	lastActivity    time.Time
 }
 
 const setupInactivityTimeout = 45 * time.Minute
@@ -64,11 +65,30 @@ func (a *identityAccess) record() (identityLink, error) {
 }
 
 func (a *identityAccess) signIn(w http.ResponseWriter, method string) error {
+	return a.signInAs(w, method, identityLink{})
+}
+
+// Compare the principal independently of client credentials. Management and
+// setup can use separate clients for the same administrator.
+func (a *identityAccess) currentPrincipal(session loginSession) bool {
+	if session.method != "OIDC" {
+		return true
+	}
+	link, err := a.record()
+	return err == nil && session.issuer != "" && session.subject != "" &&
+		link.Issuer == session.issuer && link.Subject == session.subject
+}
+
+func (a *identityAccess) signInAs(w http.ResponseWriter, method string, link identityLink) error {
 	id, err := secret()
 	if err != nil {
 		return err
 	}
 	now := time.Now()
+	session := loginSession{method: method, issuer: link.Issuer, subject: link.Subject, expires: now.Add(8 * time.Hour), lastActivity: now}
+	if !a.currentPrincipal(session) {
+		return fmt.Errorf("the linked administrator changed. Sign in again")
+	}
 	if err := a.controller.recordAdministratorSignIn(method, now); err != nil {
 		return err
 	}
@@ -82,7 +102,7 @@ func (a *identityAccess) signIn(w http.ResponseWriter, method string) error {
 	if len(a.sessions) >= 64 {
 		return fmt.Errorf("too many open administrator sessions")
 	}
-	a.sessions[id] = loginSession{method: method, expires: now.Add(8 * time.Hour), lastActivity: now}
+	a.sessions[id] = session
 	http.SetCookie(w, &http.Cookie{Name: "oikela_session", Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 8 * 60 * 60})
 	return nil
 }
@@ -96,7 +116,7 @@ func (a *identityAccess) session(r *http.Request) string {
 	defer a.mu.Unlock()
 	session := a.sessions[cookie.Value]
 	now := time.Now()
-	if !now.Before(session.expires) || now.Sub(session.lastActivity) >= setupInactivityTimeout {
+	if !now.Before(session.expires) || now.Sub(session.lastActivity) >= setupInactivityTimeout || !a.currentPrincipal(session) {
 		delete(a.sessions, cookie.Value)
 		return ""
 	}
@@ -120,7 +140,8 @@ func (a *identityAccess) sessionRemaining(r *http.Request) time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, ok := a.sessions[cookie.Value]
-	if !ok {
+	if !ok || !a.currentPrincipal(s) {
+		delete(a.sessions, cookie.Value)
 		return 0
 	}
 	deadline := s.expires
@@ -300,13 +321,13 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 		if err := authorizePhotos(flow.photosReview, token.AccessToken, current); err != nil {
 			return err
 		}
-		if err := a.signIn(w, "OIDC"); err != nil {
+		if err := a.signInAs(w, "OIDC", flow.link); err != nil {
 			return err
 		}
 		http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 		return nil
 	}
-	if err := a.signIn(w, "OIDC"); err != nil {
+	if err := a.signInAs(w, "OIDC", flow.link); err != nil {
 		return err
 	}
 	destination := "/proxmox"
