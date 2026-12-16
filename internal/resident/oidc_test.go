@@ -202,6 +202,22 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 		}
 	}
 	linkForm := url.Values{"csrf": {"test-csrf"}, "issuer": {provider.URL}, "client_id": {"example"}, "client_secret": {"fixture-client-secret"}}
+	// A new local sign-in must start its own link, even on the same device.
+	abandoned := send(browser, "POST", app.URL+"/auth/settings", linkForm, "")
+	logout := send(browser, "POST", app.URL+"/auth/logout", url.Values{"csrf": {"test-csrf"}}, "")
+	logout.Body.Close()
+	if logout.StatusCode != http.StatusSeeOther {
+		t.Fatal("could not end the linking session")
+	}
+	resumed := send(browser, "POST", app.URL+"/auth/local", url.Values{"csrf": {"test-csrf"}, "password": {recovery}}, "")
+	resumed.Body.Close()
+	if resumed.StatusCode != http.StatusSeeOther {
+		t.Fatal("could not resume local administration")
+	}
+	complete(browser, abandoned, http.StatusForbidden)
+	if link, err := access.record(); err != nil || link.Subject != "" {
+		t.Fatal("abandoned linking changed the recorded identity")
+	}
 	complete(browser, send(browser, "POST", app.URL+"/auth/settings", linkForm, ""), 303)
 	browser = newBrowser()
 	complete(browser, send(browser, "GET", app.URL+"/auth/oidc", nil, ""), 303)
