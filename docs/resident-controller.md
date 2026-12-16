@@ -522,6 +522,20 @@ factor alongside TOTP. Verify lost-phone and messaging-outage recovery before
 enabling it. For administrator sign-in, prefer an authenticator app or
 security key, with the independently recoverable Oikela local login retained.
 
+## Retrying Photos setup
+
+When the response to an optional Photos installation is lost, retry the
+recorded operation. Oikela compares the routes with the expected configuration
+generated from the saved pre-installation file. A matching proxy that answers
+the Photos, sign-in and applicable portal checks can keep running. An unhealthy
+proxy may still need a restart. An unmatched configuration or missing baseline
+needs review. Preserve the current and saved files. If starting the new proxy
+fails, Oikela checks both files before restoring the prior routes.
+
+These checks assume one managed writer. They cannot exclude a simultaneous
+external edit between a comparison and a file replacement. Proxy health alone
+does not prove member sign-in or protection.
+
 ## Interrupted Photos capture
 
 Sign in with the permanent household owner account on the resident setup
