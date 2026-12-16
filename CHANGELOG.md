@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.
+
 - Require the same active local administrator session to finish linking a sign-in account.
 
 - Stop Photos setup retries when established data paths are missing. Refuse an automatic restart if the storage directories change during backup.

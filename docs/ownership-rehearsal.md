@@ -13,10 +13,10 @@ sockets available. Run `bash tests/cloud-development.sh verify` or, with
 the configured Go toolchain, run
 
 ```sh
-go test -count=1 -v ./internal/resident ./internal/proxmox -run 'TestRestoredMemberAccess|TestReplacementGrantLifetime'
+go test -count=1 -v ./internal/resident ./internal/proxmox -run 'TestRestoredMemberAccess|TestReplacementGrantLifetime|TestHouseholdMembershipRehearsal'
 ```
 
-Check that both tests ran. Missing tools skip the database rehearsal.
+Check that all three tests ran. Missing tools skip the database rehearsal.
 The test uses temporary directories, closes its servers, and keeps the
 reference digest and authorization revision in the test process. Its local
 repository cannot demonstrate independent physical protection.
@@ -84,3 +84,33 @@ group, and a local revision for independent authorization history. The
 rehearsal omits provider enrollment, public trust, real people, identity
 migration and overnight return. Archive configuration entries are inert.
 Never activate them as restored credentials.
+
+## Comparing membership checks for #37, #38 and #62
+
+`TestHouseholdMembershipRehearsal` uses disposable PostgreSQL tables and
+assumes an already verified person. Two households deliberately use the
+same local name. The second household's administrator can only read their
+own assigned album. An ordinary member cannot administer the first home.
+One administrator can remove another. The last administrator remains.
+A disconnect before commit rolls back the change and its audit event.
+Retry after commit leaves one attributed removal.
+
+A cached decision continues to allow access after removal. Checking the
+household, person, active membership and album group on each request stops
+that read, but makes availability depend on a current authority. Comparing
+the grant generation also keeps an old grant invalid if the person rejoins
+and receives access again. This model requires explicit group reassignment.
+It does not implement invitations, token delivery, concurrent administrator
+qualification or application enforcement. The separate restore fixture
+covers the older-point case. Restoring old generation numbers alone cannot
+establish that a newer removal never happened.
+
+For owner review, prefer explicit individual grants and separate recovery
+over automatically making a household member an operator. A designated
+successor is easier for a small household to arrange than a quorum, but
+needs revocation, notification and an independent challenge before transfer.
+A quorum reduces dependence on one person at the cost of losing recovery
+when several people are unavailable. Neither option implies access to
+personal content. Factor recovery, transfer rights, independent history
+custody and review of conflicting restores remain decisions under #62 and
+#63. This rehearsal adopts no role policy or persisted format.
