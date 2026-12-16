@@ -86,7 +86,9 @@ recovery password, then sign in as `admin`. In **Sign-in settings**, link an
 existing OIDC identity or continue with local sign-in. The app shows the
 exact redirect URL for registration with the identity provider. Linking
 requires an authenticated Oikela administrator session and a verified sign-in
-at the issuer. Subsequent access matches the issuer and subject. Local
+at the issuer. Subsequent access matches the issuer and subject. If either
+changes, the controller rejects pending sign-ins for the old identity and
+ends its sessions on the next request. Local
 recovery remains available during an issuer outage, and the access log
 distinguishes local recovery from OIDC. Active sessions expire on controller
 restart. This development slice links one external identity to the local
