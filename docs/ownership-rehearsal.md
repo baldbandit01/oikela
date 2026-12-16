@@ -1,7 +1,8 @@
 # Restored access rehearsal
 
 This Linux experiment checks one part of the [minimum ownership journey](household-ownership-qualification.md).
-It uses the Go backup client and recovery implementation against a disposable
+It uses the resident scheduler, local sign-in and receipt handlers, Go backup
+client and recovery implementation against a disposable
 Kopia server, two small SQL fixtures and an HTTPS test handler. It cannot
 qualify a household, select a trust policy or replace native app testing.
 
@@ -26,8 +27,17 @@ repository cannot demonstrate independent physical protection.
   superseded, wrong-person and replayed invitations fail. The fixture checks
   that the member cannot manage the home. Taking the media directory away
   interrupts reads while management still responds. Reattaching it restores
-  the member read.
-- B follows removal. With the original service and database stopped and
+  the member read. The catalog records the expected original digest.
+  Each capture uses a staged synthetic guest payload. The test signs in
+  with the independent password and downloads the selected receipt through
+  the controller handler. It compares the digest, snapshot, capture interval
+  and verification time with controller state.
+- B follows removal. First substitute different bytes at the expected path.
+  The fixture refuses the read and the capture. Verify that A remains
+  selected with its original times, including after restarting the scheduler.
+  Restore the correct media and retry the same operation. Only the verified
+  post-removal receipt can be used for this replacement.
+  With the original service, controller and database stopped and
   source path moved aside, restore the selected receipt into an empty
   directory. Replay both dumps in a fresh cluster and start a new handler.
   Check the old session, new login and old share URL against the owner read.
@@ -35,7 +45,8 @@ repository cannot demonstrate independent physical protection.
   Only the original bytes leave. The database caption, links, accounts and
   sharing state stay behind. Re-read the source.
 - C contains a unique new caption. Restore it again and compare the exact
-  value. Log each capture interval separately from verification.
+  value. Start another handler and repeat owner reads and all three denials.
+  Log each capture interval separately from verification.
 - Separately restore A. The model holds member access for review if the
   independent revision is missing or differs. This assumes a trusted current
   revision. A rollback of both records is outside this model.
@@ -63,7 +74,12 @@ Require a readable earlier point before changing app versions. Detachment
 must preserve data and revoke management separately from deletion. Native
 installation, update, rollback, detach and mobile capture still need proof.
 
-The handler substitutes fixed proofs for real sessions, one grant for a
+The catalog comparison and refusal are fixture behavior. Native Photos
+and guest storage still need their own consistency and isolation evidence.
+The replacement uses a fresh simulated completed setup and a new verifier
+derived from the held passphrase. It does not reconstruct a controller or
+issuer from the archive. Local sign-in exercises the resident handler.
+The household handler substitutes fixed proofs for real sessions, one grant for a
 group, and a local revision for independent authorization history. The
 rehearsal omits provider enrollment, public trust, real people, identity
 migration and overnight return. Archive configuration entries are inert.
