@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop Photos setup retries when established data paths are missing. Refuse an automatic restart if the storage directories change during backup.
+
 - Check that the linked administrator still matches when sign-in completes and whenever a single sign-on session is used.
 
 - Keep the previous recovery point when a backup contains duplicate files or conflicting paths that would prevent restoration.

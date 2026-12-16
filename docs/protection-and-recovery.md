@@ -17,6 +17,15 @@ would also have to be directories during recovery. Keep the previous receipt
 and check the source layout before retrying. A successful archive check
 still requires a separate application restore test.
 
+If Photos storage disappears during a backup, Photos may stay stopped.
+Check the original library and database before attempting a restart.
+Do not create empty directories in their place. A setup retry checks for
+missing directories and credentials after Compose preparation. A backup
+also compares the directory device and inode numbers during capture.
+These local checks cannot authenticate an external mount, detect a swap
+that predates the check or prevent every concurrent change. Keep the last
+verified point until storage and a new backup have been checked.
+
 After the first successful backup and restore check, open **Household
 protection** from the household or **Manage Home**. Check **Most recent
 verified backup** and **Next automatic backup**. Select **Back up now** to

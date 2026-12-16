@@ -17,6 +17,14 @@ same_server() {
     test "$(current_server)" = "$server"
 }
 owner_stopped() { [[ -e .photos-owner-stop || -L .photos-owner-stop ]]; }
+photo_storage() {
+  [[ -d library && ! -L library && -d database && ! -L database ]] || return 1
+  stat -c '%d:%i' library database
+}
+same_storage() {
+  local observed
+  observed=$(photo_storage) && [[ $observed == "$storage" ]]
+}
 automatic_restart() {
   test "$(timeout 10 docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$server")" = always
 }
@@ -25,9 +33,10 @@ resume_server() {
   for attempt in 1 2 3; do
     flock -w 60 8 || return 1
     if owner_stopped; then return 76; fi
-    same_server && automatic_restart || return 1
+    same_server && automatic_restart && same_storage || return 1
     state=$(server_state) || return 1
     if [ "$state" = "exited $generation" ]; then
+      same_storage || return 1
       timeout 20 docker start "$server" </dev/null >&2 || { flock -u 8 || return 1; sleep 1; continue; }
     elif [[ $state != running\ * ]]; then
       return 1
@@ -37,7 +46,7 @@ resume_server() {
     # observing a running service, even if the probe fails.
     for probe in {1..20}; do
       if curl -fsS --max-time 2 http://127.0.0.1:2283/api/server/ping | grep -q pong; then
-        same_server && [[ $(server_state) = running\ * ]] || return 1
+        same_server && same_storage && [[ $(server_state) = running\ * ]] || return 1
         return 0
       fi
       sleep 1
@@ -69,6 +78,7 @@ guard_server() {
   exec 8>.photos-control.lock
   flock -w 60 8
   if owner_stopped; then exit 76; fi
+  same_storage
   server=$(current_server)
   [[ $server =~ ^[0-9a-f]{64}$ ]]
   automatic_restart
@@ -91,6 +101,7 @@ guard_server() {
   printf 'paused\n'
   read -r -t 2700 outcome
   test "$outcome" = complete
+  same_storage
   same_server
   test "$(server_state)" = "exited $generation"
 }
@@ -110,14 +121,16 @@ trap finish EXIT
 trap 'exit 1' HUP INT TERM
 case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
   legacy-photos|core-with-photos-v1)
-    export OIKELA_WORKLOAD OIKELA_CAPTURE scratch
-    coproc GUARD { exec setsid bash -c "$(declare -f owner_stopped automatic_restart current_server server_state same_server resume_server release_server guard_server); guard_server"; }
+    storage=$(photo_storage)
+    export OIKELA_WORKLOAD OIKELA_CAPTURE scratch storage
+    coproc GUARD { exec setsid bash -c "$(declare -f owner_stopped photo_storage same_storage automatic_restart current_server server_state same_server resume_server release_server guard_server); guard_server"; }
     guard_pid=$GUARD_PID
     guard_in=${GUARD[1]}
     read -r message <&"${GUARD[0]}"
     test "$message" = paused
     photos exec -T database pg_dump -U postgres -d immich -Fc --no-owner --no-privileges </dev/null >"$scratch/photos.dump"
     photos exec -T database pg_restore --list <"$scratch/photos.dump" >/dev/null
+    same_storage
     app=(-C "$scratch" photos.dump -C /opt/oikela-household compose.yaml compose.access.yaml .env .photos-admin.json photos-config.json oauth-ca.pem library)
     if [ "$OIKELA_ARCHIVE_PROFILE" = core-with-photos-v1 ]; then
       test -e /opt/oikela-home-portal/operation
