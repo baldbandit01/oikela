@@ -175,6 +175,13 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	valid := m.ready && err == nil && current == m.link && recoveryErr == nil && verifier == m.verifier
 	m.mu.Unlock()
 	if !valid {
+		// Restoring the recorded files must not revive queued sign-ins or
+		// established sessions after an observed change. This listener has
+		// its own access instance, independent of console recovery.
+		m.access.mu.Lock()
+		clear(m.access.sessions)
+		clear(m.access.flows)
+		m.access.mu.Unlock()
 		http.Error(w, "Administrator authorization changed; use independent recovery", http.StatusServiceUnavailable)
 		return
 	}

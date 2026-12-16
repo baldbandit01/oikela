@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -413,6 +414,19 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		return researchDevice(t, roots, map[string]string{"auth." + domain + ":443": identityAddress, "manage." + domain + ":443": managementAddress})
 	}
 	installer.Close()
+	// Try the operating system's trust store first. Distinguish a missing
+	// trust anchor from a broken route, timeout or unexpected certificate.
+	unprepared := researchDevice(t, nil, map[string]string{"manage." + domain + ":443": managementAddress})
+	response, err := unprepared.Get(origin + "/home/protection")
+	if err == nil {
+		response.Body.Close()
+		t.Fatal("system trust unexpectedly accepted a disposable authority")
+	}
+	var unknown x509.UnknownAuthorityError
+	if !errors.As(err, &unknown) {
+		t.Fatalf("unexpected first failure before fixture trust: %v", err)
+	}
+	t.Log("First return failed on the disposable CA. Subsequent clients use explicitly prepared fixture trust.")
 	second := newDevice()
 	if response, err := second.Get(installerOrigin + "/auth/local"); err == nil {
 		response.Body.Close()
@@ -433,6 +447,8 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	if r.StatusCode != http.StatusOK || !strings.Contains(body, "Most recent verified backup") || !strings.Contains(body, "A fresh backup is due") || !strings.Contains(body, window.Start.Format("2 Jan 2006, 15:04:05 UTC")) {
 		t.Fatal("owner could not manage from the independent device")
 	}
+	pendingDevice := newDevice()
+	pendingLogin, _ := researchSend(t, pendingDevice, "GET", origin+"/auth/oidc", "", nil)
 	changedLink := link
 	changedLink.Subject = "changed-administrator"
 	researchJSON(t, dir, oidcSettingsFile, changedLink)
@@ -441,6 +457,17 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		t.Fatal("administrator link change did not invalidate management authority")
 	}
 	researchJSON(t, dir, oidcSettingsFile, link)
+	complete(pendingDevice, pendingLogin, http.StatusForbidden)
+	r, _ = researchSend(t, second, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusSeeOther {
+		t.Fatal("restoring the previous link revived an ended management session")
+	}
+	r, _ = researchSend(t, second, "GET", origin+"/auth/oidc", "", nil)
+	complete(second, r, http.StatusSeeOther)
+	r, body = researchSend(t, second, "GET", origin+"/home/protection", "", nil)
+	if r.StatusCode != http.StatusOK {
+		t.Fatal("owner could not return after a fresh sign-in")
+	}
 	t.Log("Owner signed in at the canonical HTTPS management origin after installer shutdown and read protection status.")
 
 	for _, path := range []string{"/claim", "/auth/local", "/auth/settings", "/auth/password", "/auth/ssh", "/auth/updates", "/proxmox/setup/connect", "/api/state", "/action", "/home/photos", "/setup/recovery"} {
@@ -467,7 +494,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	}
 	wrongHost, _ := http.NewRequest("GET", origin+"/home/protection", nil)
 	wrongHost.Host = "evil.example.test"
-	response, err := second.Do(wrongHost)
+	response, err = second.Do(wrongHost)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,6 +590,11 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	r, body = researchSend(t, third, "GET", origin+"/home/protection", "", nil)
 	if r.StatusCode != http.StatusOK || !strings.Contains(body, "latest backup needs attention") {
 		t.Fatal("management did not resume with persisted protection status")
+	}
+	review, reviewBody := researchSend(t, third, "GET", origin+"/home/photos/review", "", nil)
+	if review.StatusCode != http.StatusOK || !strings.Contains(reviewBody, "This is a review only") ||
+		strings.Contains(reviewBody, `value="install"`) || p.view("", nil).State.HomePhotos != nil {
+		t.Fatal("restart did not preserve the zero-app review destination")
 	}
 	r, receiptBody := researchSend(t, third, "GET", origin+"/home/protection/recovery-receipt", "", nil)
 	if r.StatusCode != http.StatusOK || !strings.Contains(receiptBody, last.SnapshotID) || strings.Contains(receiptBody, recovery) {

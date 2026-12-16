@@ -16,6 +16,17 @@ The contribution policy's A/B/C/D rules govern the work. The accepted
 Traceability: F-ADMIN, F-MANAGE, F-PEOPLE, F-SETUP-STATE/CORE/ACCESS,
 R-CONFIGREC-001, R-REMOTE-001, R-SUCCESSION-001, N-SEC and N-ISOLATE.
 
+## Return rehearsal for #70
+
+The tagged test closes the installer and tries the operating system trust
+store first. The disposable certificate fails with an unknown authority.
+Only then does a separate test client use prepared trust. The test now
+requires fresh sign-in after an observed change to the administrator link
+and checks the read-only Photos destination again after restart. It clears
+pending flows and sessions on that listener. It does not establish durable
+revocation history or cancel requests already executing. Restart is
+immediate. A real overnight return and native device trust remain open.
+
 ## Findings
 
 The household runs independently of the workstation, but its ongoing browser
