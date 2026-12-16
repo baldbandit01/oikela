@@ -85,8 +85,10 @@ Enter the one-time claim code in the browser. Save the one-time local
 recovery password, then sign in as `admin`. In **Sign-in settings**, link an
 existing OIDC identity or continue with local sign-in. The app shows the
 exact redirect URL for registration with the identity provider. Linking
-requires an authenticated Oikela administrator session and a verified sign-in
-at the issuer. Subsequent access matches the issuer and subject. If either
+requires a verified sign-in at the issuer and the same active local
+administrator session from start to finish. If you sign out or the session
+expires, sign in locally and start linking again. Subsequent access matches
+the issuer and subject. If either
 changes, the controller rejects pending sign-ins for the old identity and
 ends its sessions on the next request. Local
 recovery remains available during an issuer outage, and the access log
