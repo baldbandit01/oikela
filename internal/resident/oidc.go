@@ -29,6 +29,7 @@ type identityLink struct {
 }
 
 type identityFlow struct {
+	linkSession           string
 	link                  identityLink
 	linking               bool
 	nonce, verifier       string
@@ -100,7 +101,7 @@ func (a *identityAccess) signInAs(w http.ResponseWriter, method string, link ide
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for key, value := range a.sessions {
-		if !now.Before(value.expires) || now.Sub(value.lastActivity) >= setupInactivityTimeout {
+		if !value.active(now) {
 			delete(a.sessions, key)
 		}
 	}
@@ -112,6 +113,10 @@ func (a *identityAccess) signInAs(w http.ResponseWriter, method string, link ide
 	return nil
 }
 
+func (s loginSession) active(now time.Time) bool {
+	return now.Before(s.expires) && now.Sub(s.lastActivity) < setupInactivityTimeout
+}
+
 func (a *identityAccess) session(r *http.Request) string {
 	cookie, err := r.Cookie(a.cookieName("oikela_session"))
 	if err != nil {
@@ -121,7 +126,7 @@ func (a *identityAccess) session(r *http.Request) string {
 	defer a.mu.Unlock()
 	session := a.sessions[cookie.Value]
 	now := time.Now()
-	if !now.Before(session.expires) || now.Sub(session.lastActivity) >= setupInactivityTimeout || !a.currentPrincipal(session) {
+	if !session.active(now) || !a.currentPrincipal(session) {
 		delete(a.sessions, cookie.Value)
 		return ""
 	}
@@ -251,7 +256,16 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 			destination = r.URL.Path
 		}
 	}
-	a.flows[state] = identityFlow{link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview, managementDestination: destination}
+	var linkSession string
+	if linking {
+		cookie, err := r.Cookie(a.cookieName("oikela_session"))
+		if err != nil || !a.canLink(cookie.Value, now) {
+			a.mu.Unlock()
+			return fmt.Errorf("sign in locally before linking your account")
+		}
+		linkSession = cookie.Value
+	}
+	a.flows[state] = identityFlow{linkSession: linkSession, link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview, managementDestination: destination}
 	a.mu.Unlock()
 	a.setCookie(w, "oikela_oidc", state, "/auth/callback", 30*60)
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
@@ -263,6 +277,13 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 	}
 	http.Redirect(w, r, client.AuthCodeURL(state, opts...), http.StatusSeeOther)
 	return nil
+}
+
+// Caller holds a.mu. Recheck after the issuer round trip under the same
+// lock that serializes sign-out and writing the administrator link.
+func (a *identityAccess) canLink(id string, now time.Time) bool {
+	session := a.sessions[id]
+	return id != "" && session.method == "local recovery" && session.active(now)
 }
 
 func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func(), authorizePhotos func(string, string, identityLink) error) error {
@@ -307,6 +328,11 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 			return fmt.Errorf("sign in with the recorded household owner account")
 		}
 		a.mu.Lock()
+		cookie, err := r.Cookie(a.cookieName("oikela_session"))
+		if err != nil || !equal(cookie.Value, flow.linkSession) || !a.canLink(flow.linkSession, time.Now()) {
+			a.mu.Unlock()
+			return fmt.Errorf("your original sign-in ended. Sign in locally and start linking again")
+		}
 		current, readErr := a.record()
 		if readErr != nil || current.Subject != "" {
 			a.mu.Unlock()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the same active local administrator session to finish linking a sign-in account.
+
 - Stop Photos setup retries when established data paths are missing. Refuse an automatic restart if the storage directories change during backup.
 
 - Check that the linked administrator still matches when sign-in completes and whenever a single sign-on session is used.
