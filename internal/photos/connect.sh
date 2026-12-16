@@ -5,6 +5,8 @@ test "$(cat operation)" = "$OIKELA_OPERATION"
 exec 8>.photos-control.lock
 flock -n 8
 [[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
+[[ -d library && ! -L library && -d database && ! -L database ]]
+[[ -f compose.yaml && ! -L compose.yaml && -f .env && ! -L .env && -s .env ]]
 if [ ! -e .photos-admin.json ]; then
   mv .photos-admin.json.new .photos-admin.json
 else

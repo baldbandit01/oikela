@@ -67,6 +67,7 @@ class CaptureContinuity(unittest.TestCase):
             self.write(name, "original")
         for name in ["operation", "../oikela-home-portal/operation"]:
             self.write(name, "workload")
+        (self.home / "database").mkdir()
         self.write("state", "running")
         self.write("container", CONTAINER)
         self.write("policy", "always")
@@ -289,6 +290,92 @@ class CaptureContinuity(unittest.TestCase):
         self.run_capture(success=False)
         self.assertNotIn("start ", (self.home / "events").read_text())
         self.assertNotIn("stop -t", (self.home / "events").read_text())
+
+    def test_setup_retry_requires_existing_storage(self):
+        script = (Path(__file__).parents[1] / "internal/photos/prepare.sh").read_text()
+        script = script.replace("/opt/oikela-household", str(self.home))
+        self.write("docker", "#!/bin/bash\necho \"$*\" >>events\n").chmod(0o700)
+        self.write("df", "#!/bin/bash\necho 5000000000\n").chmod(0o700)
+        for name in ("compose.yaml", "compose.access.yaml", ".env", "library/old", ".photos-admin.json"):
+            (self.home / name).unlink()
+        (self.home / "library").rmdir()
+        (self.home / "database").rmdir()
+        self.write("state", "running")
+
+        def prepare(success):
+            events = self.write("events")
+            result = subprocess.run(["bash", "-c", script], cwd=self.home,
+                                    capture_output=True, timeout=10,
+                                    env=dict(PATH=f"{self.home}:/usr/bin:/bin", OIKELA_OPERATION="workload"))
+            self.assertEqual(result.returncode == 0, success, result.stderr)
+            if success:
+                self.assertIn("compose up", events.read_text())
+            else:
+                self.assertEqual(events.read_text(), "")
+
+        prepare(True)
+        self.write("library/old", "untouched")
+        for name in ("library", "database", ".env"):
+            with self.subTest(name=name):
+                path = self.home / name
+                offline = path.rename(self.home / ("offline-" + name))
+                prepare(False)
+                self.assertFalse(path.exists())
+                path.symlink_to(offline)
+                prepare(False)
+                path.unlink()
+                offline.rename(path)
+                prepare(True)
+                self.assertEqual((self.home / "library/old").read_text(), "untouched")
+        (self.home / "compose.yaml").unlink()
+        prepare(False)
+        self.assertFalse((self.home / "compose.yaml").exists())
+
+    def test_connect_checks_storage_before_owner_setup(self):
+        script = (Path(__file__).parents[1] / "internal/photos/connect.sh").read_text()
+        script = script.replace("/opt/oikela-household", str(self.home))
+        new = self.write(".photos-admin.json.new", "unused")
+        (self.home / "database").rename(self.home / "offline")
+        result = subprocess.run(["bash", "-c", script], cwd=self.home,
+                                capture_output=True, timeout=10,
+                                env=dict(PATH=f"{self.home}:/usr/bin:/bin", OIKELA_OPERATION="workload"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(new.read_text(), "unused")
+        self.assertFalse((self.home / "events").exists())
+
+    def test_storage_loss_during_capture_blocks_restart(self):
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                (self.home / "library").rename(self.home / "offline")
+                (self.home / "library").mkdir()
+            finally:
+                stall.unlink()
+                worker.communicate(timeout=12)
+            self.assertEqual(worker.returncode, 75)
+        self.assertNotIn("start ", (self.home / "events").read_text())
+        self.assertIn(CONTAINER, (self.home / ".backup-resume").read_text())
+        self.assertEqual(list((self.home / "library").iterdir()), [])
+        self.assertEqual((self.home / "offline/old").read_text(), "original")
+        self.assert_core_after_failure()
+
+    def test_missing_storage_allows_stop_but_denies_start(self):
+        library = self.home / "library"
+        offline = library.rename(self.home / "offline")
+        events = self.write("events")
+        self.run_capture(success=False)
+        self.assertNotIn("stop -t", events.read_text())
+        self.control("stop")
+        token = self.control("status")[1]
+        self.control("start", token, success=False)
+        library.symlink_to(offline)
+        self.control("start", token, success=False)
+        self.assertEqual(self.control("status")[2], "stopped")
+        library.unlink()
+        offline.rename(library)
+        self.control("start", token)
+        self.assertEqual(self.run_capture()["library/old"], b"original")
 
     def test_setup_retry_respects_owner_stop(self):
         self.control("stop")

@@ -57,6 +57,7 @@ case "$action" in
     [[ $token != none && $release == "$token" ]]
     test "$(policy)" = no
     test "$(state)" = exited
+    [[ -d library && ! -L library && -d database && ! -L database ]]
     timeout 20 docker start "$server" </dev/null >&2
     check
     test "$(state)" = running
