@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,9 +28,9 @@ import (
 // Fixed credentials stand in for separately verified identities. No native
 // Photos, real grant issuance or public trust is implied.
 type accessSnapshot struct {
-	Revision          int
-	Active, Shared    bool
-	Original, Caption string
+	Revision                  int
+	Active, Shared            bool
+	Original, Caption, Digest string
 }
 
 type photoFixture struct {
@@ -70,7 +71,7 @@ func servePhotoFixture(t *testing.T, library string) *photoFixture {
 					return
 				}
 				data, err := os.ReadFile(filepath.Join(library, s.Original))
-				if err != nil {
+				if err != nil || fmt.Sprintf("%x", sha256.Sum256(data)) != s.Digest {
 					http.Error(w, "media unavailable", 503)
 					return
 				}
@@ -134,18 +135,55 @@ func (db fixturePG) load(t *testing.T, checkpoint int) *accessSnapshot {
 	return s
 }
 
-func (db fixturePG) capture(t *testing.T, ctx context.Context, client backup.Client, id, verifier, library string) backup.Receipt {
+const fixturePassphrase = "fixture owner passphrase"
+
+// Exercise the local sign-in and receipt routes, independent of the modeled
+// household issuer. The exported receipt is the input to clean recovery.
+func downloadPoint(t *testing.T, p *providerControl, access *identityAccess, h *householdProtection) backup.Receipt {
+	t.Helper()
+	const host = "127.0.0.1:18794"
+	const origin = "http://" + host
+	handler := handlerWithIdentity(access.controller, p, access, host, "", "fixture", "", nil)
+	form := url.Values{"csrf": {"fixture"}, "password": {fixturePassphrase}}
+	req := httptest.NewRequest(http.MethodPost, origin+"/auth/local", strings.NewReader(form.Encode()))
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	login := httptest.NewRecorder()
+	handler.ServeHTTP(login, req)
+	if login.Code != http.StatusSeeOther || len(login.Result().Cookies()) != 1 {
+		t.Fatal("independent sign-in failed")
+	}
+	req = httptest.NewRequest(http.MethodGet, origin+"/home/protection/recovery-receipt", nil)
+	req.AddCookie(login.Result().Cookies()[0])
+	out := httptest.NewRecorder()
+	handler.ServeHTTP(out, req)
+	var point struct {
+		backup.Receipt
+		CaptureInterval captureWindow
+		VerifiedAt      time.Time
+	}
+	if out.Code != http.StatusOK || json.Unmarshal(out.Body.Bytes(), &point) != nil ||
+		point.Receipt != h.Receipt || !point.VerifiedAt.Equal(h.VerifiedAt) ||
+		!point.CaptureInterval.Start.Equal(h.Window.Start) || !point.CaptureInterval.End.Equal(h.Window.End) {
+		t.Fatal("owner receipt did not match the selected point")
+	}
+	return point.Receipt
+}
+
+// Keep the real scheduler, on-disk selection and archive round trip. Only
+// the guest producer is replaced. Stage SQL on the test goroutine so a
+// failed fixture command can stop the test without killing the worker.
+func (db fixturePG) capture(t *testing.T, p *providerControl, access *identityAccess, client backup.Client, library string, wantSuccess bool) backup.Receipt {
 	t.Helper()
 	start := time.Now().UTC()
-	original, err := os.ReadFile(filepath.Join(library, "one.png"))
-	if err != nil {
-		t.Fatal(err)
+	catalog := db.load(t, 0)
+	if catalog.Original != "one.png" {
+		t.Fatal("unexpected catalog path")
 	}
+	original, readErr := os.ReadFile(filepath.Join(library, catalog.Original))
 	entries := map[string][]byte{
 		"guest/library/one.png": original,
 		"guest/archive-profile": []byte(string(coreWithPhotosArchive) + "\n"),
-		"guest/guest-capture":   []byte(id + "\n"), "capture-complete": []byte(id + "\n"),
-		"controller/recovery.sha256": []byte(verifier),
 	}
 	for _, name := range []string{"photos", "identity"} {
 		entries["guest/"+name+".dump"] = db("pg_dump", "-d", name, "-Fc", "--no-owner", "--no-privileges")
@@ -157,25 +195,57 @@ func (db fixturePG) capture(t *testing.T, ctx context.Context, client backup.Cli
 		entries["controller/"+name] = []byte("inert fixture")
 	}
 	end := time.Now().UTC()
-	receipt, err := client.Capture(ctx, id, "", func(dst io.Writer) error {
-		w := tar.NewWriter(dst)
-		if err := w.WriteHeader(&tar.Header{Name: "guest/library", Typeflag: tar.TypeDir}); err != nil {
-			return err
+	before := p.view("", nil).State.HomeProtection
+	const mismatch = "original disagrees with the Photos catalog"
+	err := p.scheduleBackup(access, true, time.Now, func(ctx context.Context, _ providerJob, _ homeBackupOperation, id, series, verifier string, profile householdArchiveProfile) (backup.Receipt, error) {
+		if before != nil && before.CaptureID != "" && before.CaptureID != id {
+			return backup.Receipt{}, fmt.Errorf("retry changed capture ID")
 		}
-		for name, value := range entries {
-			if err := writeCaptureEntry(w, name, value); err != nil {
+		if profile != coreWithPhotosArchive {
+			return backup.Receipt{}, fmt.Errorf("expected Photos coverage")
+		}
+		if readErr != nil || fmt.Sprintf("%x", sha256.Sum256(original)) != catalog.Digest {
+			return backup.Receipt{}, fmt.Errorf("%s", mismatch)
+		}
+		entries["guest/guest-capture"] = []byte(id + "\n")
+		entries["capture-complete"] = []byte(id + "\n")
+		entries["controller/recovery.sha256"] = []byte(verifier)
+		return client.Capture(ctx, id, series, func(dst io.Writer) error {
+			w := tar.NewWriter(dst)
+			if err := w.WriteHeader(&tar.Header{Name: "guest/library", Typeflag: tar.TypeDir}); err != nil {
 				return err
 			}
-		}
-		return w.Close()
-	}, func(r io.Reader) error {
-		return verifyHouseholdArchiveProfile(r, id, verifier, true, coreWithPhotosArchive)
+			for name, value := range entries {
+				if err := writeCaptureEntry(w, name, value); err != nil {
+					return err
+				}
+			}
+			if err := w.Close(); err != nil {
+				return err
+			}
+			return p.recordWindow(id, captureWindow{Start: start, End: end})
+		}, func(r io.Reader) error {
+			return verifyHouseholdArchiveProfile(r, id, verifier, true, profile)
+		})
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("point %s captured %s to %s, verified %s", id, start, end, time.Now().UTC())
-	return receipt
+	p.jobs.Wait()
+	h := p.view("", nil).State.HomeProtection
+	if !wantSuccess {
+		if before == nil || h.Status != "interrupted" || h.Detail != mismatch || h.CaptureID == "" ||
+			h.Receipt != before.Receipt || h.Window != before.Window || !h.VerifiedAt.Equal(before.VerifiedAt) {
+			t.Fatal("failed capture changed the selected point or lost retry intent")
+		}
+	} else {
+		if h.Status != "verified" || !h.Window.known(h.VerifiedAt) || !h.Window.Start.Equal(start) || !h.Window.End.Equal(end) ||
+			h.Receipt.SnapshotID == "" || (before != nil && h.Receipt.SnapshotID == before.Receipt.SnapshotID) {
+			t.Fatalf("fresh point unavailable: %s", h.Detail)
+		}
+		t.Logf("captured %s to %s, verified %s", start, end, h.VerifiedAt)
+	}
+	return downloadPoint(t, p, access, h)
 }
 
 func TestRestoredMemberAccess(t *testing.T) {
@@ -184,7 +254,7 @@ func TestRestoredMemberAccess(t *testing.T) {
 		t.Skip("set OIKELA_TEST_POSTGRES to the PostgreSQL bin directory")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	lab := t.TempDir()
 	binary, binding, _, _ := disposableRepository(t, ctx, lab)
 	source := filepath.Join(lab, "source")
@@ -210,15 +280,25 @@ func TestRestoredMemberAccess(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(library, "one.png"), buf.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	verifier, err := prepareRecoveryVerifier("fixture owner passphrase")
-	if err != nil {
-		t.Fatal(err)
+	// Simulate explicit re-enrollment from independently held material.
+	// Never load the archived provider, DNS or OIDC settings.
+	controller := func() (*providerControl, *identityAccess) {
+		verifier, err := prepareRecoveryVerifier(fixturePassphrase)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, access := syntheticHome(t, true)
+		if err := atomicWrite(filepath.Join(access.controller.dir, "recovery.sha256"), []byte(verifier)); err != nil {
+			t.Fatal(err)
+		}
+		return p, access
 	}
+	resident, access := controller()
 	call, stop := recoveryPostgres(t, ctx, pg, filepath.Join(source, "db"))
 	db := fixturePG(call)
 	db("createdb", "photos")
 	db("createdb", "identity")
-	db("psql", "-v", "ON_ERROR_STOP=1", "-d", "photos", "-c", "CREATE TABLE photos(original text PRIMARY KEY, caption text, shared boolean); INSERT INTO photos VALUES ('one.png','first',true)")
+	db("psql", "-v", "ON_ERROR_STOP=1", "-d", "photos", "-c", fmt.Sprintf("CREATE TABLE photos(original text PRIMARY KEY, caption text, shared boolean, digest text NOT NULL); INSERT INTO photos VALUES ('one.png','first',true,'%x')", expected))
 	db("psql", "-v", "ON_ERROR_STOP=1", "-d", "identity", "-c", `
 		CREATE TABLE membership(revision integer PRIMARY KEY, active boolean NOT NULL);
 		INSERT INTO membership VALUES (1,false);
@@ -257,7 +337,7 @@ func TestRestoredMemberAccess(t *testing.T) {
 	app.request(t, "/original", "other-member", 403)
 	app.request(t, "/original", "other-home", 403)
 	first := writer(source)
-	old := db.capture(t, ctx, first, strings.Repeat("a", 24), verifier, library)
+	old := db.capture(t, resident, access, first, library, true)
 	// Simulate missing media while the issuer and core remain available.
 	if err := os.Rename(library, library+"-away"); err != nil {
 		t.Fatal(err)
@@ -289,7 +369,41 @@ func TestRestoredMemberAccess(t *testing.T) {
 	}
 	denied(app)
 	db("psql", "-v", "ON_ERROR_STOP=1", "-d", "photos", "-c", "UPDATE photos SET shared=false")
-	point := db.capture(t, ctx, first, strings.Repeat("b", 24), verifier, library)
+	// A directory at the right path is insufficient. Substitute different
+	// bytes and prove service and capture both refuse this catalog mismatch.
+	away := library + "-away"
+	if err := os.Rename(library, away); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(library, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(library, "one.png"), []byte("different media"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	app.request(t, "/original", "owner", 503)
+	app.request(t, "/manage", "owner", 204)
+	db.capture(t, resident, access, first, library, false)
+	pending := resident.state.HomeProtection.CaptureID
+	resident = restartHome(t, resident)
+	if h := resident.state.HomeProtection; h.Receipt != old || h.CaptureID != pending || h.Status != "interrupted" {
+		t.Fatal("restart lost the pre-revocation receipt or pending retry")
+	}
+	if err := os.Rename(library, library+"-rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(away, library); err != nil {
+		t.Fatal(err)
+	}
+	denied(app)
+	point := db.capture(t, resident, access, first, library, true)
+	resident.cancel()
+	if err := access.controller.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(resident.dir, filepath.Join(source, "controller")); err != nil {
+		t.Fatal(err)
+	}
 	app.server.Close()
 	stop()
 	if err := os.Rename(source, source+"-offline"); err != nil {
@@ -308,7 +422,7 @@ func TestRestoredMemberAccess(t *testing.T) {
 			t.Fatal(err)
 		}
 		password, err := os.ReadFile(filepath.Join(dir, "controller/recovery.sha256"))
-		if err != nil || !matchesRecoveryPassword(string(password), "fixture owner passphrase") {
+		if err != nil || !matchesRecoveryPassword(string(password), fixturePassphrase) {
 			t.Fatal("independent recovery failed")
 		}
 		query, shutdown := recoveryPostgres(t, ctx, pg, filepath.Join(root, "db"))
@@ -348,13 +462,20 @@ func TestRestoredMemberAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	replacement("psql", "-v", "ON_ERROR_STOP=1", "-d", "photos", "-c", fmt.Sprintf("UPDATE photos SET caption='%s'", change))
-	fresh := replacement.capture(t, ctx, writer(t.TempDir()), strings.Repeat("c", 24), verifier, media)
+	after.state.Store(replacement.load(t, checkpoint))
+	denied(after)
+	next, nextAccess := controller()
+	fresh := replacement.capture(t, next, nextAccess, writer(t.TempDir()), media, true)
 	after.server.Close()
 	shutdown()
-	check, _, done := restore(fresh)
+	check, finalMedia, done := restore(fresh)
 	if got := check.load(t, checkpoint); got.Caption != change || got.Revision != checkpoint || got.Active || got.Shared {
 		t.Fatal("fresh point failed readback")
 	}
+	final := servePhotoFixture(t, finalMedia)
+	final.state.Store(check.load(t, checkpoint))
+	denied(final)
+	final.server.Close()
 	done()
 
 	// Supplemental older-point drill with independent history missing.
