@@ -14,6 +14,10 @@ before the resident controller exists. No actual computers are to be damaged.
 Traceability: R-WORKSTATION-001, F-SETUP-LAKE, F-BOOT, F-ENROLL, F-ADMIN,
 F-SETUP-STATE/CORE/ACCESS, R-CONFIGREC-001, N-SEC, N-REPRO and N-ISOLATE.
 
+Companion evidence: the [Six-Month Test](adr-six-month-test.md) measures
+ongoing effort when nobody is watching. [Household independence](adr-household-independence.md)
+addresses loss of an operator or host. Each exercise answers a different question.
+
 ## Accepted outcome and access boundary
 
 - Permanent workstation loss must allow secure continuation on another
