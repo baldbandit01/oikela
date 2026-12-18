@@ -94,8 +94,9 @@ renewed protection. Link matching recovery evidence by version and profile.
 - **Fail** when a required outcome fails, repeated decisions or downtime
   exceed those limits, technical work is necessary or the
   household receives false reassurance. A later fix does not erase that result.
-- **Inconclusive** when observation is incomplete, an essential check is missing
-  no comparison limits were set or an apparent success depends on unobserved help. Retain known failures.
+- **Inconclusive** when observation is incomplete, an essential check is missing,
+  comparison limits were never set or an apparent success depends on unobserved
+  help. Retain known failures.
   Silence, synthetic time, inactivity and a short pilot cannot earn a pass.
 
 Publish limitations with any claim. A result for a core-only home cannot qualify
