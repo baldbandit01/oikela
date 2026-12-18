@@ -83,6 +83,23 @@ M4, qualified matching importer revisions, full M6/M7, physical host loss,
 #88, capacity/protection, accessibility, participant acceptance, succession
 and complete exit remain in force. This gate grants no migration authority.
 
+## Application and specification
+
+Apply the [eight decisions](product-specification.md#appendix-i--individual-ownership-and-contracts)
+to new choices within the assigned scope. Track product builds and contract
+versions independently. The sequence below proposes how to collect evidence.
+
+| Work | Application evidence | Specification evidence |
+|---|---|---|
+| Current #70 | Follow the [approved journey](household-ownership-qualification.md) on one candidate. | Reuse the existing original, digest and omissions where useful. No new artifact, gate or implementation required. |
+| People and recovery | Respect #62 before #37/#38 and #63 before #35. Preserve other dependencies. | Describe identity, grants and recovery meanings. Exercise abrupt departure separately in [#131](https://github.com/baldbandit01/oikela/issues/131). |
+| First application | Use #42 with its existing #61/#63 boundaries and #43 with its prerequisites. | Derive a narrow draft, examples and compatibility tests. Challenge it with an [independent reader](https://github.com/baldbandit01/oikela/issues/132) outside #70. |
+| Stability | Assess supported lifecycle and intended users under #65. | Review each contract against independent evidence, failures and migration limits before recommending a stable version. |
+
+Application 1.0 need not wait for specification 1.0. A draft still needs a safe
+migration path where users rely on it. Neither release implies the other.
+No new repository, SDK, provider, federation work, publication or date follows.
+
 ## Household independence and long-term use
 
 Keep the [installation-first #70 sequence](household-ownership-qualification.md)

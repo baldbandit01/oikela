@@ -63,6 +63,24 @@ universal requirements. Stable 1.0 means a complete usable ownership lifecycle
 for claimed capabilities, not a count of supported applications (discovery §27).
 
 
+## Individual ownership and contracts
+
+Class C, 2026-12-18. [Appendix I](product-specification.md#appendix-i--individual-ownership-and-contracts)
+refines existing IDs. The checks below describe evidence to seek within the
+relevant scope. They are separate from the unchanged minimum #70 journey.
+No implementation, participant result or interoperability is claimed.
+
+| Decision | Existing IDs | Acceptance evidence and backlog |
+|---|---|---|
+| [Individual ownership across households](decisions/adr-individual-sovereignty.md) | F-PEOPLE, R-EXIT-001, R-PORTABILITY-001 | Remove one membership without advance notice. Verify the contributor retains originals and other memberships without the former operator. [#38](https://github.com/baldbandit01/oikela/issues/38), [#45](https://github.com/baldbandit01/oikela/issues/45), [#131](https://github.com/baldbandit01/oikela/issues/131). |
+| [Identity independent of sign-in and placement](decisions/adr-identity-independence.md) | F-PEOPLE, F-ADMIN, R-PORTABILITY-001 | Replace a verified login while retaining rights. Reject linking by matching address alone. [#37](https://github.com/baldbandit01/oikela/issues/37), [#62](https://github.com/baldbandit01/oikela/issues/62). |
+| [Separate administration, access and delegated recovery](decisions/adr-separate-authority.md) | F-PEOPLE, F-ADMIN, R-SUCCESSION-001, N-SEC | Check member, operator, successor and delegate independently. Exercise refusal, assistance, explicit full recovery and withdrawal. [#38](https://github.com/baldbandit01/oikela/issues/38), [#39](https://github.com/baldbandit01/oikela/issues/39), [#62](https://github.com/baldbandit01/oikela/issues/62). |
+| [Personal resources, sharing and copies](decisions/adr-personal-resource-lifecycle.md) | F-APPS, F-PEOPLE, R-EXIT-001 | Contrast revocable sharing and an independent copy. Removing an app or member alone cannot authorize deletion. [#42](https://github.com/baldbandit01/oikela/issues/42), [#45](https://github.com/baldbandit01/oikela/issues/45), [#131](https://github.com/baldbandit01/oikela/issues/131). |
+| [Disclose application and storage trust](decisions/adr-integration-trust.md) | F-APPS, N-SEC, R-SECRETS-001, R-EXIT-001 | Document actual host visibility and key custody. Test incompatible privacy capabilities and stop silent downgrades. [#41](https://github.com/baldbandit01/oikela/issues/41), [#42](https://github.com/baldbandit01/oikela/issues/42), [#132](https://github.com/baldbandit01/oikela/issues/132). |
+| [Recovery with current authorization](decisions/adr-recovery-authority.md) | R-BACKUP-001, R-BACKUP-002, R-CONFIGREC-001, F-PEOPLE, N-SEC | Restore stale and uncertain history without reviving revoked grants. Confirm independently authorized access and recovery. [#35](https://github.com/baldbandit01/oikela/issues/35), [#63](https://github.com/baldbandit01/oikela/issues/63), [#131](https://github.com/baldbandit01/oikela/issues/131). |
+| [Replaceable infrastructure and application bindings](decisions/adr-integration-independence.md) | R-PROVIDER-001, R-PORTABILITY-001, F-APPS, F-MANAGE | Rebind a workload and report unsupported mappings. Check optional failure preserves core operation. [#42](https://github.com/baldbandit01/oikela/issues/42), [#51](https://github.com/baldbandit01/oikela/issues/51). |
+| [Versioned contracts for independent implementation](decisions/adr-versioned-contracts.md) | F-APPS, F-MANAGE, R-CONFIGREC-001, R-UPGRADE-001, R-EXIT-001 | Read a fixture without controller internals. Report omissions and reject incompatible semantics. Track contract and app revisions separately. [#42](https://github.com/baldbandit01/oikela/issues/42), [#53](https://github.com/baldbandit01/oikela/issues/53), [#132](https://github.com/baldbandit01/oikela/issues/132). |
+
 ## Ownership without routine administration (2026-12-17)
 
 Acceptance refinements for existing requirements. See [Appendix H](product-specification.md#appendix-h--the-six-month-test),

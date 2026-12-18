@@ -2,6 +2,19 @@
 
 **Status:** Approved product architectural commitments. First-slice implementation preferences and acceptance gates are scoped to their stated workflows. Reference profiles and open decisions are in [architecture](architecture.md).
 
+## Authority and portable state
+
+Apply [Appendix I](product-specification.md#appendix-i--individual-ownership-and-contracts)
+when adding state or changing a boundary. A controller can be authoritative
+for its own inventory, operations and household grants. A local workload
+owner or authenticated bootstrap administrator does not thereby own personal
+content. Keep person references separate from verified login bindings,
+membership, resource custody, grants and placement. Retain private provider
+details behind the integration. On restore, verify current authorization
+separately from recovering content. Restrict uncertain access pending review.
+The [requirements register](requirements.md#individual-ownership-and-contracts)
+maps each constraint to its ADR, open policy work and evidence.
+
 ## Installation workstation independence
 
 The binding [Lake Test](decisions/adr-lake-test.md), owner decision 2026-12-12,
