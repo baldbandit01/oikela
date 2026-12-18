@@ -11,6 +11,14 @@ approval source/date, validation and supersession.
 
 | Decision | Evidence / scope | Alternatives and implications |
 |---|---|---|
+| [Individual ownership across households](adr-individual-sovereignty.md) | Class C, 2026-12-18 · F-PEOPLE, R-EXIT-001, R-PORTABILITY-001 | Membership changes leave personal ownership intact. |
+| [Identity independent of sign-in and placement](adr-identity-independence.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-PORTABILITY-001 | Verify sign-in bindings independently of person and placement. |
+| [Separate administration, access and delegated recovery](adr-separate-authority.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-SUCCESSION-001, N-SEC | Distinguish grants, assistance and succession. |
+| [Personal resources, sharing and copies](adr-personal-resource-lifecycle.md) | Class C, 2026-12-18 · F-APPS, F-PEOPLE, R-EXIT-001 | Separate removal, revocation, giving a copy, transfer and deletion. |
+| [Disclose application and storage trust](adr-integration-trust.md) | Class C, 2026-12-18 · F-APPS, N-SEC, R-SECRETS-001, R-EXIT-001 | Declare actual privacy, custody and recovery limits. |
+| [Recovery with current authorization](adr-recovery-authority.md) | Class C, 2026-12-18 · R-BACKUP-001, R-BACKUP-002, R-CONFIGREC-001, F-PEOPLE, N-SEC | Restrict uncertain grants when restoring prior state. |
+| [Replaceable infrastructure and application bindings](adr-integration-independence.md) | Class C, 2026-12-18 · R-PROVIDER-001, R-PORTABILITY-001, F-APPS, F-MANAGE | Keep intent independent of provider-specific bindings. |
+| [Versioned contracts for independent implementation](adr-versioned-contracts.md) | Class C, 2026-12-18 · F-APPS, F-MANAGE, R-CONFIGREC-001, R-UPGRADE-001, R-EXIT-001 | Version externally relied-on meanings and evidence separately from application builds. |
 | Minimum household ownership before household-scale Photo Import | [Accepted ADR](adr-minimum-household-ownership.md), direct Class C owner approval 2026-12-12 and installation-first qualification refinement approved 2026-12-16; demonstration remains open in #70. | Adds a narrow continuous ownership gate before household-scale M5 qualification; preserves isolated importer experiments and full M4–M7 obligations. |
 | Private prereleases | [Accepted ADR](adr-private-prereleases.md), owner decision 2026-12-12. | Governance v4 supersedes automatic RC issuance with private alpha distribution. Stable publication retains individual approval. |
 | Authorized project development | [Accepted ADR](adr-authorized-development.md), owner amendment effective 2026-12-12. | Retain external DCO certification and document assignment evidence for direct agent work. |

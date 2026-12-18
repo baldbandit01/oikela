@@ -9,6 +9,9 @@ preserves exact requirements, rationale and open questions (§9, §11, §24–26
 - It just works. Routine technical complexity is the platform's responsibility.
 - It is protected. Protection is integral to managed production readiness.
 - It is yours. Users can inspect, modify, extend, export, migrate, detach and leave.
+- Personal ownership survives changes of login, operator and household.
+  Membership, custody and administration alone confer no personal rights.
+  See the [Class C decisions](product-specification.md#appendix-i--individual-ownership-and-contracts).
 - Free means free. Safe ownership capabilities must remain available without a paid tier.
 - No economic lock-in. Hosted offerings must preserve self-managed viability and exit.
 - Ownership must not require vigilance. Automate safe maintenance and recovery.

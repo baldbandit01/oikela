@@ -1236,6 +1236,8 @@ It is:
 
 # 16. Identity, People, and Groups
 
+The person retains ownership when a household relationship or sign-in provider changes. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
+
 Identity should exist at the ecosystem level.
 
 Users should not need to understand that individual applications may have independent internal identity mechanisms.
@@ -1291,6 +1293,8 @@ The goal is integration, not unnecessary homogenization.
 
 
 # 18. Integration and Provider Contract
+
+The approved external contract boundaries apply while the concrete schema remains open. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
 
 The project will eventually require an integration contract capable of accommodating applications with substantially different architectures.
 
@@ -1642,6 +1646,8 @@ Its value is making them behave like an ecosystem.
 
 
 # 27. What Stable 1.0 Means
+
+Product readiness and independent contract maturity have separate evidence. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
 
 Draft 0.1.0 does not define 1.0 as:
 
@@ -2528,3 +2534,41 @@ backup, understand a storage pool or discover weeks later that protection stoppe
 See the [decision](decisions/adr-six-month-test.md) and
 [qualification protocol](six-month-test.md). Evidence remains open. This
 adds no prerequisite to the minimum ownership demonstration in Appendix F.
+
+# Appendix I — Individual ownership and contracts
+
+**Accepted 2026-12-18, Class C.** These eight decisions refine §§8–9,
+12–16, 18, 23–25 and 27. They govern new design within the capabilities
+being changed. Current implementation and qualification remain separate.
+
+1. **My originals remain mine.** I may belong to multiple households. Leaving
+   one or losing access to it must not transfer ownership or authorize deletion.
+   Tell me in advance if the operator can withhold my only copy.
+2. **Changing how I sign in must preserve who I am.** A new login, address,
+   app or server must not acquire my rights merely by matching a name.
+3. **I choose who can help.** Operating my household, recovering a service,
+   reading my files and succeeding an administrator are separate powers.
+   Explain the difference between helping me and recovering on my behalf.
+   Let me choose no delegate, a limited grant or full recovery of my own data.
+4. **Sharing and giving a copy have different effects.** Explain which access
+   I can withdraw, what someone can retain and what removal or deletion does.
+5. **Tell me who can read my information.** Explain operator visibility, keys,
+   feature tradeoffs and loss of recovery options before I rely on a service.
+   A change of integration must never silently reduce my protection.
+6. **Restore my data without reviving old permissions.** Restrict uncertain
+   grants until verified. Keep an independent recovery path. A separate disk
+   alone does not establish independence from the person controlling it.
+7. **I can change providers.** Keep my identity, ownership and intended
+   outcome separate from where or how the work is performed. Identify gaps
+   when a replacement cannot preserve them.
+8. **Another implementation can understand the promises it relies on.**
+   Specify external meanings, versions, capabilities, compatibility, examples,
+   failures, omissions and evidence. Provide migration paths for supported
+   transitions. A private database layout is not a portable contract.
+
+See the [eight ADRs](decisions/README.md#accepted-decisions),
+[acceptance mapping](requirements.md#individual-ownership-and-contracts)
+and [delivery sequence](roadmap.md#application-and-specification).
+The application may qualify a supported profile while related contracts are
+still drafts. A successful product run does not certify interoperability.
+These principles select no release date, protocol or hosting service.
