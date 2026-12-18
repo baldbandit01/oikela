@@ -840,7 +840,8 @@ Its existence must not cripple the self-managed version.
 
 Migration between hosted and self-managed environments must remain a product goal.
 
-Any future offering must preserve a complete self-managed path. No founder-operated service is assumed.
+The project should optimize a future hosted offering for sustainability rather than extraction.
+A complete self-managed path must remain available even if no such service launches.
 
 Pricing and operating economics are intentionally unresolved.
 

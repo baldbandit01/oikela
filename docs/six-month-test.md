@@ -24,6 +24,9 @@ participants, data and environments. Never manufacture a household outage.
    Record versions, provider, app set, storage, access, declared maintenance
    policy, expected protection frequency and independently checkable evidence.
    Declare the observation window and failure criteria before starting.
+   Set context-specific limits for repeated prompts, effort and lost access
+   against the baseline and household expectations. Publish how they were
+   chosen. Do not choose limits after seeing results.
 4. Start six consecutive calendar months at verified usable handoff. Keep setup
    results separate. Track normal use, changes of version and configuration,
    departures and gaps. Do not reset the clock to erase a failed attempt.
@@ -86,11 +89,13 @@ renewed protection. Link matching recovery evidence by version and profile.
 - **Pass proposed** when six months are observed, services and protection are
   independently accounted for, routine technical chores and required technical
   rescues are both zero, no loss of coverage went silently undetected, and the
-  final check succeeds. Report legitimate decisions and burden even on a pass.
-- **Fail** when a required outcome fails, technical work is necessary or the
+  final check succeeds within the declared effort and availability limits.
+  Report legitimate decisions and burden even on a pass.
+- **Fail** when a required outcome fails, repeated decisions or downtime
+  exceed those limits, technical work is necessary or the
   household receives false reassurance. A later fix does not erase that result.
 - **Inconclusive** when observation is incomplete, an essential check is missing
-  or an apparent success depends on unobserved help. Retain known failures.
+  no comparison limits were set or an apparent success depends on unobserved help. Retain known failures.
   Silence, synthetic time, inactivity and a short pilot cannot earn a pass.
 
 Publish limitations with any claim. A result for a core-only home cannot qualify
