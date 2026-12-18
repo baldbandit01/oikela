@@ -63,6 +63,23 @@ universal requirements. Stable 1.0 means a complete usable ownership lifecycle
 for claimed capabilities, not a count of supported applications (discovery §27).
 
 
+## Ownership without routine administration (2026-12-17)
+
+Acceptance refinements for existing requirements. See [Appendix H](product-specification.md#appendix-h--the-six-month-test),
+the [Six-Month Test](decisions/adr-six-month-test.md) and the
+[ownership decision](decisions/adr-household-independence.md). Evidence is open.
+
+| Existing scope | What a household must be able to do |
+|---|---|
+| R-NONTECH-001, F-UX, N-ACCESS | Both owners unfamiliar with administration and capable owners unwilling to maintain a stack use the same guided defaults. Verify comprehension and unaided completion separately. Elective expert controls remain available. |
+| N-OPS, F-ADMIN, R-UPGRADE-001 | Go six months without required technical chores or hidden rescues. Check actual operation and coverage, time lost, prompts and help under the [protocol](six-month-test.md). Necessary choices remain visible. |
+| R-BACKUP-001, R-BACKUP-002, R-CONFIGREC-001 | With the controller offline, find the latest verifiable point without per-backup manual upkeep. Explain exclusions, dates, costs and space. Preserve survivors. Restore working services, denial and fresh protection independently. |
+| F-APPS, F-MANAGE, R-PROVIDER-001 | Recreate settings, identities, relationships and app state independently of placement. Bound protection downtime and staging. Preserve core recovery when an optional app fails. |
+| R-PORTABILITY-001, R-EXIT-001, R-SUCCESSION-001 | Qualify planned departure, loss of an operator and authorized succession separately. Retain independent recovery without founder or mandatory project services. Voluntary hosting remains a future option. |
+
+[#129](https://github.com/baldbandit01/oikela/issues/129) is separate from #70.
+No additional requirement ID, provider, release timing or qualification claim.
+
 ## Owner-approved onboarding refinement acceptance gates (2026-12-09)
 
 See the [living specification](product-specification.md#appendix-d--approved-onboarding-refinement-2026-12-09)

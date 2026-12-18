@@ -83,6 +83,29 @@ M4, qualified matching importer revisions, full M6/M7, physical host loss,
 #88, capacity/protection, accessibility, participant acceptance, succession
 and complete exit remain in force. This gate grants no migration authority.
 
+## Household independence and long-term use
+
+Keep the [installation-first #70 sequence](household-ownership-qualification.md)
+intact, including its clean-device and next-day return, revocation, working
+replacement, export and renewed protection. Do not wait for long-term observation,
+a second provider, blank hardware, a hosting service or a participant study.
+
+Recommended work within existing dependencies and authority:
+
+1. Prove installer-independent management (#23, #88). Preserve #70's narrower
+   return check. Define portable state, recovery access and credential rebinding
+   (#63, #56) without prescribing a store or adding a prerequisite to #70.
+2. Prove working replacement (#35) and interrupted same-machine recovery (#128).
+   Bound core and Photos protection and restore space (#92, #96, #97, #98)
+   before relying on household-scale imports. Keep physical loss (#36) distinct.
+3. Reuse application lifecycle, upgrade and exit evidence (#42, #53, #45)
+   before expanding integrations. Test provider loss (#51, #60) separately
+   from planned migration. Keep voluntary hosting research in #46.
+4. Compare uncoached first attempts (#52) and record [six-month evidence](six-month-test.md)
+   ([#129](https://github.com/baldbandit01/oikela/issues/129)) independently
+   when authorized. Early synthetic drills can expose defects immediately.
+   Participant work does not have to wait for more applications.
+
 ## M1 site preparation
 
 Qualify two starting points on a supported, already-installed Proxmox node.

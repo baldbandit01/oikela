@@ -224,7 +224,26 @@ It should not become a prerequisite for owning the user's own environment.
 
 # 4. Primary User
 
-The primary user is a person who comfortably uses consumer technology but has little or no systems-administration knowledge.
+The primary user wants to own their digital life without taking on a systems
+administration job. Design the same guided experience for two people.
+
+- **An owner unfamiliar with administration** can use everyday apps and follow a
+  wizard. When a drive fills up, they want to understand what is safe and which
+  choice will give them more space.
+- **A technically capable owner who declines routine administration** could
+  replace a drive or diagnose a network fault. They may keep paying for an
+  existing service if ownership means spending weekends maintaining it.
+
+The first owner sets the comprehension bar. The second exposes work that a
+skilled tester might do without mentioning it. Both must be able to decline
+advanced controls and get the same protection. An enthusiast may inspect,
+customize, export or detach by choice. Keep that freedom without making
+enthusiast behavior the default.
+
+People can change their appetite for maintenance over time. Ability, willingness
+and authority are independent. An expert household member gains no administrative
+rights through skill. A successor needs explicit authority even if they helped
+set up the household. These are design hypotheses to validate under §31.
 
 They may know how to:
 
@@ -259,9 +278,11 @@ means.
 
 And they should not have to learn.
 
-Technical administrators, developers, architects, and open-source contributors are not the primary UX persona.
+Designing for someone acting as a technical administrator, developer, architect
+or contributor is a separate concern. The same person may want a completely
+ordinary household experience at home.
 
-They already have tools.
+When they choose to customize, they already have tools.
 
 They have source code.
 
@@ -549,6 +570,11 @@ Success should eventually be measurable partly through:
 
 **How rarely does a normal administrator need to interact with the administration interface?**
 
+Count the work outside the interface too. A family member who renews a certificate,
+a support engineer who silently restarts a service and an owner who replaces an
+expired credential all spent time keeping the home running. A quiet dashboard
+can hide failure. Confirm outcomes independently under Appendix H.
+
 
 
 
@@ -687,6 +713,11 @@ Normal:
 
 must not require systems-administration knowledge.
 
+A capable owner must also be free to decline routine technical work. Offer
+plain-language outcomes and safe defaults. Explain costs, risks, exclusions
+and choices with real consequences. Make technical details available on
+request. Evaluate the first attempt under §5 and ongoing effort under Appendix H.
+
 
 
 
@@ -810,6 +841,7 @@ Its existence must not cripple the self-managed version.
 Migration between hosted and self-managed environments must remain a product goal.
 
 The project should optimize a future hosted offering for sustainability rather than extraction.
+A complete self-managed path must remain available even if no such service launches.
 
 Pricing and operating economics are intentionally unresolved.
 
@@ -1087,6 +1119,20 @@ The user:
 7. and validates the environment.
 
 The recovery experience should assume that the person performing it may not be the person who originally built the environment.
+
+From a fresh verified download or a retained offline kit, offer **Recover my
+household** alongside new setup. With the controller offline, guide an authorized
+person through independent recovery access. Explain what was captured, when it
+was checked, what might be missing, which storage must be preserved and whether
+the target fits. If evidence is missing, explain how to get it before any
+destructive step. Preserve newer surviving files and the last usable backup.
+
+Recreate services, settings and relationships on suitable resources. Show what
+works now, what is still returning and what remains unprotected. Confirm sign-in,
+authorized use, denied access and a new verified backup. Automate technical steps
+without concealing a decision about trust, spending or data loss. A bootable
+image is one possible delivery method. This is the target journey, not a claim
+that today's installer prepares blank hardware.
 
 
 
@@ -1442,6 +1488,14 @@ Specific technologies remain implementation choices.
 
 # 23. Hosted Service Principles
 
+Household ownership must work even if the project never operates a hosting
+business. The household can rent every machine and delegate every routine
+task. It must retain a usable way to keep or recover its home and leave
+without the operator's permission. Show who can read data, who controls keys
+and copies, what costs money and what happens when a dependency disappears.
+Test planned migration separately from abrupt provider loss, including loss
+of project services. See the [ownership decision](decisions/adr-household-independence.md).
+
 A future hosted offering is compatible with the project's philosophy.
 
 Some users will want ownership and portability without owning or maintaining physical hardware.
@@ -1756,6 +1810,14 @@ The product must eliminate that dependency.
 
 The product hypothesis should be tested outside the initial social and technical circle.
 
+Record demonstrated technical experience separately from maintenance people
+will accept. Ask about the last failure, who fixed it, time and money spent,
+and a service they kept paying for because leaving looked like work. Sample
+both owner profiles across devices, budgets, accessibility needs and connectivity.
+Observe members and prospective successors separately. Age, occupation, hardware
+ownership and early adoption do not identify willingness. Look for evidence
+against these hypotheses and retain abandonment and assisted attempts.
+
 Discovery should not primarily ask:
 
 **“Would you like a free private alternative to Google?”**
@@ -1794,7 +1856,11 @@ It is to make infrastructure something they still do not need to care about.
 
 # 32. Usability Validation
 
-Usability validation should include genuinely nontechnical users.
+Include genuinely nontechnical users and technically capable people who want
+no operating duties. Offer identical household goals, with no infrastructure
+lesson. Record any intervention before the workaround. If a participant must
+open a terminal to succeed, record the failed guided path and the successful
+assisted outcome separately. Never withhold help when safety is at stake.
 
 A useful test is:
 
@@ -2443,3 +2509,22 @@ workstation-tunnel profiles are insufficient. No computers are physically
 damaged in qualification. See [the binding decision](decisions/adr-lake-test.md),
 R-WORKSTATION-001, F-SETUP-LAKE and the
 [qualification matrix](controller-enrollment-lab.md#the-lake-test).
+
+# Appendix H — The Six-Month Test
+
+> Can a household use Oikela for six months without anyone quietly taking
+> a second job as its systems administrator?
+
+The Mom Test asks whether an ordinary owner can do the task. The Lake Test
+removes the installation computer. The Six-Month Test removes the assumption
+that anyone is watching. Demonstrate ordinary use, verified protection and
+recovery over time for each owner profile in §4. No result substitutes for
+another test or proves physical host recovery.
+
+Keep the cost of necessary decisions visible. A person may need to replace a
+failed disk. They should not need to remember to refresh a receipt after each
+backup, understand a storage pool or discover weeks later that protection stopped.
+
+See the [decision](decisions/adr-six-month-test.md) and
+[qualification protocol](six-month-test.md). Evidence remains open. This
+adds no prerequisite to the minimum ownership demonstration in Appendix F.
