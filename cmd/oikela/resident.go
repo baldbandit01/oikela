@@ -16,6 +16,10 @@ import (
 
 var releaseVersion = "development"
 
+var serveManagementExperiment func(context.Context, *resident.Controller, io.Writer) error
+var chooseManagementExperiment func(string, io.Reader, io.Writer) error
+var recoverBrowserExperiment func(string, io.Reader, io.Writer) error
+
 func runResident(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("resident", flag.ContinueOnError)
 	dir := f.String("state", "", "dedicated private disposable state directory")
@@ -29,6 +33,16 @@ func runResident(ctx context.Context, args []string) error {
 		return fmt.Errorf("resident --state DIR status|serve|create|recover|adopt|restore|detach|export|restore-config|init-recovery")
 	}
 	switch f.Arg(0) {
+	case "recover-browser":
+		if recoverBrowserExperiment == nil {
+			return fmt.Errorf("browser recovery experiment requires an isolated research build")
+		}
+		return recoverBrowserExperiment(*dir, os.Stdin, os.Stdout)
+	case "management-access":
+		if chooseManagementExperiment == nil {
+			return fmt.Errorf("management experiment requires an isolated research build")
+		}
+		return chooseManagementExperiment(*dir, os.Stdin, os.Stdout)
 	case "enroll-assigned-address":
 		return resident.EnrollAssignedHomeAddress(*dir, os.Stdin)
 	case "enroll-private-relay":
@@ -64,6 +78,11 @@ func runResident(ctx context.Context, args []string) error {
 	}
 	defer c.Close()
 	switch f.Arg(0) {
+	case "serve-management":
+		if serveManagementExperiment == nil {
+			return fmt.Errorf("management experiment requires an isolated research build")
+		}
+		return serveManagementExperiment(ctx, c, os.Stdout)
 	case "serve":
 		return resident.Serve(ctx, c, *port, *brand, operatorpreview.Styles(), releaseVersion)
 	case "init-recovery":

@@ -2,6 +2,10 @@
 
 ## The Lake Test
 
+For the latest tagged walkthrough in this branch, see the
+[twelve resident checkpoints and Kopia retry](decisions/adr-durable-household-management-research.md#lake-test-follow-up-evidence).
+The following nine-case trace describes the earlier pinned revision.
+
 On main, `bash tests/cloud-development.sh verify` runs the coordinator
 and legacy failure cases. For the combined trace use the
 [isolated research revision](https://github.com/baldbandit01/oikela/tree/3126997961b1397ff5f896116deabc7bb0b84971).

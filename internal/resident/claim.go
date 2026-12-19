@@ -124,7 +124,7 @@ func (c *Controller) serveClaim(w http.ResponseWriter, r *http.Request, host str
 	case http.MethodGet:
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 1024)
-		if r.Header.Get("Origin") != "http://"+host {
+		if r.Header.Get("Origin") != controllerOrigin(host) {
 			model.Error = "This request could not be verified. Open the claim URL from your enrollment terminal and try again."
 			w.WriteHeader(http.StatusForbidden)
 			break

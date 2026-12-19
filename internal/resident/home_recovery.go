@@ -136,7 +136,7 @@ func (p *providerControl) serveHomeRecovery(w http.ResponseWriter, r *http.Reque
 	}{Header: homeHeader{Name: view.State.HomePreparation.Plan.Home.Name, Status: "preparing"}, CSRF: csrf, Trial: trial}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
+		if r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 			http.Error(w, "Invalid recovery request", http.StatusForbidden)
 			return
 		}
