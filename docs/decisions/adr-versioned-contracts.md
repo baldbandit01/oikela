@@ -23,3 +23,12 @@ Start with the Photos lifecycle under [#42](https://github.com/baldbandit01/oike
 
 This refines existing decisions and supersedes none. Evidence remains open.
 The examples add no step to [minimum qualification](../household-ownership-qualification.md).
+
+## Experiment decision · December 19, 2026
+
+The owner approved [one photograph, P1–P3](../one-photograph-experiment.md)
+under #132 (Class C). An independent offline implementation must understand
+the transfer without relying on the source service. A caption edit on the
+return trip distinguishes interpretation from replay. A conflicting destination
+must demonstrate safe refusal. Peergos supplies one experimental implementation.
+Keep #70 independent. Evidence is pending and no provider or format is adopted.
