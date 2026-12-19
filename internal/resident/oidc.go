@@ -289,6 +289,10 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 	if !ok || !time.Now().Before(flow.expires) || code == "" {
 		return fmt.Errorf("the sign-in request ended or expired")
 	}
+	return a.completeIdentity(w, r, host, householdPath, ownerReady, authorizePhotos, flow, code, true)
+}
+
+func (a *identityAccess) completeIdentity(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func(), authorizePhotos func(string, string, identityLink) error, flow identityFlow, code string, redirect bool) error {
 	ctx, provider, client, err := a.oidcProvider(r.Context(), flow.link, host)
 	if err != nil {
 		return err
@@ -355,6 +359,9 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 	}
 	if err := a.signInAs(w, "OIDC", flow.link); err != nil {
 		return err
+	}
+	if !redirect {
+		return nil
 	}
 	destination := "/proxmox"
 	if householdPath != "" && a.isManagedOwner(flow.link) {

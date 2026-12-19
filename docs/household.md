@@ -15,8 +15,16 @@ met that requirement; they are not the intended consumer access experience.
 1. **Claim.** Use the browser address and code printed by the installer through the trusted local connection. Save the offered temporary recovery material privately. If interrupted, [resume the existing controller](troubleshooting.md#claim-or-setup-was-interrupted).
 2. **Connect.** Review the provider, storage, and network discovered for this home. Confirm only a plan you recognize and have authority to use. [Review the network and address choices](networking.md#choose-a-network).
 3. **Make It Yours.** Set the home name, access mode, and address. Choose a backup destination that will still be reachable after the failure you want to recover from. [Plan protection and recovery](protection-and-recovery.md#choose-and-verify-protection).
-4. **Prepare.** Use the permanent owner account for the sign-in and access checks. Verify the independent recovery sign-in, then wait for the first backup and restore check. Keep the recovery material somewhere you can reach while the home is down.
-5. **Welcome.** Open the household and verify that the permanent owner can sign in. At this point a core home can be ready without any optional application installed.
+4. **Prepare.** For a new core home, choose your permanent owner password in Oikela. If setup stopped after you chose one, use the same password again. Oikela checks owner access automatically. Keep this connection open. Verify the independent recovery sign-in, then wait for the first backup and restore check. Keep the recovery material somewhere you can reach while the home is down.
+5. **Welcome.** Select **Enter** to open your core home through the signed-in setup connection. This checks the setup device only. Verify access from another device separately. At this point a core home can be ready without any optional application installed.
+
+During core setup the controller handles your password in memory and contacts
+the household sign-in service over verified HTTPS. The owner password goes
+only to that service. The controller uses its managed connection to the guest
+to read the login service credential for this exchange. The browser receives
+neither that credential nor a temporary owner password. If the account requires
+additional authentication, setup pauses. The independent recovery password
+still works separately from household sign-in.
 
 ## Manage sign-in and operator access
 

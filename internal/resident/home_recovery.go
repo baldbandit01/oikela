@@ -126,14 +126,18 @@ func (p *providerControl) serveHomeRecovery(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if !trial && method != "OIDC" {
+		if view.State.HomePreparation.Plan.CoreOnly {
+			http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/auth/oidc", http.StatusSeeOther)
 		return
 	}
 	model := struct {
-		Header           homeHeader
-		CSRF, Error      string
-		Trial, Confirmed bool
-	}{Header: homeHeader{Name: view.State.HomePreparation.Plan.Home.Name, Status: "preparing"}, CSRF: csrf, Trial: trial}
+		Header                     homeHeader
+		CSRF, Error                string
+		Trial, Confirmed, CoreOnly bool
+	}{Header: homeHeader{Name: view.State.HomePreparation.Plan.Home.Name, Status: "preparing"}, CSRF: csrf, Trial: trial, CoreOnly: view.State.HomePreparation.Plan.CoreOnly}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
@@ -148,6 +152,9 @@ func (p *providerControl) serveHomeRecovery(w http.ResponseWriter, r *http.Reque
 				model.Confirmed = true
 				if err := p.startHouseholdBackup(access); err != nil {
 					model.Error = err.Error()
+				} else if view.State.HomePreparation.Plan.CoreOnly {
+					http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
+					return
 				}
 			}
 		} else if err := p.stageHomeRecovery(access, r.PostForm.Get("password"), r.PostForm.Get("confirm")); err != nil {

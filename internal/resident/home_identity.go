@@ -155,12 +155,20 @@ func (p *providerControl) prepareHomeIdentity(ctx context.Context, workload prox
 }
 
 func (p *providerControl) householdProvisionToken(ctx context.Context, workload proxmox.WorkloadPlan, hostKey string) (string, error) {
+	return p.householdServiceToken(ctx, workload, hostKey, false)
+}
+
+func (p *providerControl) householdServiceToken(ctx context.Context, workload proxmox.WorkloadPlan, hostKey string, login bool) (string, error) {
 	args, cleanup, err := p.guestSSH(workload, hostKey)
 	if err != nil {
 		return "", err
 	}
 	defer cleanup()
-	const tokenPath = "/var/lib/docker/volumes/oikela-identity_bootstrap/_data/provision.pat"
+	const volume = "/var/lib/docker/volumes/oikela-identity_bootstrap/_data/"
+	tokenPath := volume + "provision.pat"
+	if login {
+		tokenPath = volume + "login-client.pat"
+	}
 	command := exec.CommandContext(ctx, "ssh", append(args, "sudo -n head -c 4096 "+tokenPath)...)
 	output, err := command.Output()
 	token := strings.TrimSpace(string(output))
@@ -217,6 +225,14 @@ func (a *identityAccess) isManagedOwner(link identityLink) bool {
 func (p *providerControl) serveHomeOwner(w http.ResponseWriter, r *http.Request, host, csrf, method string, access *identityAccess) {
 	view := p.view("", nil)
 	operation := view.State.HomePreparation
+	if operation != nil && operation.Plan.CoreOnly {
+		if needsOwner(operation, method) {
+			p.coreOwner(w, r, host, csrf, access, view)
+		} else {
+			http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
+		}
+		return
+	}
 	if operation == nil || operation.Phase != "owner-activation" || operation.Status != "waiting" {
 		http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
 		return
