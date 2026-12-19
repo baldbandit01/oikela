@@ -170,19 +170,20 @@ func (v providerView) SetupLabel() string {
 }
 
 type providerControl struct {
-	version      string
-	listenerHost string
-	mu           sync.Mutex
-	dir          string
-	state        providerState
-	credentials  *providerCredentials
-	draft        *providerDraft
-	running      bool
-	attempt      *backupAttempt
-	fatal        error
-	ctx          context.Context
-	cancel       context.CancelFunc
-	jobs         sync.WaitGroup
+	ownerActivation sync.Mutex
+	version         string
+	listenerHost    string
+	mu              sync.Mutex
+	dir             string
+	state           providerState
+	credentials     *providerCredentials
+	draft           *providerDraft
+	running         bool
+	attempt         *backupAttempt
+	fatal           error
+	ctx             context.Context
+	cancel          context.CancelFunc
+	jobs            sync.WaitGroup
 }
 
 func readPrivateJSON(dir, filename string, dst any) error {

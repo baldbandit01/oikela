@@ -212,6 +212,16 @@ func (p *providerControl) serveHomePrepare(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/setup/welcome", http.StatusSeeOther)
 		return
 	}
+	if op := view.State.HomePreparation; r.Method == "GET" && op != nil && op.Plan.CoreOnly {
+		if needsOwner(op, access.session(r)) {
+			p.coreOwner(w, r, host, csrf, access, view)
+			return
+		}
+		if op.Phase == "recovery" && op.Status == "waiting" {
+			http.Redirect(w, r, "/setup/recovery", http.StatusSeeOther)
+			return
+		}
+	}
 	plan, ok := view.preparationPlan()
 	if !ok {
 		http.Redirect(w, r, "/setup/storage", http.StatusSeeOther)

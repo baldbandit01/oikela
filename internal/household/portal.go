@@ -159,10 +159,26 @@ func (p *portal) render(w http.ResponseWriter, loggedIn bool, message string) {
 	if origin == "" {
 		origin = "http://127.0.0.1:18794"
 	}
-	_ = portalPage.Execute(w, struct {
-		Name, Owner, Photos, Error, Controller string
-		SignedIn, CoreOnly, Source             bool
-	}{p.config.Name, p.config.Owner, "https://photos." + p.config.Domain, message, origin, loggedIn, p.config.CoreOnly && (p.photosReady == nil || !p.photosReady()), distribution.Available()})
+	_ = portalPage.Execute(w, portalView{
+		Name: p.config.Name, Owner: p.config.Owner, Photos: "https://photos." + p.config.Domain, Error: message, Controller: origin, SignedIn: loggedIn, CoreOnly: p.config.CoreOnly && (p.photosReady == nil || !p.photosReady()), Source: distribution.Available()})
+}
+
+type portalView struct {
+	CSRF                                   string
+	Name, Owner, Photos, Error, Controller string
+	SignedIn, CoreOnly, Source             bool
+}
+
+// ServeControllerHome shares the portal layout, without transferring any
+// portal cookies. The caller verifies the linked owner and finished setup.
+func ServeControllerHome(w http.ResponseWriter, name, owner, domain, csrf string, photosReady bool) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = portalPage.Execute(w, portalView{Name: name, Owner: owner, Photos: "https://photos." + domain, CSRF: csrf, SignedIn: true, CoreOnly: !photosReady, Source: distribution.Available()})
+}
+
+func ServeHomeStyle(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	_, _ = w.Write(portalCSS)
 }
 
 func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {

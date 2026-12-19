@@ -499,7 +499,7 @@
         <div><span>Independent recovery</span><strong>{{if or (eq .Operation.Phase "backup") (eq .Operation.Phase "retiring")}}Verified{{else if eq .Operation.Phase "recovery"}}Your action needed{{else}}Waiting{{end}}</strong></div>
         <div><span>Verifying address &amp; first household backup</span><strong>{{if eq .Operation.Phase "retiring"}}Backup restored{{else if eq .Operation.Phase "backup"}}{{if eq .Operation.Status "running"}}In progress{{else}}Paused{{end}}{{else}}Waiting{{end}}</strong></div>
       </div>
-      {{if eq .Operation.Phase "access-verification"}}<div class="dd-info">{{if .Plan.CoreOnly}}<h2>Confirm your owner access</h2><p>Sign in to verify that this device and your permanent account can reach your home. Keep this setup tab open for the remaining preparation steps.</p><a class="dd-button" href="{{.HomeURL}}/sign-in" target="_blank" rel="noopener noreferrer">Confirm sign-in</a>{{else if .Portal}}<h2>Open your home with your owner account</h2><p>Sign in to your home and open Photos once. Oikela will check that both accept your household account.</p><a class="dd-button" href="{{.HomeURL}}" target="_blank" rel="noopener noreferrer">Open your home</a>{{else}}<h2>Open Photos with your owner account</h2><p>Sign in to Photos once so Oikela can verify the connection to your household account.</p><a class="dd-button" href="{{.PhotosURL}}" target="_blank" rel="noopener noreferrer">Open Photos</a>{{end}}</div>{{end}}
+      {{if and (not .Plan.CoreOnly) (eq .Operation.Phase "access-verification")}}<div class="dd-info">{{if .Portal}}<h2>Open your home with your owner account</h2><p>Sign in to your home and open Photos once. Oikela will check that both accept your household account.</p><a class="dd-button" href="{{.HomeURL}}" target="_blank" rel="noopener noreferrer">Open your home</a>{{else}}<h2>Open Photos with your owner account</h2><p>Sign in to Photos once so Oikela can verify the connection to your household account.</p><a class="dd-button" href="{{.PhotosURL}}" target="_blank" rel="noopener noreferrer">Open Photos</a>{{end}}</div>{{end}}
       <div class="dd-actions"><details><summary>View activity details</summary><p>{{.Operation.Detail}}</p><p>Last activity: {{.Operation.Updated}}</p></details>
       {{if eq .Operation.Phase "access-verification"}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="verify-access" class="dd-button">Check access</button></form>{{else if eq .Operation.Phase "recovery"}}<a class="dd-button" href="/setup/recovery">Set up independent recovery</a>{{else if and (eq .Operation.Status "interrupted") (or (eq .Operation.Phase "backup") (eq .Operation.Phase "retiring"))}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="retry-backup" class="dd-button">Retry protection</button></form>{{else if and .OwnerActive (or (eq .Operation.Phase "owner-activation") (and (or (eq .Operation.Phase "photos-access") (eq .Operation.Phase "core-access")) (eq .Operation.Status "interrupted")))}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="connect-photos" class="dd-button">{{if .Plan.CoreOnly}}Continue preparing your home{{else}}Continue preparing Photos{{end}}</button></form>{{else if or (eq .Operation.Status "interrupted") (and (eq .Operation.Status "waiting") (or (eq .Operation.Phase "applications") (eq .Operation.Phase "identity") (eq .Operation.Phase "owner")))}}<form method="post" action="/setup/prepare"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="digest" value="{{.Digest}}"><button name="action" value="retry" class="dd-button">Retry step</button></form>{{else if eq .Operation.Status "running"}}<p>No action needed right now</p>{{else if and (eq .Operation.Phase "owner-activation") (not .OwnerActive)}}<a class="dd-button" href="/setup/owner">Activate your owner account</a>{{else}}<p>Preparation is saved. Household protection remains pending.</p>{{end}}
       </div>
@@ -581,7 +581,7 @@
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <label class="dd-field">Independent recovery password <input name="password" type="password" autocomplete="{{if .Trial}}current-password{{else}}new-password{{end}}" minlength="16" maxlength="128" required></label>
           {{if not .Trial}}<label class="dd-field">Confirm recovery password <input name="confirm" type="password" autocomplete="new-password" minlength="16" maxlength="128" required></label>{{end}}
-          <div class="dd-actions"><a href="/setup/prepare">Back</a><button class="dd-button">{{if .Trial}}Verify recovery password{{else}}Save recovery password{{end}}</button></div>
+          <div class="dd-actions">{{if .Trial}}<a href="/setup/recovery">Change recovery password</a>{{else if not .CoreOnly}}<a href="/setup/prepare">Back</a>{{end}}<button class="dd-button">{{if .Trial}}Verify recovery password{{else}}Save recovery password{{end}}</button></div>
         </form>{{end}}
       </section>
       <aside class="dd-panel dd-context"><h2>Keep access to your home</h2><p>Store your recovery password in a safe place. You’ll use it through your trusted controller connection if shared sign-in is unavailable.</p></aside>
@@ -610,9 +610,9 @@
       <div class="dd-intro">
         <span class="dd-badge">Digital home established, protected &amp; ready</span>
         <h1 class="dd-display">Welcome to {{.Home.Name}}, {{.Home.Owner}}</h1>
-        <p>Your home is ready at <strong>{{.Home.Domain}}</strong>, your first household backup was restored and checked, and your permanent owner account is active.</p>
+        <p>{{if .CoreOnly}}Your first backup was restored and checked. Open your home here with your owner account.{{else}}Your home is ready at <strong>{{.Home.Domain}}</strong>, your first household backup was restored and checked, and your permanent owner account is active.{{end}}</p>
       </div>
-      <a href="{{.HomeURL}}{{if .CoreOnly}}/sign-in{{end}}" class="dd-button">Enter {{.Home.Name}}</a>
+      <a href="{{if .CoreOnly}}/home{{else}}{{.HomeURL}}{{end}}" class="dd-button">Enter {{.Home.Name}}</a>
     </section>
     <div class="dd-welcome-note"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><p>Your temporary setup password has been retired. Sign in with your owner account, and keep your independent recovery password somewhere safe.</p></div>
     <section class="dd-welcome-next" aria-labelledby="settle-in">
@@ -770,6 +770,44 @@
         </form>
       {{end}}
     </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "core-owner"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Owner sign-in · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-session.js" defer></script>
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    {{template "dd-steps" "Prepare"}}
+    <div class="dd-columns">
+      <section class="dd-panel">
+        <div class="dd-intro">
+          <h1>{{if .New}}Choose your owner password{{else}}Confirm your owner access{{end}}</h1>
+          <p>{{if .New}}Use this password to sign in to {{.Header.Name}}. If setup stopped after you chose one, enter that same password again.{{else}}Enter the owner password you chose to continue where you left off.{{end}}</p>
+        </div>
+        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        <form class="dd-form" method="post" action="/setup/owner">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <label class="dd-field">Owner sign-in name <input name="username" readonly autocomplete="username" value="{{.Username}}"></label>
+          {{if .New}}<p id="password-guide">Use at least 12 characters, including uppercase and lowercase letters, a number and a symbol.</p>{{end}}
+          <label class="dd-field">Owner password <input name="password" type="password" {{if .New}}autocomplete="new-password" minlength="12" aria-describedby="password-guide"{{else}}autocomplete="current-password"{{end}} maxlength="128" required></label>
+          {{if .New}}<label class="dd-field">Confirm owner password <input name="confirm" type="password" autocomplete="new-password" maxlength="128" required></label>{{end}}
+          <div class="dd-actions"><button class="dd-button" name="action" value="confirm-owner">{{if .New}}Save password and continue{{else}}Sign in and continue{{end}}</button></div>
+        </form>
+      </section>
+      <aside class="dd-panel dd-context"><h2>What happens next</h2><p>Oikela checks your sign-in automatically. Then you’ll set up a separate way to recover your home if you can’t sign in.</p></aside>
+    </div>
   </main>
 </body>
 </html>
