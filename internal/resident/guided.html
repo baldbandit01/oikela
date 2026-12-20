@@ -615,13 +615,14 @@
       <a href="{{.HomeURL}}{{if .CoreOnly}}/sign-in{{end}}" class="dd-button">Enter {{.Home.Name}}</a>
     </section>
     <div class="dd-welcome-note"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><p>Your temporary setup password has been retired. Sign in with your owner account, and keep your independent recovery password somewhere safe.</p></div>
+    {{if not .Management}}<p class="dd-alert" role="note">Management currently uses the installer connection on the original workstation. Keep it open to check protection, start another backup or set up apps. If it closes, reopen the connection using your saved recovery instructions. Household apps and automatic backups run independently.</p>{{end}}
     <section class="dd-welcome-next" aria-labelledby="settle-in">
       <h2 id="settle-in">Make yourself at home</h2>
       <div class="dd-pairs">
-        {{if .CoreOnly}}<a class="dd-option" href="/home/photos"><h3>Photos</h3><p>Set up or manage your household library.</p></a>{{else}}<a class="dd-option" href="{{.PhotosURL}}"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><h3>Open Photos</h3><p>Start adding photos to your household library.</p></a>{{end}}
+        {{if and .CoreOnly .Management}}<a class="dd-option" href="/home/photos/review"><h3>Set up Photos</h3><p>Review what you’ll need.</p></a>{{else if .CoreOnly}}<a class="dd-option" href="/home/photos"><h3>Photos</h3><p>Set up or manage your household library.</p></a>{{else}}<a class="dd-option" href="{{.PhotosURL}}"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><h3>Open Photos</h3><p>Start adding photos to your household library.</p></a>{{end}}
         <a class="dd-option" href="/home/protection"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><h3>Check protection</h3><p>See your most recent verified backup and when Oikela will back up again.</p></a>
-        <a class="dd-option" href="/auth/settings"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><h3>Manage access</h3><p>Review your owner sign-in and independent recovery.</p></a>
-        <a class="dd-option" href="/home/remote"><h3>Access away from home</h3><p>Connect enrolled devices through a private relay you control.</p></a>
+        {{if not .Management}}<a class="dd-option" href="/auth/settings"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><h3>Manage access</h3><p>Review your owner sign-in and independent recovery.</p></a>
+        <a class="dd-option" href="/home/remote"><h3>Access away from home</h3><p>Connect enrolled devices through a private relay you control.</p></a>{{end}}
       </div>
     </section>
   </main>
@@ -675,6 +676,7 @@
       {{if eq .Protection.Status "interrupted"}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
       <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
       <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
+      {{if .Management}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="dd-button dd-secondary">Sign out of management</button></form>{{end}}
     </section>
   </main>
 </body>
@@ -705,6 +707,10 @@
       {{if and .Operation (eq .Operation.Status "ready")}}
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="{{.URL}}">Open Photos</a></div>
       {{else if and .Operation (eq .Operation.Status "running")}}
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
+      {{else if .ReadOnly}}
+        <p>Photos adds a library on your household hardware and uses your owner account. You’ll need storage for the originals and a backup destination.</p>
+        <p>This is a review only. Installation requires a separate administrator connection. Your home works without Photos.</p>
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
       {{else if not .OwnerSession}}
         <p>Sign in as the household owner to manage Photos.</p>

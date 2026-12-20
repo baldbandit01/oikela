@@ -139,11 +139,11 @@ func (p *providerControl) prepareHomeIdentity(ctx context.Context, workload prox
 	if err != nil {
 		return err
 	}
-	registry := household.Registry{Client: client, Issuer: discovery.Issuer, Token: token}
+	registry := household.Registry{Client: client, Issuer: discovery.Issuer, Token: token, ControllerOrigin: controllerOrigin(p.listenerHost)}
 	if p.listenerHost == "" {
 		return fmt.Errorf("the local controller callback is unavailable")
 	}
-	_, err = registry.Register(ctx, workload.OperationID, identity.Bootstrap.Username, home.Domain, "http://"+p.listenerHost+"/auth/callback", identity.Clients, coreOnly, func(clients household.Clients) error {
+	_, err = registry.Register(ctx, workload.OperationID, identity.Bootstrap.Username, home.Domain, controllerOrigin(p.listenerHost)+"/auth/callback", identity.Clients, coreOnly, func(clients household.Clients) error {
 		identity.Clients = clients
 		data, err := json.Marshal(identity)
 		if err != nil {
@@ -253,11 +253,11 @@ func (p *providerControl) serveHomeOwner(w http.ResponseWriter, r *http.Request,
 	case http.MethodGet:
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if host != p.listenerHost || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "activate-owner" {
+		if host != p.listenerHost || r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "activate-owner" {
 			http.Error(w, "Invalid owner activation request", http.StatusForbidden)
 			return
 		}
-		link = identityLink{Issuer: "https://auth." + state.Domain, ClientID: state.Clients.ControllerID, Subject: state.Clients.Owner}
+		link = identityLink{Issuer: "https://auth." + state.Domain, ClientID: state.Clients.ControllerID, ClientSecret: state.Clients.ControllerSecret, Subject: state.Clients.Owner}
 		if err := access.start(w, r, host, link, true); err == nil {
 			return
 		} else {

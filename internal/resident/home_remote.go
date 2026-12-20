@@ -322,7 +322,7 @@ func (p *providerControl) servePrivateRelay(w http.ResponseWriter, r *http.Reque
 	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if method != "OIDC" || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
+		if method != "OIDC" || r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 			http.Error(w, "Invalid private access request", http.StatusForbidden)
 			return
 		}

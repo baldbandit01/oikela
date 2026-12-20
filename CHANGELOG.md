@@ -44,6 +44,11 @@
 - Document the installer connection currently needed for manual management
   and reproduce loss of the enrollment files and loopback connection.
 
+- Show the current installer connection limit in Welcome and the portal.
+  The isolated research build tests private HTTPS claim, owner proof,
+  guided continuation, protection, Photos review, sign-in and rescue.
+  Default builds have no new management listener.
+
 - Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
 
 - Select the current experimental alpha on Linux and Windows. Exact RC1 pins still work. Stable remains the default.
