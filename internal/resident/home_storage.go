@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -110,17 +111,13 @@ func (p *providerControl) verifyHomeBackup(ctx context.Context, form url.Values)
 			if err != nil {
 				return err
 			}
-			for _, destination := range destinations {
-				if destination.Path == form.Get("backup_mount") {
-					binding, err = backup.NewMountedBinding(destination, id[:24], form.Get("mount_password"))
-					if err != nil {
-						return err
-					}
-					break
-				}
+			destination, err := reviewedDestination(destinations, form.Get("backup_mount"))
+			if err != nil {
+				return err
 			}
-			if binding.Mount == nil {
-				return fmt.Errorf("the selected backup filesystem is no longer available")
+			binding, err = backup.NewMountedBinding(destination, id[:24], form.Get("mount_password"))
+			if err != nil {
+				return err
 			}
 		} else {
 			fingerprint := strings.TrimSpace(form.Get("backup_fingerprint"))
@@ -239,18 +236,71 @@ func (p *providerControl) serveHomeStorage(w http.ResponseWriter, r *http.Reques
 	if err != nil && message == "" {
 		message = err.Error()
 	}
-	model := struct {
-		Header      homeHeader
-		Home        *homeIntent
-		Storage     proxmox.NodeStorage
-		Backup      *homeBackupOperation
-		Mounts      []backup.MountedDestination
-		CSRF, Error string
-	}{Header: homeHeader{Name: view.State.Home.Name}, Home: view.State.Home, Storage: storage, Backup: view.State.HomeBackup, CSRF: csrf, Error: message}
-	model.Mounts, _ = backup.DiscoverMountedDestinations()
+	model := homeStoragePage{Header: homeHeader{Name: view.State.Home.Name}, Home: view.State.Home, Storage: storage, Backup: view.State.HomeBackup, CSRF: csrf, Error: message, Action: r.PostForm.Get("action")}
+	if model.Backup == nil || model.Backup.Phase == "connecting" {
+		mounts, discoveryErr := backup.DiscoverMountedDestinations()
+		model.DiscoveryFailed = discoveryErr != nil
+		if discoveryErr == nil {
+			model.Mounts = mountChoices(mounts)
+		}
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" && r.Method == http.MethodPost {
 		w.WriteHeader(http.StatusBadRequest)
 	}
 	_ = setupCheckpoint.ExecuteTemplate(w, "home-storage", model)
+}
+
+type homeStoragePage struct {
+	Header              homeHeader
+	Home                *homeIntent
+	Storage             proxmox.NodeStorage
+	Backup              *homeBackupOperation
+	Mounts              []mountChoice
+	DiscoveryFailed     bool
+	CSRF, Error, Action string
+}
+
+type mountChoice struct{ Key, Path, Label string }
+
+// Bind the displayed choice to all inventory fields. Never send the source
+// (which can include a private network endpoint) to the setup page.
+func mountKey(m backup.MountedDestination) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q", []string{m.Path, m.Source, m.Filesystem, m.Device, m.Root}))))
+}
+
+func uniqueMounts(mounts []backup.MountedDestination) []backup.MountedDestination {
+	paths := make(map[string]int)
+	for _, m := range mounts {
+		paths[m.Path]++
+	}
+	var unique []backup.MountedDestination
+	for _, m := range mounts {
+		if paths[m.Path] == 1 {
+			unique = append(unique, m)
+		}
+	}
+	return unique
+}
+
+func mountChoices(mounts []backup.MountedDestination) []mountChoice {
+	var choices []mountChoice
+	for _, m := range uniqueMounts(mounts) {
+		label := "Attached storage"
+		switch m.Filesystem {
+		case "nfs", "nfs4", "cifs":
+			label = "Network storage"
+		}
+		choices = append(choices, mountChoice{mountKey(m), m.Path, label})
+	}
+	return choices
+}
+
+func reviewedDestination(mounts []backup.MountedDestination, key string) (backup.MountedDestination, error) {
+	for _, m := range uniqueMounts(mounts) {
+		if mountKey(m) == key {
+			return m, nil
+		}
+	}
+	return backup.MountedDestination{}, fmt.Errorf("The selected storage changed or disconnected. Reconnect it, refresh the list and choose it again.")
 }

@@ -381,6 +381,23 @@ Owner access, recovery and protection checks come before opening the home.
 Photos remains optional. See [qualification evidence](status.md) and
 [milestone gates](roadmap.md) for what remains to be demonstrated.
 
+### Choosing backup storage
+
+Setup lists eligible writable storage already mounted on the controller.
+A device connected to the Proxmox host may still be invisible to the
+controller. **Check for drives again** refreshes the list without creating
+anything. The controller cannot infer physical separation or enough room
+for a household backup from a different mount path or a successful test.
+Check where the copies live before selecting a destination.
+
+Each attached storage choice includes a digest of the observed path, source,
+device number, filesystem type and mount root. A change to those fields or
+a duplicate path requires a new selection. These fields can be reused and
+cannot establish a persistent physical device identity. Setup never formats
+or mounts a drive. An existing Kopia service has a separate advanced form.
+A test file must be saved and restored successfully before review. A verified
+household backup remains a separate preparation step.
+
 ## Scope and decisions
 
 - The experimental JSON store atomically replaces state under an advisory

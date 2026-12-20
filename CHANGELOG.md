@@ -4,6 +4,11 @@
 
 ### For households
 
+- Setup shows connected backup storage first and explains how to check
+  again if a drive is missing. You can still connect a Kopia service under
+  Advanced. Setup shows when a test restore succeeds and what remains
+  before your first household backup.
+
 - You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
 - If you retry Photos setup, Oikela keeps your working sign-in connection. It stops if it can’t find your existing photos where it expects them.
 - If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.
