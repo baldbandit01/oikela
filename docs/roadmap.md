@@ -96,6 +96,12 @@ versions independently. The sequence below proposes how to collect evidence.
 | First application | Use #42 with its existing #61/#63 boundaries and #43 with its prerequisites. | Derive a narrow draft, examples and compatibility tests. Challenge it with an [independent reader](https://github.com/baldbandit01/oikela/issues/132) outside #70. |
 | Stability | Assess supported lifecycle and intended users under #65. | Review each contract against independent evidence, failures and migration limits before recommending a stable version. |
 
+The [one photograph experiment](one-photograph-experiment.md) under #132
+has Class C approval for P1–P3 only (December 19, 2026). Use separate
+synthetic inputs, a Peergos app and an independent offline reader and writer.
+Record the original, edited caption and safe incompatibility results. No
+#70 work, evidence, deadline or capacity depends on the experiment.
+
 Application 1.0 need not wait for specification 1.0. A draft still needs a safe
 migration path where users rely on it. Neither release implies the other.
 No new repository, SDK, provider, federation work, publication or date follows.
