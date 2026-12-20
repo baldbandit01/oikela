@@ -44,8 +44,11 @@ func (l *SetupLogin) api(ctx context.Context, method, path string, data, out any
 	}
 	req.Header.Set("Authorization", "Bearer "+l.token)
 	req.Header.Set("Content-Type", "application/json")
-	res, err := l.client.Do(req)
+	res, err := identityRequest(l.client, req, method == http.MethodGet)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return ErrLogin
 	}
 	defer res.Body.Close()

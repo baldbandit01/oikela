@@ -641,6 +641,31 @@ limit, an existing destination and unsafe archive entries. Temporary lab state
 is removed by the test. Unset `OIKELA_TEST_POSTGRES` to run just the archive
 exercise with synthetic database payloads.
 
+### Check owner sign-in after two replacements
+
+On a disposable Linux development host with local Docker Compose, the pinned
+images in `internal/resident/testdata/replacement-identity.yaml` and the verified
+Kopia binary, run the following opt-in test.
+
+```sh
+OIKELA_TEST_KOPIA=/absolute/path/to/kopia \
+OIKELA_TEST_IDENTITY_RESTORE=1 \
+go test ./internal/resident -run '^TestReplacementOwnerSignIn$' -count=1 -v
+```
+
+Check that the test runs and passes without a skip. It uses temporary Compose
+projects, loopback ports, generated credentials and disposable volumes. It
+retires setup access, captures the identity database and client registrations
+through Kopia, then removes the source containers and volumes. Each replacement
+starts from a recovered dump with a fresh database password and no first-instance
+setup. The test verifies the signed owner identity, changes the password on the
+first replacement and repeats the backup and recovery. The old password must
+fail and the new one must work on both replacements.
+
+This checks the identity service and controller sign-in with a synthetic owner.
+Other archive configuration is placeholder data. The test uses a local transport
+in place of DNS and TLS and does not run a complete guest or the Photos service.
+
 ### Remaining acceptance gates
 
 The drill qualifies archive retrieval and database replay after simulated source

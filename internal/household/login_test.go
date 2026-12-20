@@ -1,6 +1,7 @@
 package household
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -82,5 +83,44 @@ func TestSetupAuthorizationBindsCallback(t *testing.T) {
 		if (err == nil) != (dest == callback+"?state=expected&code=valid") {
 			t.Fatal("incorrect authorization decision")
 		}
+	}
+}
+
+func TestSetupLoginWaitsOnlyForTransientReads(t *testing.T) {
+	for _, tc := range []struct {
+		name, method      string
+		status, wantCalls int
+		cancel            bool
+		want              error
+	}{
+		{"warming up", "GET", 503, 2, false, nil},
+		{"denied", "GET", 403, 1, false, ErrLogin},
+		{"no password replay", "POST", 503, 1, false, ErrLogin},
+		{"cancelled", "GET", 503, 1, true, context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls := 0
+			client := &http.Client{Transport: registryTransport(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if tc.cancel {
+					cancel()
+				}
+				status := tc.status
+				if calls > 1 {
+					status = 200
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+			})}
+			l := NewSetupLogin(client, "example.test", "fixture")
+			var body any
+			if tc.method == "POST" {
+				body = map[string]string{"password": "fixture"}
+			}
+			if err := l.api(ctx, tc.method, "/v2/users/123", body, nil); !errors.Is(err, tc.want) || calls != tc.wantCalls {
+				t.Fatalf("calls %d, error %v", calls, err)
+			}
+		})
 	}
 }
