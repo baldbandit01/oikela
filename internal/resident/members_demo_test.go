@@ -64,6 +64,37 @@ func TestMemberBoundaries(t *testing.T) {
 	request(joinPath, base, "accept", false, 403)
 	request(peoplePath, base, "remove", true, 409)
 	request(picturePath, base, "", true, 403)
+	// The signed-in owner should only see success for the selected
+	// verified copy if it covers Photos and started after removal.
+	now := time.Now().UTC()
+	m.State, m.Removed = "removed", now.Add(-time.Hour)
+	if err := m.save(p.dir); err != nil {
+		t.Fatal(err)
+	}
+	hp := verifiedProtection(backup.Receipt{SnapshotID: "latest", SHA256: strings.Repeat("b", 64)},
+		captureWindow{Start: now.Add(-time.Minute), End: now.Add(-time.Second)}, now)
+	p.state.HomeProtection = hp
+	for _, tc := range []struct {
+		name    string
+		profile householdArchiveProfile
+		want    bool
+	}{
+		{"unknown", "", false},
+		{"core only", coreOnlyArchive, false},
+		{"combined", coreWithPhotosArchive, true},
+		{"failed save", coreWithPhotosArchive, false},
+	} {
+		hp.VerifiedProfile = tc.profile
+		if tc.name == "failed save" {
+			p.fatal = context.Canceled
+		}
+		body := request(peoplePath, base, "", true, 200)
+		p.fatal = nil
+		if strings.Contains(body, "A new backup was verified after removal") != tc.want ||
+			strings.Contains(body, "Check backup") == tc.want {
+			t.Errorf("%s: wrong protection message on People", tc.name)
+		}
+	}
 	m.Home.Subject = "other-home"
 	if err := m.save(p.dir); err != nil {
 		t.Fatal(err)
@@ -109,14 +140,36 @@ func TestMemberRemovalReconciliation(t *testing.T) {
 	}
 }
 func TestMemberBackupTiming(t *testing.T) {
-	now := time.Now()
-	h := &householdProtection{Status: "verified", Window: captureWindow{Start: now.Add(-time.Minute), End: now.Add(time.Minute)}, VerifiedAt: now.Add(2 * time.Minute), Receipt: backup.Receipt{SnapshotID: "snapshot", SHA256: "hash"}}
-	m := memberRecord{Removed: now}
-	if memberProtection(m, h) == "verified" {
-		t.Fatal("backup overlapping removal counted")
-	}
-	h.Window.Start = now.Add(time.Second)
-	if memberProtection(m, h) != "verified" {
-		t.Fatal("post-removal backup missing")
+	now := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
+	removed := now.Add(-time.Hour)
+	m := memberRecord{State: "removed", Removed: removed}
+	for _, tc := range []struct {
+		name  string
+		alter func(*memberRecord, *householdProtection)
+		want  string
+	}{
+		{"after removal", nil, "verified"},
+		{"overlap", func(_ *memberRecord, h *householdProtection) { h.Window.Start = removed.Add(-time.Minute) }, "pending"},
+		{"same instant", func(_ *memberRecord, h *householdProtection) { h.Window.Start = removed }, "pending"},
+		{"unknown start", func(_ *memberRecord, h *householdProtection) { h.Window.Start = time.Time{} }, "pending"},
+		{"future check", func(_ *memberRecord, h *householdProtection) { h.VerifiedAt = now.Add(time.Second) }, "pending"},
+		{"missing digest", func(_ *memberRecord, h *householdProtection) { h.Receipt.SHA256 = "" }, "pending"},
+		{"unfinished removal", func(m *memberRecord, _ *householdProtection) { m.State = "blocked" }, "pending"},
+		{"interrupted", func(_ *memberRecord, h *householdProtection) { h.Status = "interrupted" }, "pending"},
+		{"retrying", func(_ *memberRecord, h *householdProtection) { h.Status = "running" }, "running"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := m
+			h := verifiedProtection(backup.Receipt{SnapshotID: "snapshot", SHA256: strings.Repeat("c", 64)},
+				captureWindow{Start: removed.Add(time.Second), End: now.Add(-time.Minute)}, now)
+			h.VerifiedProfile = coreWithPhotosArchive
+			if tc.alter != nil {
+				tc.alter(&record, h)
+			}
+			view := providerView{State: providerState{HomeProtection: h}}
+			if got := memberProtection(record, view, now); got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
 	}
 }

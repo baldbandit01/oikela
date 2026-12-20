@@ -83,6 +83,26 @@ Mountain time target in one private checkpoint. Keep #70 open until the
 continuous journey passes on one candidate and #35, #38 and #43 are satisfied.
 Keep bulk import, real libraries and discretionary Photos work outside this run.
 
+## Check the selected backup after removal
+
+In the private one-member experiment, run
+`go test -tags=oikela_photos_demo -count=1 ./internal/resident -run '^TestMember'`
+with synthetic state. The default build does not expose the experiment.
+
+On **People**, a verified result requires a completed removal, a saved
+receipt with confirmed Photos coverage and a capture that began strictly
+after removal. A check dated in the future, uncertain coverage or a failed
+controller save cannot confirm that result. A backup already underway when
+access was removed may finish successfully and still be too early. If that
+happens, use **Check backup**, wait for the current attempt to finish and
+start a fresh backup. Check **People** again before selecting a receipt.
+
+This screen compares controller records. It cannot establish the actual
+permissions inside a restored application. Independently confirm provider
+revocation, the selected receipt and the restored owner's access alongside
+the required denial checks. A passing synthetic test grants no authority
+to interrupt a home or switch to a replacement.
+
 ## Older-backup safety review
 
 The handoff also proposes restoring a backup captured before revocation when

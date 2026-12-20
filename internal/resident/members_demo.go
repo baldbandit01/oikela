@@ -48,17 +48,26 @@ func memberOriginal(ctx context.Context, s demoSession, m memberRecord) ([]byte,
 var membersHTML string
 var peoplePage = template.Must(template.New("people").Parse(membersHTML))
 
-func memberProtection(m memberRecord, h *householdProtection) string {
-	if h == nil {
+func memberProtection(m memberRecord, v providerView, now time.Time) string {
+	h := v.State.HomeProtection
+	if v.SaveFailed || h == nil || m.State != "removed" || m.Removed.IsZero() {
 		return "pending"
 	}
 	if h.Status == "running" {
 		return "running"
 	}
-	if h.Status == "verified" && !m.Removed.IsZero() && h.Window.known(h.VerifiedAt) && h.Window.Start.After(m.Removed) && h.Receipt.SnapshotID != "" && h.Receipt.SHA256 != "" {
-		return "verified"
+	// The completion date and the next scheduled profile cannot establish
+	// what was captured after this member lost access.
+	if h.Status != "verified" || !h.hasReceipt() || h.VerifiedAt.After(now) ||
+		!h.Window.known(h.VerifiedAt) || !h.Window.Start.After(m.Removed) {
+		return "pending"
 	}
-	return "pending"
+	switch v.State.verifiedScope(h) {
+	case coreWithPhotosArchive, legacyPhotosArchive:
+		return "verified"
+	default:
+		return "pending"
+	}
 }
 
 type memberPage struct {
@@ -176,7 +185,7 @@ func (b *demoBridge) members(w http.ResponseWriter, r *http.Request) {
 	}
 	if page.Owner {
 		page.Revision = m.Subject
-		page.Protection = memberProtection(m, v.State.HomeProtection)
+		page.Protection = memberProtection(m, v, time.Now())
 	} else {
 		page.Viewing = a.valid(r, m)
 	}
