@@ -101,6 +101,30 @@ The installer writes a private enrollment receipt after operator access
 confirmation or records the interrupted stage on handled failure. Retain
 approved evidence off-host. A missing receipt leaves the outcome unknown.
 
+### Interrupted fixture teardown
+
+Run `python3 -B -m unittest discover -s tests -p test_lab_fixture.py` for
+the synthetic replacement scenario in [lab_fixture.py](../engineering/lab_fixture.py).
+It needs no provider credentials. The test retains a private SQLite receipt
+outside two successive temporary worker directories. It exits the first
+process after the simulated provider removes a snapshot and before the
+worker confirms that result. The second process must discover the missing
+snapshot and finish teardown without deleting anything twice.
+
+The receipt binds one synthetic target and revision to six planned
+allocation IDs and a digest of the original inventory. It stores fixed
+outcome codes. Credentials and trust roots are simulated by allocation IDs
+only. Reconciliation stops on a changed owner, a denied release or a resource
+still present after release. Verification requires both matching inventory
+and a separate support health check. A previous success cannot substitute
+for fresh observations.
+
+This model assumes a trusted receipt, a single worker, stopped creation,
+complete inventory and conditional release by generation. The tests discard
+the receipt at the end. They exercise process loss only. They do not supply
+a live reset command, qualify off-host retention or allow the private access
+script below to recover its in-memory list.
+
 ## Dedicated nested qualification environment
 
 Use a designated disposable site with scoped operational authorization,
