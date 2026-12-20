@@ -4,6 +4,11 @@
 
 ### For households
 
+- Oikela now rejects backups labeled as core-only if they also contain
+  Photos connection settings or administrator files. Setup stops before
+  copying those entries, checks the saved backup and checks it again
+  before publishing the recovery folder.
+
 - When saving the Proxmox connection, setup keeps only public certificates
   from the supplied certificate file.
 
