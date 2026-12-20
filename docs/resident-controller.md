@@ -285,6 +285,14 @@ Connect.
 | Workflow and contracts | Recovery sign-in resumes at `/setup`, which derives the next screen from current state. Read-only discovery and explicit authorization precede identity writes. An existing compatible network stays under the owner's control. The connection review shows observed address hints with their limits. The saved connection opens read-only readiness checks for the owner-managed network. New connections require a passing check before separately reviewed workload planning. |
 | Presentation | Claim accepts a single paste and explains how to keep and use the setup recovery password. Connect leads with permission, discovered hardware and existing network choices. Workload numbers, optional installation storage and exact grants are in details. Single eligible networks and eligible carried-over choices reduce required decisions. Results explain what Oikela checked, what the network owner confirmed and what remains to be tested. |
 
+The setup sign-in lasts up to eight hours and expires after 45 minutes
+of inactivity. During the last five minutes of idle time, choose **Keep
+working** on a setup form to continue without submitting it. This action
+does not save edits or renew Proxmox access. Automatic checks never extend
+the sign-in. Near the eight-hour limit, save your changes and sign in again.
+After expiry, choose **Sign in to resume setup** to reopen the saved step.
+Unsaved edits and passwords may need to be entered again.
+
 Temporary Proxmox access ends five minutes after discovery. Oikela can
 still save one late host, ordinary network and disk, or staging selection
 from that screen if it matches the options previously shown. It discards

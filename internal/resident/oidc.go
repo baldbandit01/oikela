@@ -135,30 +135,37 @@ func (a *identityAccess) session(r *http.Request) string {
 	return session.method
 }
 
-// sessionRemaining reads the current server-side deadlines without renewing
-// activity, including when queried by background browser status polling.
-func (a *identityAccess) sessionRemaining(r *http.Request) time.Duration {
+type setupSessionStatus struct {
+	RemainingSeconds int64
+	CanContinue      bool
+}
+
+// Polls only observe the session. A validated click may reset the idle timer
+// during the warning period, but cannot move the absolute deadline.
+func (a *identityAccess) setupSessionStatus(r *http.Request, extend bool) setupSessionStatus {
 	cookie, err := r.Cookie("oikela_session")
 	if err != nil {
-		return 0
+		return setupSessionStatus{}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, ok := a.sessions[cookie.Value]
-	if !ok || !a.currentPrincipal(s) {
+	now := time.Now()
+	if !ok || !s.active(now) || !a.currentPrincipal(s) {
 		delete(a.sessions, cookie.Value)
-		return 0
+		return setupSessionStatus{}
 	}
-	deadline := s.expires
-	if idle := s.lastActivity.Add(setupInactivityTimeout); idle.Before(deadline) {
-		deadline = idle
+	const warning = 5 * time.Minute
+	idle := s.lastActivity.Add(setupInactivityTimeout)
+	canContinue := idle.Sub(now) <= warning && s.expires.Sub(now) > warning
+	if extend && canContinue {
+		s.lastActivity = now
+		a.sessions[cookie.Value] = s
+		idle = now.Add(setupInactivityTimeout)
+		canContinue = false
 	}
-	remaining := time.Until(deadline)
-	if remaining <= 0 {
-		delete(a.sessions, cookie.Value)
-		return 0
-	}
-	return remaining
+	remaining := min(idle.Sub(now), s.expires.Sub(now))
+	return setupSessionStatus{RemainingSeconds: int64((remaining + time.Second - 1) / time.Second), CanContinue: canContinue}
 }
 
 func (a *identityAccess) logout(w http.ResponseWriter, r *http.Request) {
