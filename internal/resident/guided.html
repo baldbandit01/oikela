@@ -117,8 +117,18 @@
       <p class="dd-helper">Last checked <time datetime="{{.Checked.Format "2006-01-02T15:04:05Z07:00"}}">{{.Checked.Format "02 Jan 2006, 15:04 UTC"}}</time>.</p>
       {{end}}
       {{if and .Provider.CanCheckSite (not .Provider.ManagedPlacement)}}
-      <details{{if or (not .Result) (not .Result.Ready) .Error}} open{{end}}>
-        <summary>{{if and .Result .Result.Ready}}Update details or run the checks again{{else}}What your network owner needs to confirm{{end}}</summary>
+      {{if not (and .Result .Result.Ready)}}
+      <section class="dd-info">
+        <h2>Your home apps need their own address</h2>
+        <p>Proxmox and the Oikela controller already have addresses. Your apps will run on a separate virtual computer. Don’t reuse either address or guess which one is free.</p>
+        <p>Oikela can’t reserve an address on this network automatically. Your hardware connection is saved. You can close setup and return here later.</p>
+        <details><summary>What to ask whoever manages your router</summary>
+          <p>Please set aside one fixed IPv4 address for my home apps on {{.Provider.Target.Bridge}}, outside the automatically assigned range. Please provide the address, network prefix and gateway, and help me check the firewall settings.</p>
+        </details>
+      </section>
+      {{end}}
+      <details{{if or (and .Result (not .Result.Ready)) .Error}} open{{end}}>
+        <summary>{{if and .Result .Result.Ready}}Update details or run the checks again{{else}}Advanced network settings · Check a reserved address{{end}}</summary>
         <form action="/setup" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           {{with .Result}}<input type="hidden" name="reviewed_firewall" value="{{.Firewall}}">{{end}}
@@ -132,9 +142,9 @@
             <label class="dd-choice"><input type="checkbox" name="adopt_reserved" value="yes"{{if and (eq .Input.Mode "adopt") .Input.Reserved}} checked{{end}}> The network owner set aside the imported address and excluded it from automatic assignment.</label></div>
           </fieldset>
           <fieldset class="dd-independent-fields">
-            <legend>Fixed address for this installation</legend>
+            <legend>Reserved address for your home apps</legend>
             <p>Use a fixed address set aside for Oikela in the router or address manager. If someone else manages the network, ask them to fill in this section.</p>
-            <label>Reserved IPv4 address <input name="address" value="{{.Input.Address}}" maxlength="15" placeholder="192.0.2.20" spellcheck="false"></label>
+            <label>Reserved IPv4 address <input name="address" value="{{.Input.Address}}" maxlength="15" spellcheck="false"></label>
             <label class="dd-choice"><input type="checkbox" name="reserved" value="yes"{{if and (ne .Input.Mode "adopt") .Input.Reserved}} checked{{end}}> This address is set aside for Oikela and excluded from automatic assignment.</label>
             <details{{if or (not .Input.Subnet) (not .Input.Gateway)}} open{{end}}>
               <summary>Address range and gateway</summary>

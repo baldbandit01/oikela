@@ -343,6 +343,9 @@ func (r *Reader) GuestNetworks(ctx context.Context, node string) ([]GuestNetwork
 // NetworkDetails are discovery hints. Even a Proxmox DHCP range does not
 // establish that Proxmox controls external DHCP or static reservations.
 type NetworkDetails struct {
+	// Only a live local bridge reports the host's own interface address.
+	// SDN subnet prefixes do not identify a host.
+	BridgeAddress string `json:"-"`
 	CIDR, Gateway string
 	DHCPRanges    []string
 }
@@ -380,6 +383,9 @@ func (r *Reader) DiscoverNetwork(ctx context.Context, node string, target GuestN
 			return NetworkDetails{}
 		}
 		result.CIDR = subnet.Masked().String()
+		if target.Zone == "localnetwork" && usableIPv4(subnet, subnet.Addr()) {
+			result.BridgeAddress = subnet.Addr().String()
+		}
 		if router, err := netip.ParseAddr(entry.Gateway); err == nil && usableIPv4(subnet, router) {
 			result.Gateway = router.String()
 		}

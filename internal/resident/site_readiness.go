@@ -152,10 +152,13 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 	if input.Gateway == "" {
 		result.Input.Gateway = hints.Gateway
 	}
+	server, _ := url.Parse(c.Target.Origin)
 	var addressOK bool
 	switch {
 	case !input.Reserved || input.Address == "":
-		add("Reserved address", "Needs attention", "Ask the person who manages this network to reserve a fixed address for Oikela in their address manager. Enter that address and confirm the reservation.")
+		add("Reserved address", "Needs attention", "Oikela can’t confirm a reservation for your new home apps. Your hardware connection is saved. Get a reservation from whoever manages your router, then return here to check it.")
+	case input.Address == hints.BridgeAddress || (server != nil && input.Address == server.Hostname()):
+		add("Reserved address", "Needs attention", "This address belongs to Proxmox. Ask for a separate address for your home apps, then check again.")
 	case (hints.CIDR != "" && hints.CIDR != result.Input.Subnet) || (hints.Gateway != "" && hints.Gateway != result.Input.Gateway):
 		add("Reserved address", "Needs attention", "The network details you entered differ from what Proxmox reports. Ask your network owner to verify the address range and gateway.")
 	default:
@@ -181,6 +184,9 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 		addressOK = true
 		result.Address = address
 		add("Reserved address", "Checked", "You confirmed the reservation. Oikela found no clash with the address ranges and guest configurations it could read.")
+	}
+	if !addressOK {
+		result.Input.Reserved = false
 	}
 	result.Ready = storageOK && networkOK && result.Firewall != "" && result.Input.OwnerChecked && addressOK
 	return result
