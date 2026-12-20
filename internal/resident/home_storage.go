@@ -92,6 +92,11 @@ func (p *providerControl) verifyHomeBackup(ctx context.Context, form url.Values)
 		if err := readPrivateJSON(p.dir, backupCredentialsFile, &binding); err != nil || !operation.matches(binding) {
 			return fmt.Errorf("the recorded backup credential could not be recovered")
 		}
+		if binding.Mount != nil {
+			if err := backup.CheckMountedSpace(*binding.Mount); err != nil {
+				return err
+			}
+		}
 	} else {
 		if form.Get("primary_storage") != storage.ID {
 			return fmt.Errorf("choose the currently available primary storage")
@@ -117,6 +122,9 @@ func (p *providerControl) verifyHomeBackup(ctx context.Context, form url.Values)
 			}
 			binding, err = backup.NewMountedBinding(destination, id[:24], form.Get("mount_password"))
 			if err != nil {
+				return err
+			}
+			if err := backup.CheckMountedSpace(destination); err != nil {
 				return err
 			}
 		} else {

@@ -126,6 +126,60 @@ func openReviewedMount(destination MountedDestination) (*os.File, error) {
 	return file, nil
 }
 
+// CheckMountedSpace checks the selected destination before saving credentials.
+// The directory creation path repeats this on its own reviewed descriptor.
+func CheckMountedSpace(destination MountedDestination) error {
+	mount, err := openReviewedMount(destination)
+	if err != nil {
+		return err
+	}
+	defer mount.Close()
+	stats, err := mountStats(int(mount.Fd()))
+	if err != nil {
+		return err
+	}
+	return checkSetupCapacity(stats)
+}
+
+func mountStats(fd int) (unix.Statfs_t, error) {
+	var stats unix.Statfs_t
+	if err := unix.Fstatfs(fd, &stats); err != nil {
+		return stats, fmt.Errorf("Oikela couldn’t check space on this drive. Reconnect it and try again.")
+	}
+	return stats, nil
+}
+
+// A known shortage can block creation. Positive free space cannot establish
+// that the first household backup fits, or that the physical pool is separate.
+func checkSetupCapacity(stats unix.Statfs_t) error {
+	if stats.Blocks == 0 || stats.Bsize <= 0 || stats.Bfree > stats.Blocks || stats.Bavail > stats.Bfree {
+		return fmt.Errorf("Oikela couldn’t confirm available space. Check this drive and try again.")
+	}
+	// Use blocks available to the caller, excluding reserved blocks. Creating
+	// the directory and ownership marker also needs two filesystem entries.
+	// Some filesystems do not report inode counts.
+	if stats.Bavail == 0 || (stats.Files > 0 && stats.Ffree < 2) {
+		return fmt.Errorf("This backup drive doesn’t have room for setup. Free up space and try again.")
+	}
+	return nil
+}
+
+func createBackupDirectory(fd int, name string, stats unix.Statfs_t) (bool, error) {
+	if err := checkSetupCapacity(stats); err != nil {
+		return false, err
+	}
+	switch err := unix.Mkdirat(fd, name, 0700); err {
+	case nil:
+		return true, nil
+	case unix.EEXIST:
+		return false, nil // Caller still checks the existing marker.
+	case unix.ENOSPC, unix.EDQUOT:
+		return false, fmt.Errorf("This backup drive ran out of space. Free up space and try again.")
+	default:
+		return false, err
+	}
+}
+
 func openMountRepository(binding Binding, create bool) (*os.File, error) {
 	if binding.Mount == nil || !operationID.MatchString(binding.RepositoryID) {
 		return nil, fmt.Errorf("invalid mounted backup repository")
@@ -139,9 +193,12 @@ func openMountRepository(binding Binding, create bool) (*os.File, error) {
 	name := "oikela-backup-" + binding.RepositoryID
 	created := false
 	if create {
-		if err := unix.Mkdirat(fd, name, 0700); err == nil {
-			created = true
-		} else if err != unix.EEXIST {
+		stats, err := mountStats(fd)
+		if err != nil {
+			return nil, err
+		}
+		created, err = createBackupDirectory(fd, name, stats)
+		if err != nil {
 			return nil, err
 		}
 	}

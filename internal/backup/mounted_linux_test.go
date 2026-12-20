@@ -126,3 +126,62 @@ func TestMountedBackupLifecycle(t *testing.T) {
 		t.Fatal("backup repository appeared on the system disk")
 	}
 }
+
+func TestMountedSetupCapacityAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	mount, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mount.Close()
+	fd := int(mount.Fd())
+	if _, err := mountStats(fd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mountStats(-1); err == nil {
+		t.Fatal("unavailable storage returned capacity")
+	}
+	const name = "oikela-backup-test"
+	available := unix.Statfs_t{Bsize: 4096, Blocks: 100, Bfree: 50, Bavail: 25, Files: 100, Ffree: 10}
+	for test, change := range map[string]func(*unix.Statfs_t){
+		"reserved blocks only":                    func(s *unix.Statfs_t) { s.Bavail = 0 },
+		"no available entries":                    func(s *unix.Statfs_t) { s.Ffree = 0 },
+		"no room for marker":                      func(s *unix.Statfs_t) { s.Ffree = 1 },
+		"missing block size":                      func(s *unix.Statfs_t) { s.Bsize = 0 },
+		"impossible free space":                   func(s *unix.Statfs_t) { s.Bfree = s.Blocks + 1 },
+		"negative available reported as unsigned": func(s *unix.Statfs_t) { s.Bavail = ^uint64(0) },
+		"unknown size":                            func(s *unix.Statfs_t) { s.Blocks = 0 },
+	} {
+		t.Run(test, func(t *testing.T) {
+			stats := available
+			change(&stats)
+			if created, err := createBackupDirectory(fd, name, stats); created || err == nil || !strings.Contains(err.Error(), "try again") {
+				t.Fatalf("unexpected result %v %v", created, err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+				t.Fatal("capacity denial left a folder behind")
+			}
+		})
+	}
+	available.Files, available.Ffree = 0, 0 // File counts unavailable on some mounts.
+	if created, err := createBackupDirectory(fd, name, available); !created || err != nil {
+		t.Fatalf("retry failed %v", err)
+	}
+	if created, err := createBackupDirectory(fd, name, available); created || err != nil {
+		t.Fatal("existing folder treated as newly owned")
+	}
+}
+
+func TestMountedSetupRefusesUnavailableDestination(t *testing.T) {
+	path := t.TempDir()
+	absent := MountedDestination{Path: path, Device: "8:3", Filesystem: "ext4", Source: "/dev/fixture", Root: "/"}
+	if err := CheckMountedSpace(absent); err == nil {
+		t.Fatal("checked capacity on underlying directory")
+	}
+	if err := PrepareMountedRepository(Binding{Mount: &absent, RepositoryID: "0123456789abcdef01234567"}); err == nil {
+		t.Fatal("created a repository outside a reviewed mount")
+	}
+	if entries, err := os.ReadDir(path); err != nil || len(entries) != 0 {
+		t.Fatal("changed the underlying directory")
+	}
+}

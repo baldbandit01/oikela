@@ -4,6 +4,9 @@
 
 ### For households
 
+- If a connected backup drive reports no usable space, setup asks you to
+  free space and try again before creating the backup folder.
+
 - Setup shows connected backup storage first and explains how to check
   again if a drive is missing. You can still connect a Kopia service under
   Advanced. Setup shows when a test restore succeeds and what remains

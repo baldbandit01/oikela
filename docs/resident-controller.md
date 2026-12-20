@@ -390,6 +390,15 @@ anything. The controller cannot infer physical separation or enough room
 for a household backup from a different mount path or a successful test.
 Check where the copies live before selecting a destination.
 
+On Linux, setup reads space on the reviewed mount before saving new backup
+credentials, when resuming verification and immediately before creating the
+folder. It checks available blocks and, where reported, space for a directory
+and its ownership marker. Missing or inconsistent block information stops
+setup. A full drive can still be opened for recovery. Quotas, concurrent
+writes and the size of the household can still prevent a later backup.
+An operator can free space on the same drive and retry. Setup never deletes
+existing backups to make room.
+
 Each attached storage choice includes a digest of the observed path, source,
 device number, filesystem type and mount root. A change to those fields or
 a duplicate path requires a new selection. These fields can be reused and
