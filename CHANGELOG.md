@@ -4,6 +4,7 @@
 
 ### For households
 
+- Setup explains how to get a separate address for home apps and rejects visible Proxmox host addresses.
 - If you stop recovery before Oikela finishes checking a backup, it leaves the recovery folder unpublished.
 - If Oikela can’t read the sign-in or Photos database dump, it stops before sending the new backup.
 - If your Proxmox connection expires while choosing where your home will run, Oikela keeps your saved choices and asks you to sign in again before checking the hardware.

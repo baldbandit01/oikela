@@ -18,6 +18,25 @@ import (
 	"oikela/internal/proxmox"
 )
 
+func TestVisibleProxmoxHostAddress(t *testing.T) {
+	const origin = "https://192.0.2.31:8006"
+	for _, test := range []struct {
+		name, bridge, address string
+		want                  bool
+	}{
+		{"literal server IP with port", "192.0.2.30", "192.0.2.31", true},
+		{"selected bridge", "192.0.2.30", "192.0.2.30", true},
+		{"separate reserved address", "192.0.2.30", "192.0.2.20", false},
+		{"missing address", "192.0.2.30", "", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := visibleProxmoxHostAddress(origin, test.bridge, test.address); got != test.want {
+				t.Fatalf("visible host address = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
 func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	target := proxmox.EnrollmentTarget{Node: "home", VMID: 101, Zone: "localnetwork",
 		Bridge: "vmbr0", DiskStorage: "disks", ImageStorage: "images"}
@@ -36,7 +55,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		return result
 	}
 	var writes atomic.Int32
-	var inactive, firewallChanged, hardwareChanged atomic.Bool
+	var inactive, firewallChanged, hardwareChanged, bridgeMoved atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		var data any
@@ -62,8 +81,12 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			if hardwareChanged.Load() {
 				bridge = "vmbr1"
 			}
+			bridgeAddress := "192.0.2.30/24"
+			if bridgeMoved.Load() {
+				bridgeAddress = "192.0.2.20/24"
+			}
 			data = []map[string]any{{"iface": bridge, "type": "bridge", "active": !inactive.Load(),
-				"cidr": "192.0.2.0/24", "gateway": "192.0.2.1"}}
+				"cidr": bridgeAddress, "gateway": "192.0.2.1"}}
 		case r.Method == "GET" && path == "/nodes/home/firewall/options":
 			data = map[string]any{"digest": "fixture-firewall", "disabled": false}
 		case r.Method == "GET" && path == "/nodes/home/firewall/rules":
@@ -373,6 +396,40 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("workload review was able to bypass guided readiness")
 		}
 		providerWrites := writes.Load()
+		body := checkpoint.Body.String()
+		if !strings.Contains(body, "Don’t reuse either address") || !strings.Contains(body, "return here later") ||
+			!regexp.MustCompile(`<details>\s*<summary>Advanced network settings`).MatchString(body) || strings.Contains(body, "Fixed address for this installation") {
+			t.Fatal("initial setup should explain the reservation before showing manual controls")
+		}
+		post("/setup", url.Values{}, "/setup#readiness-result")
+		if missing := send("GET", "/setup", nil); !strings.Contains(missing.Body.String(), "can’t confirm a reservation") || provider.view("", nil).State.SiteReadiness.Ready {
+			t.Fatal("missing reservation should offer a safe retry")
+		}
+		post("/setup", url.Values{"address": {"192.0.2.30"}, "reserved": {"yes"}, "owner_checked": {"yes"},
+			"reviewed_firewall": {provider.view("", nil).State.SiteReadiness.Firewall}}, "/setup#readiness-result")
+		hostResult := provider.view("", nil).State.SiteReadiness
+		hostHTML := send("GET", "/setup", nil).Body.String()
+		if hostResult.Ready || hostResult.Input.Reserved || hostResult.Input.OwnerChecked ||
+			!strings.Contains(hostHTML, "This address belongs to Proxmox") ||
+			!strings.Contains(hostHTML, "reconfirm private management and console recovery for a corrected address") ||
+			strings.Contains(hostHTML, "Owner confirmed") ||
+			strings.Contains(hostHTML, `name="reserved" value="yes" checked`) ||
+			strings.Contains(hostHTML, `name="owner_checked" value="yes" checked`) {
+			t.Fatal("local bridge address passed validation or retained either confirmation")
+		}
+		correction := url.Values{"address": {"192.0.2.20"}, "reserved": {"yes"},
+			"reviewed_firewall": {hostResult.Firewall}}
+		post("/setup", correction, "/setup#readiness-result")
+		corrected := provider.view("", nil).State.SiteReadiness
+		if corrected.Ready || !corrected.Input.Reserved || corrected.Input.OwnerChecked ||
+			strings.Contains(send("GET", "/setup", nil).Body.String(), "This address belongs to Proxmox") {
+			t.Fatal("corrected address did not require fresh reservation and firewall review")
+		}
+		correction.Set("owner_checked", "yes")
+		post("/setup", correction, "/setup#readiness-result")
+		if confirmed := provider.view("", nil).State.SiteReadiness; !confirmed.Ready || !confirmed.Input.Reserved || !confirmed.Input.OwnerChecked {
+			t.Fatal("explicit confirmation did not make the corrected address ready")
+		}
 		form := url.Values{"address": {"192.0.2.21"}, "reserved": {"yes"}, "owner_checked": {"yes"}}
 		if rejected := send("POST", "/setup", form); rejected.Code != 403 {
 			t.Fatal("accepted check without CSRF protection")
@@ -404,6 +461,17 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("passed results omitted the remaining connectivity boundary")
 		}
 		site := provider.view("", nil).State.SiteReadiness
+		if !site.Ready || !site.Input.Reserved || !site.Input.OwnerChecked || site.Firewall == "" {
+			t.Fatal("corrected address lacked fresh reservation and firewall confirmation")
+		}
+		bridgeMoved.Store(true)
+		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+			t.Fatal("accepted an address acquired by the Proxmox host since review")
+		}
+		if writes.Load() != providerWrites {
+			t.Fatal("address drift changed identity or ACL state")
+		}
+		bridgeMoved.Store(false)
 		firewallChanged.Store(true)
 		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
 			t.Fatal("workload recheck accepted drift in the host firewall")
