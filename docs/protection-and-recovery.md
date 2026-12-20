@@ -40,6 +40,20 @@ Keep the backup connection and delegated credential, and the owner recovery
 password, in independently accessible protected storage. The receipt alone
 does not grant access to the backup repository.
 
+**Each receipt verifies one backup.** A newer entry in the backup service
+may contain later changes. An older receipt cannot verify that entry.
+Keep your previous receipt until you have safely saved the new one. If a
+recent receipt is missing, preserve the backup history before starting
+over. Restoring an older copy can also bring back access you removed later.
+Review membership before reconnecting a recovered home.
+
+For a connected drive, keep the drive and backup password. The drive
+receipt includes the repository ID. For a service, keep the server address,
+trusted certificate fingerprint, account name, device name and password
+separately. If setup found the fingerprint automatically, obtain a trusted
+copy from your service administrator while the service is available.
+The independent recovery password is for access to the controller.
+
 ## Recover after an outage or loss
 
 - If ordinary sign-in is unavailable and the controller is reachable, use the previously verified independent recovery path.

@@ -14,6 +14,10 @@ import (
 
 func init() { householdRecovery = runHouseholdRecovery }
 func runHouseholdRecovery(ctx context.Context, args []string) error {
+	return recoverWithInput(ctx, args, os.Stdin)
+}
+
+func recoverWithInput(ctx context.Context, args []string, inputFile io.Reader) error {
 	flags := flag.NewFlagSet("recover-household", flag.ContinueOnError)
 	dest := flags.String("output", "", "new private recovery material directory")
 	id := flags.String("snapshot", "", "snapshot ID from the independent receipt")
@@ -28,10 +32,10 @@ func runHouseholdRecovery(ctx context.Context, args []string) error {
 		return fmt.Errorf("unexpected recovery argument")
 	}
 	var raw backup.Binding
-	input := json.NewDecoder(io.LimitReader(os.Stdin, 8192))
+	input := json.NewDecoder(io.LimitReader(inputFile, 8192))
 	input.DisallowUnknownFields()
-	if err := input.Decode(&raw); err != nil {
-		return fmt.Errorf("provide the private backup binding JSON on standard input")
+	if err := input.Decode(&raw); err != nil || raw == (backup.Binding{}) {
+		return fmt.Errorf("the recovery receipt alone cannot open a backup. Provide the saved private backup connection and credentials as JSON on standard input. For a connected drive, use its repository ID and backup password with --mounted-destination")
 	}
 	var extra any
 	if input.Decode(&extra) != io.EOF {

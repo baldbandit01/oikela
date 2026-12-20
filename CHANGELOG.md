@@ -4,6 +4,10 @@
 
 ### For households
 
+- Household protection explains which backup your receipt covers and
+  what to save separately. Recovery now explains why a receipt alone
+  cannot open the backup.
+
 - You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
 - If you retry Photos setup, Oikela keeps your working sign-in connection. It stops if it can’t find your existing photos where it expects them.
 - If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.

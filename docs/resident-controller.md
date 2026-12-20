@@ -641,6 +641,30 @@ limit, an existing destination and unsafe archive entries. Temporary lab state
 is removed by the test. Unset `OIKELA_TEST_POSTGRES` to run just the archive
 exercise with synthetic database payloads.
 
+### Original receipt rehearsal (#56)
+
+With the pinned Kopia executable in `OIKELA_TEST_KOPIA`, run
+`go test -count=1 -v ./cmd/oikela ./internal/resident -run OriginalReceipt`.
+Check that both repository cases ran. Without Kopia they skip.
+
+In the synthetic rehearsal against the recovery code on `93c5111`, the
+receipt alone gave no access. With separately retained service credentials
+and a fresh client, Kopia listed three points. Only the first matched the
+saved receipt. The newest contained a rename and another settings change,
+plus one PNG in the Photos case. Restoring the first omitted both changes
+and the PNG. The missing point and both later points paired with the old
+digest produced no recovery directory. A new capture from the recovered
+settings and verifier could itself be recovered.
+
+Inventory order and readable bytes cannot establish that the household
+approved a particular state or that later points have not been withheld.
+Treat everything since the saved capture began as potentially missing.
+Do not reconnect restored accounts until later removals have been checked
+independently. This fixture destroys the original client state on one test
+machine. It measures archive recovery only. Separate hardware, real app
+startup, household custody of credentials and access review remain untested
+by this rehearsal.
+
 ### Remaining acceptance gates
 
 The drill qualifies archive retrieval and database replay after simulated source

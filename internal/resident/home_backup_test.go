@@ -156,61 +156,69 @@ func TestRecoveryReceiptRequiresSessionAndKeepsLastVerifiedPoint(t *testing.T) {
 	}
 }
 
+func fixtureProfileArchive(t *testing.T, id, verifier, skip, marker string, systemTrust bool, extra map[string]string) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	archive := tar.NewWriter(&buffer)
+	entries := map[string]string{
+		"guest/archive-profile":                  marker,
+		"guest/identity.dump":                    "PGDMP" + strings.Repeat("x", 1024),
+		"guest/identity/compose.yaml":            "fixture",
+		"guest/identity/.env":                    "fixture",
+		"guest/identity/routes.yaml":             "fixture",
+		"guest/identity/ca.pem":                  "fixture",
+		"guest/identity/tls.pem":                 "fixture",
+		"guest/identity/tls.key":                 "fixture",
+		"guest/login-client.pat":                 "fixture",
+		"guest/oikela-home-portal/config.json":   "fixture",
+		"guest/oikela-home-portal/oikela":        "fixture",
+		"guest/oikela-home-portal/operation":     "fixture",
+		"guest/oikela-home-portal.service":       "fixture",
+		"guest/guest-capture":                    id + "\n",
+		"controller/" + providerStateFile:        "fixture",
+		"controller/" + providerSecretsFile:      "fixture",
+		"controller/" + oidcSettingsFile:         "fixture",
+		"controller/" + householdCertificateFile: "fixture",
+		"controller/" + householdIdentityFile:    "fixture",
+		"controller/" + dnsCredentialsFile:       "fixture",
+		"controller/recovery.sha256":             verifier,
+		"capture-complete":                       id + "\n",
+	}
+	if systemTrust {
+		entries["guest/identity/ca.pem"] = "system\n"
+		entries["controller/"+homeACMEFile] = `{"Domain":"home.example","Directory":"https://ca.example/directory","AccountID":"https://ca.example/account/1","AccountKey":"YQ==","DNS":{"Zone":"home.example."}}`
+	}
+	if marker == string(coreWithPhotosArchive)+"\n" {
+		for _, name := range []string{"guest/compose.yaml", "guest/compose.access.yaml", "guest/photos-config.json", "guest/.env", "guest/.photos-admin.json", "guest/oauth-ca.pem"} {
+			entries[name] = "reviewed optional app data"
+		}
+		entries["guest/photos.dump"] = "PGDMP" + strings.Repeat("x", 1024)
+		if err := archive.WriteHeader(&tar.Header{Name: "guest/library", Mode: 0700, Typeflag: tar.TypeDir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, value := range extra {
+		entries[name] = value
+	}
+	for name, value := range entries {
+		if name != skip {
+			if err := writeCaptureEntry(archive, name, []byte(value)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
 func TestCoreArchiveRequiresExplicitProfileAndCoreRecovery(t *testing.T) {
 	const id = "abcdef0123456789abcdef01"
 	const verifier = "recovery-fixture"
 	build := func(skip, marker string, systemTrust ...bool) []byte {
 		t.Helper()
-		var buffer bytes.Buffer
-		archive := tar.NewWriter(&buffer)
-		entries := map[string]string{
-			"guest/archive-profile":                  marker,
-			"guest/identity.dump":                    "PGDMP" + strings.Repeat("x", 1024),
-			"guest/identity/compose.yaml":            "fixture",
-			"guest/identity/.env":                    "fixture",
-			"guest/identity/routes.yaml":             "fixture",
-			"guest/identity/ca.pem":                  "fixture",
-			"guest/identity/tls.pem":                 "fixture",
-			"guest/identity/tls.key":                 "fixture",
-			"guest/login-client.pat":                 "fixture",
-			"guest/oikela-home-portal/config.json":   "fixture",
-			"guest/oikela-home-portal/oikela":        "fixture",
-			"guest/oikela-home-portal/operation":     "fixture",
-			"guest/oikela-home-portal.service":       "fixture",
-			"guest/guest-capture":                    id + "\n",
-			"controller/" + providerStateFile:        "fixture",
-			"controller/" + providerSecretsFile:      "fixture",
-			"controller/" + oidcSettingsFile:         "fixture",
-			"controller/" + householdCertificateFile: "fixture",
-			"controller/" + householdIdentityFile:    "fixture",
-			"controller/" + dnsCredentialsFile:       "fixture",
-			"controller/recovery.sha256":             verifier,
-			"capture-complete":                       id + "\n",
-		}
-		if len(systemTrust) == 1 && systemTrust[0] {
-			entries["guest/identity/ca.pem"] = "system\n"
-			entries["controller/"+homeACMEFile] = `{"Domain":"home.example","Directory":"https://ca.example/directory","AccountID":"https://ca.example/account/1","AccountKey":"YQ==","DNS":{"Zone":"home.example."}}`
-		}
-		if marker == string(coreWithPhotosArchive)+"\n" {
-			for _, name := range []string{"guest/compose.yaml", "guest/compose.access.yaml", "guest/photos-config.json", "guest/.env", "guest/.photos-admin.json", "guest/oauth-ca.pem"} {
-				entries[name] = "reviewed optional app data"
-			}
-			entries["guest/photos.dump"] = "PGDMP" + strings.Repeat("x", 1024)
-			if err := archive.WriteHeader(&tar.Header{Name: "guest/library", Mode: 0700, Typeflag: tar.TypeDir}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		for name, value := range entries {
-			if name != skip {
-				if err := writeCaptureEntry(archive, name, []byte(value)); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-		if err := archive.Close(); err != nil {
-			t.Fatal(err)
-		}
-		return buffer.Bytes()
+		return fixtureProfileArchive(t, id, verifier, skip, marker, len(systemTrust) == 1 && systemTrust[0], nil)
 	}
 	core := build("", "core-v1\n")
 	if err := verifyHouseholdArchiveProfile(bytes.NewReader(core), id, verifier, true, coreOnlyArchive); err != nil {
@@ -265,5 +273,18 @@ func TestCoreWelcomeRequiresIndependentReadinessEvidence(t *testing.T) {
 	}
 	if op.Plan.archiveProfile() != coreOnlyArchive || (homePreparationPlan{}).archiveProfile() != legacyPhotosArchive {
 		t.Fatal("archive profile must follow persisted operation, not guest file presence")
+	}
+}
+
+func TestOriginalReceiptGuidance(t *testing.T) {
+	p, access := syntheticHome(t, false)
+	page, receipt := protectionViews(t, p, access)
+	for _, text := range []string{"only the backup shown above", "older receipt", "after each verified backup", "backup password", "certificate fingerprint", "account name", "device name", "independent recovery password"} {
+		if !strings.Contains(page, text) {
+			t.Errorf("missing recovery guidance %q", text)
+		}
+	}
+	if strings.Contains(receipt, "password") || strings.Contains(receipt, "fingerprint") {
+		t.Fatal("credential guidance belongs outside the receipt")
 	}
 }

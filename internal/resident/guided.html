@@ -673,7 +673,18 @@
       <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div><div><span>Next scheduled attempt</span><span>{{.Next}}</span></div></div>
       <p>This checks the archive. It does not test signing in to restored apps.</p>
       {{if eq .Protection.Status "interrupted"}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
-      <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
+      <h2>Keep your recovery receipt current</h2>
+      <p>This receipt covers only the backup shown above. If you keep an older receipt, you may lose later changes when you restore.</p>
+      <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a> after each verified backup. Save it outside this home system.</p>
+      <details>
+        <summary>What else should I keep?</summary>
+        <p>Keep your independent recovery password somewhere safe. You also need access to the backup itself.</p>
+        <ul>
+          <li>For a backup drive, keep the drive and its backup password. The receipt includes the repository ID.</li>
+          <li>For a backup service, keep the server address, trusted certificate fingerprint, account name, device name and backup account password.</li>
+        </ul>
+        <p>The receipt contains no passwords. Keep credentials separate from it.</p>
+      </details>
       <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
     </section>
   </main>
