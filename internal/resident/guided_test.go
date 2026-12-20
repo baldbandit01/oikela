@@ -405,16 +405,28 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if missing := send("GET", "/setup", nil); !strings.Contains(missing.Body.String(), "can’t confirm a reservation") || provider.view("", nil).State.SiteReadiness.Ready {
 			t.Fatal("missing reservation should offer a safe retry")
 		}
-		post("/setup", url.Values{"address": {"192.0.2.30"}, "reserved": {"yes"}, "owner_checked": {"yes"}}, "/setup#readiness-result")
+		post("/setup", url.Values{"address": {"192.0.2.30"}, "reserved": {"yes"}, "owner_checked": {"yes"},
+			"reviewed_firewall": {provider.view("", nil).State.SiteReadiness.Firewall}}, "/setup#readiness-result")
 		hostResult := provider.view("", nil).State.SiteReadiness
-		if hostResult.Ready || hostResult.Input.Reserved || !strings.Contains(send("GET", "/setup", nil).Body.String(), "This address belongs to Proxmox") {
-			t.Fatal("local bridge address passed reservation check or retained confirmation")
+		hostHTML := send("GET", "/setup", nil).Body.String()
+		if hostResult.Ready || hostResult.Input.Reserved || hostResult.Input.OwnerChecked ||
+			!strings.Contains(hostHTML, "This address belongs to Proxmox") ||
+			strings.Contains(hostHTML, `name="reserved" value="yes" checked`) ||
+			strings.Contains(hostHTML, `name="owner_checked" value="yes" checked`) {
+			t.Fatal("local bridge address passed validation or retained either confirmation")
 		}
-		post("/setup", url.Values{"address": {"192.0.2.20"}, "reserved": {"yes"}}, "/setup#readiness-result")
+		correction := url.Values{"address": {"192.0.2.20"}, "reserved": {"yes"},
+			"reviewed_firewall": {hostResult.Firewall}}
+		post("/setup", correction, "/setup#readiness-result")
 		corrected := provider.view("", nil).State.SiteReadiness
 		if corrected.Ready || !corrected.Input.Reserved || corrected.Input.OwnerChecked ||
 			strings.Contains(send("GET", "/setup", nil).Body.String(), "This address belongs to Proxmox") {
 			t.Fatal("corrected address did not require fresh reservation and firewall review")
+		}
+		correction.Set("owner_checked", "yes")
+		post("/setup", correction, "/setup#readiness-result")
+		if confirmed := provider.view("", nil).State.SiteReadiness; !confirmed.Ready || !confirmed.Input.Reserved || !confirmed.Input.OwnerChecked {
+			t.Fatal("explicit confirmation did not make the corrected address ready")
 		}
 		form := url.Values{"address": {"192.0.2.21"}, "reserved": {"yes"}, "owner_checked": {"yes"}}
 		if rejected := send("POST", "/setup", form); rejected.Code != 403 {
@@ -455,7 +467,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("accepted an address acquired by the Proxmox host since review")
 		}
 		if writes.Load() != providerWrites {
-			t.Fatal("address drift caused a provider creation request")
+			t.Fatal("address drift changed identity or ACL state")
 		}
 		bridgeMoved.Store(false)
 		firewallChanged.Store(true)

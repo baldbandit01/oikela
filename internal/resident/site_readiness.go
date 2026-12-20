@@ -186,6 +186,7 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 	}
 	if !addressOK {
 		result.Input.Reserved = false
+		result.Input.OwnerChecked = false
 	}
 	result.Ready = storageOK && networkOK && result.Firewall != "" && result.Input.OwnerChecked && addressOK
 	return result
