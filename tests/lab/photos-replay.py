@@ -117,10 +117,11 @@ async function run() {
   const anonymous = await fetch('http://127.0.0.1:2283/api/assets/' + f.id + '/original',
     {redirect:'error', signal:AbortSignal.timeout(15000)});
   if (![401,403].includes(anonymous.status)) throw Error('Expected anonymous access denial');
+  const expectedName = f.expectedName || 'Garden';
   const albums = await request('albums?assetId=' + f.id);
   const asset = await request('assets/' + f.id);
   const content = await request('assets/' + f.id + '/original', null, true);
-  if (!albums.some(a => a.albumName === 'Garden' && a.id === f.album) ||
+  if (!albums.some(a => a.albumName === expectedName && a.id === f.album) ||
       asset.id !== f.id || asset.originalFileName !== 'orchard.png') throw Error('Changed metadata');
   // Use independent, synthetic Immich accounts. Local login deliberately
   // remains possible so a failed login cannot count as an album denial.
@@ -161,7 +162,7 @@ async function run() {
     if (shared) {
       const album = await request(albumPath);
       const original = await request(originalPath, null, true);
-      if (album.id !== f.album || !original.equals(content)) throw Error('Viewer read failed');
+      if (album.id !== f.album || album.albumName !== expectedName || !original.equals(content)) throw Error('Viewer read failed');
     } else {
       await denied(albumPath);
       await denied(originalPath);
@@ -197,9 +198,16 @@ async function run() {
     if (fresh === viewer.session) throw Error('Expected a new session');
     await check(viewer, fresh, index === 0);
   }
+  if (f.rename) {
+    token = owner;
+    const changed = await send(albumPath, {albumName:f.rename}, 'PATCH');
+    if (!changed.ok || (await request(albumPath)).albumName !== f.rename)
+      throw Error('Replacement album change was not saved');
+  }
   // Only the parent test process receives the original sessions for replay.
   const access = viewers.map(({id,session}) => ({id,session}));
-  process.stdout.write(JSON.stringify({access,id:f.id,album:f.album,owner:asset.ownerId,
+  process.stdout.write(JSON.stringify({access,exported:f.rename ? content.toString('base64') : undefined,
+    id:f.id,album:f.album,owner:asset.ownerId,
     version:[version.major,version.minor,version.patch].join('.'),
     hash:createHash('sha256').update(content).digest('hex')}));
 }
@@ -219,6 +227,8 @@ def verify(compose, fixture):
     if (obj["version"] != "3.4.2" or not obj.get("owner") or
             obj["hash"] != hashlib.sha256(base64.b64decode(PNG)).hexdigest()):
         raise RuntimeError(f"Check application {obj['version']}, owner and original")
+    if fixture.get("rename"):
+        Path("export.png").write_bytes(base64.b64decode(obj.pop("exported"), validate=True))
     return obj
 
 
@@ -272,58 +282,78 @@ def checkpoint(event, reply):
         raise RuntimeError("Unexpected recovery stage")
 
 
+def capture(app, before):
+    app("stop", "photos")
+    app("rm", "-f", "photos")
+    expected = schema(app)
+    dump = app(*PG, "pg_dump", *ROLES, "-Fc", "--no-owner", "--no-privileges")
+    app(*PG, "pg_restore", "--exit-on-error", "--file=/dev/null", data=dump)
+    path = original_path(app, before)
+    files = library(app)
+    check_original(files, path)
+    return expected, path, dump, files
+
+
+def recovered_files(digest, path):
+    checkpoint("offline", "recovered")
+    if Path("capture").exists():
+        raise RuntimeError("Source staging still present")
+    guest = Path("recovered/guest")
+    dump = (guest / "photos.dump").read_bytes()
+    if hashlib.sha256(dump).digest() != digest:
+        raise RuntimeError("Recovered Photos dump differs")
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as archive:
+        archive.add(guest / "library", arcname=".")
+    files = buf.getvalue()
+    check_original(files, path)
+    return dump, files
+
+
 def main():
     kopia = sys.argv[1:] == ["--kopia"]
-    if kopia:
-        Path("capture").mkdir(mode=0o700)
     password = secrets.token_urlsafe(32)
-    with stack() as source:
-        start(source)
-        viewers = [{"credentials": {"email": name + "@example.test",
-                                    "password": secrets.token_urlsafe(32) + "Aa9!"}}
-                   for name in ("current", "removed")]
-        before = verify(source, {"password": password, "png": PNG, "viewers": viewers})
+    viewers = [{"credentials": {"email": name + "@example.test",
+                                "password": secrets.token_urlsafe(32) + "Aa9!"}}
+               for name in ("current", "removed")]
+    auth = {"password": password, "viewers": viewers}
+    renamed = "Garden after recovery"
+    # The standalone drill stops after one restore. With Kopia, make a
+    # change on the replacement and require it on a second clean restore.
+    for generation in range(3 if kopia else 2):
+        with stack() as app:
+            if generation == 0:
+                start(app)
+                before = verify(app, {**auth, "png": PNG})
+            else:
+                app(*PG, "pg_restore", *ROLES, "--exit-on-error", "--single-transaction", data=dump)
+                if schema(app) != expected or original_path(app, before) != path:
+                    raise RuntimeError("Restored extensions or original path differ")
+                library(app, files)
+                del dump, files
+                start(app)
+                change = kopia and generation == 1
+                after = verify(app, {**auth, **before, "rename": renamed if change else None,
+                                     "expectedName": renamed if generation == 2 else "Garden"})
+                if before != after or schema(app) != expected:
+                    raise RuntimeError("Changed application data or schema after startup")
+                if not change:
+                    print("Restored owner, album, metadata, original and migration history matched")
+                    return
+            if kopia:
+                Path("capture").mkdir(mode=0o700)
+                checkpoint("renamed" if generation else "removed", "capture")
+            expected, path, dump, files = capture(app, before)
+            if kopia:
+                Path("capture/photos.dump").write_bytes(dump)
+                Path("capture/library.tar").write_bytes(files)
+                digest = hashlib.sha256(dump).digest()
+                del dump, files
+                checkpoint("staged", "saved")
+            else:
+                print("Source upload and archive checks passed", flush=True)
         if kopia:
-            checkpoint("removed", "capture")
-        source("stop", "photos")
-        source("rm", "-f", "photos")
-        expected = schema(source)
-        dump = source(*PG, "pg_dump", *ROLES, "-Fc", "--no-owner", "--no-privileges")
-        source(*PG, "pg_restore", "--exit-on-error", "--file=/dev/null", data=dump)
-        path = original_path(source, before)
-        files = library(source)
-        check_original(files, path)
-        if kopia:
-            Path("capture/photos.dump").write_bytes(dump)
-            Path("capture/library.tar").write_bytes(files)
-            digest = hashlib.sha256(dump).digest()
-            del dump, files
-            checkpoint("staged", "saved")
-        else:
-            print("Source upload and archive checks passed", flush=True)
-    if kopia:
-        checkpoint("offline", "recovered")
-        if Path("capture").exists():
-            raise RuntimeError("Source staging still present")
-        guest = Path("recovered/guest")
-        dump = (guest / "photos.dump").read_bytes()
-        if hashlib.sha256(dump).digest() != digest:
-            raise RuntimeError("Recovered Photos dump differs")
-        buf = io.BytesIO()
-        with tarfile.open(fileobj=buf, mode="w") as archive:
-            archive.add(guest / "library", arcname=".")
-        files = buf.getvalue()
-        check_original(files, path)
-    with stack() as replacement:
-        replacement(*PG, "pg_restore", *ROLES, "--exit-on-error", "--single-transaction", data=dump)
-        if schema(replacement) != expected or original_path(replacement, before) != path:
-            raise RuntimeError("Restored extensions or migration history differ")
-        library(replacement, files)
-        start(replacement)
-        after = verify(replacement, {"password": password, "viewers": viewers, **before})
-        if before != after or schema(replacement) != expected:
-            raise RuntimeError("Changed application data or schema after startup")
-        print("Restored owner, album, metadata, original and migration history matched")
+            dump, files = recovered_files(digest, path)
 
 
 if __name__ == "__main__":

@@ -777,6 +777,20 @@ recover into that same destination. Only the recovered dump and library
 feed the replacement. The test compares the dump digest, the original bytes,
 the restored schema and both viewers’ permissions as described above.
 
+On the first replacement the owner downloads the original through Immich
+and renames the album to **Garden after recovery**. The test opens the PNG
+with Go’s decoder and checks its SHA-256 against the source fixture.
+This single-file export omits the album, permissions and account metadata.
+
+The test then takes another backup in the same repository using simulated
+replacement placement and credentials. The two receipts must differ in
+snapshot ID and digest. The second capture must start after verification
+of the first. The verbose test log reports each capture interval and its
+later verification time separately. Pairing the original snapshot ID with
+the new digest must fail. After removing the first replacement, a second
+clean restore must show the renamed album to the owner and remaining
+viewer, preserve the original and deny the removed viewer again.
+
 The controller, issuer database and placement records are fixtures. This
 uses one local Docker host, a local Kopia server and a simulated guest
 transport. The test retains the synthetic account credentials separately.
