@@ -4,6 +4,10 @@
 
 ### For households
 
+- Stopping recovery while Oikela unpacks or checks your backup now
+  stops the operation before it publishes the recovery folder, provided
+  the interruption arrives before the final rename check.
+
 - Household protection explains which backup your receipt covers and
   what to save separately. Recovery now explains why a receipt alone
   cannot open the backup.
