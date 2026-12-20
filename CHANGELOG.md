@@ -104,6 +104,8 @@
 - Oikela checks that you’re still signed in to the same administrator account when you finish linking your sign-in.
 
 ### Other changes
+- In the private HTTPS research build, let the signed-in owner review access
+  after setup and return to that page after signing in again.
 
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 
@@ -137,6 +139,11 @@
 
 - Document the installer connection currently needed for manual management
   and reproduce loss of the enrollment files and loopback connection.
+
+- Show the current installer connection limit in Welcome and the portal.
+  The isolated research build tests private HTTPS claim, owner proof,
+  guided continuation, protection, Photos review, sign-in and rescue.
+  Default builds have no new management listener.
 
 - Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
 

@@ -40,7 +40,7 @@ func (p *providerControl) coreOwner(w http.ResponseWriter, r *http.Request, host
 	if current.Subject != "" {
 		allowed = (method == "local recovery" || method == "OIDC") && a.isManagedOwner(current)
 	}
-	if err != nil || host != p.listenerHost || r.Host != host || !allowed {
+	if err != nil || host != p.listenerHost || r.Host != controllerHost(host) || (a.researchOrigin != "" && (a.researchOrigin != host || r.TLS == nil)) || !allowed {
 		http.Error(w, "Resume setup to confirm your owner account.", http.StatusForbidden)
 		return
 	}
@@ -56,7 +56,7 @@ func (p *providerControl) coreOwner(w http.ResponseWriter, r *http.Request, host
 	case http.MethodGet:
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "confirm-owner" {
+		if r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "confirm-owner" {
 			http.Error(w, "Invalid owner request", http.StatusForbidden)
 			return
 		}
@@ -89,7 +89,7 @@ func (p *providerControl) coreOwner(w http.ResponseWriter, r *http.Request, host
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if model.Error != "" {
+	if r.Method == http.MethodPost && model.Error != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	}
 	_ = setupCheckpoint.ExecuteTemplate(w, "core-owner", model)
@@ -173,7 +173,7 @@ func (a *identityAccess) finishOwnerLogin(w http.ResponseWriter, r *http.Request
 	// sign-in without management scope can start from a signed-out browser.
 	var session string
 	if authorize == nil || review != "" {
-		cookie, err := r.Cookie("oikela_session")
+		cookie, err := r.Cookie(a.cookieName("oikela_session"))
 		if err != nil {
 			return household.ErrLogin
 		}

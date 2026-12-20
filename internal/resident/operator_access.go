@@ -168,7 +168,7 @@ func (c *Controller) operatorAccess(w http.ResponseWriter, r *http.Request, host
 	switch r.Method {
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		if !browserSession || r.Header.Get("Origin") != "http://"+host ||
+		if !browserSession || r.Header.Get("Origin") != controllerOrigin(host) ||
 			r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 			http.Error(w, "Invalid operator access request", http.StatusForbidden)
 			return

@@ -16,10 +16,14 @@ import (
 )
 
 type Registry struct {
-	Client        *http.Client
-	Issuer, Token string
+	Client           *http.Client
+	Issuer, Token    string
+	ControllerOrigin string
 }
-type Clients struct{ Project, Owner, SetupUser, ControllerID, PhotosID, PhotosSecret, PortalID, PortalSecret string }
+type Clients struct {
+	Project, Owner, SetupUser, ControllerID, PhotosID, PhotosSecret, PortalID, PortalSecret string
+	ControllerSecret                                                                        string `json:",omitempty"`
+}
 type registryUser struct {
 	ID, UserName, State string
 	Human, Machine      json.RawMessage
@@ -214,7 +218,7 @@ func (r Registry) app(ctx context.Context, project, name, appType, method string
 // save is called after each confirmed mutation, before proceeding to the next.
 func (r Registry) Register(ctx context.Context, operation, username, domain, callback string, state Clients, coreOnly bool, save func(Clients) error) (Clients, error) {
 	origin, hasCallback := strings.CutSuffix(callback, "/auth/callback")
-	if !operationID.MatchString(operation) || username != "owner@"+domain || r.Issuer != "https://auth."+domain || !hasCallback || !validControllerOrigin(origin) || strings.TrimSpace(r.Token) == "" {
+	if !operationID.MatchString(operation) || username != "owner@"+domain || r.Issuer != "https://auth."+domain || !hasCallback || (!validControllerOrigin(origin) && !researchRegistryOrigin(r, domain, origin)) || strings.TrimSpace(r.Token) == "" {
 		return state, fmt.Errorf("invalid household identity registration scope")
 	}
 	owner, setup, err := r.users(ctx, username)
@@ -242,7 +246,11 @@ func (r Registry) Register(ctx context.Context, operation, username, domain, cal
 		return state, ctx.Err()
 	case <-time.After(time.Second):
 	}
-	state.ControllerID, _, err = r.app(ctx, state.Project, "Oikela Controller", "OIDC_APP_TYPE_NATIVE", "OIDC_AUTH_METHOD_TYPE_NONE", []string{callback}, state.ControllerID, "")
+	appType, method := "OIDC_APP_TYPE_NATIVE", "OIDC_AUTH_METHOD_TYPE_NONE"
+	if researchRegistryOrigin(r, domain, origin) {
+		appType, method = "OIDC_APP_TYPE_WEB", "OIDC_AUTH_METHOD_TYPE_POST"
+	}
+	state.ControllerID, state.ControllerSecret, err = r.app(ctx, state.Project, "Oikela Controller", appType, method, []string{callback}, state.ControllerID, state.ControllerSecret)
 	if err != nil {
 		return state, err
 	}

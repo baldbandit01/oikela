@@ -42,6 +42,13 @@ case ${1:-} in
         export PATH="${go_bin%/*}:$PATH" GOPROXY=off
         python3 -B tests/qualify_release.py
         ;;
+    research-management)
+        test "$("$go_bin" version)" = "go version go$go_version linux/amd64"
+        export GOPROXY=off GOFLAGS=-mod=readonly
+        "$go_bin" test -tags oikela_management_research -race -count=1 -v \
+            ./internal/proxmox ./cmd/oikela ./internal/resident ./internal/household \
+            -run 'TestLakeCoordinator|TestLakeTestLegacy|TestManagementResearch|TestResearchPortal|TestLakeTestResearch|TestResearchPrivateAccess'
+        ;;
     verify)
         test "$("$go_bin" version)" = "go version go$go_version linux/amd64"
         export GOPROXY=off GOFLAGS=-mod=readonly
@@ -53,7 +60,7 @@ case ${1:-} in
         done
         ;;
     *)
-        printf 'Usage: bash tests/cloud-development.sh setup|verify|qualify|build OUTPUT\n' >&2
+        printf 'Usage: bash tests/cloud-development.sh setup|verify|qualify|research-management|build OUTPUT\n' >&2
         exit 2
         ;;
 esac

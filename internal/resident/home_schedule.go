@@ -132,6 +132,10 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 }
 
 func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request, host, csrf string, access *identityAccess) {
+	p.serveProtectionAtOrigin(w, r, controllerOrigin(host), csrf, access)
+}
+
+func (p *providerControl) serveProtectionAtOrigin(w http.ResponseWriter, r *http.Request, origin, csrf string, access *identityAccess) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -146,7 +150,7 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	var message string
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "backup-now" {
+		if r.Header.Get("Origin") != origin || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || r.PostForm.Get("action") != "backup-now" {
 			http.Error(w, "Invalid backup request", http.StatusForbidden)
 			return
 		}
@@ -188,6 +192,7 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	now := time.Now()
 	summary := view.welcomeBackup(now)
 	header := view.completedHeader(summary)
+	header.Management = access != nil && access.researchOrigin != ""
 	if message != "" || protection.Status != "verified" ||
 		protection.Control.Status == "unknown" || photosBlocked {
 		header.Status = "attention"

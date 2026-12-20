@@ -70,7 +70,7 @@ func ServePortal(ctx context.Context, configPath string) error {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return err
 	}
-	if cfg.ControllerOrigin != "" && !validControllerOrigin(cfg.ControllerOrigin) {
+	if cfg.ControllerOrigin != "" && !validControllerOrigin(cfg.ControllerOrigin) && !researchPortalOrigin(cfg) {
 		return fmt.Errorf("invalid local household controller origin")
 	}
 	if cfg.Name == "" || cfg.Owner == "" || !providerID.MatchString(cfg.Subject) || cfg.ClientID == "" || cfg.ClientSecret == "" {
@@ -161,13 +161,13 @@ func (p *portal) render(w http.ResponseWriter, loggedIn bool, message string) {
 		origin = "http://127.0.0.1:18794"
 	}
 	_ = portalPage.Execute(w, portalView{
-		Name: p.config.Name, Owner: p.config.Owner, Photos: "https://photos." + p.config.Domain, Error: message, Controller: origin, SignedIn: loggedIn, CoreOnly: p.config.CoreOnly && (p.photosReady == nil || !p.photosReady()), Source: distribution.Available()})
+		Name: p.config.Name, Owner: p.config.Owner, Photos: "https://photos." + p.config.Domain, Error: message, Controller: origin, InstallerManagement: !researchPortalOrigin(p.config), SignedIn: loggedIn, CoreOnly: p.config.CoreOnly && (p.photosReady == nil || !p.photosReady()), Source: distribution.Available()})
 }
 
 type portalView struct {
-	CSRF                                   string
-	Name, Owner, Photos, Error, Controller string
-	SignedIn, CoreOnly, Source             bool
+	CSRF                                            string
+	Name, Owner, Photos, Error, Controller          string
+	SignedIn, CoreOnly, Source, InstallerManagement bool
 }
 
 // ServeControllerHome shares the portal layout, without transferring any

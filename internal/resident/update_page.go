@@ -36,7 +36,7 @@ func (p *providerControl) updates(w http.ResponseWriter, r *http.Request, host, 
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 2048)
-		if !browserSession || r.Header.Get("Origin") != "http://"+host ||
+		if !browserSession || r.Header.Get("Origin") != controllerOrigin(host) ||
 			r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
 			http.Error(w, "Invalid update request", http.StatusForbidden)
 			return

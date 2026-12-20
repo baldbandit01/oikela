@@ -30,7 +30,7 @@ func (p *providerControl) installHomePortal(ctx context.Context, job providerJob
 	}
 	cfg := household.PortalConfig{Domain: home.Domain, Address: identity.Address, Name: home.Name, Owner: home.Owner, Subject: identity.Clients.Owner, ClientID: identity.Clients.PortalID, ClientSecret: identity.Clients.PortalSecret, CA: cert.CA, SystemTrust: cert.SystemTrust, CoreOnly: coreOnly}
 	if p.listenerHost != "" && p.listenerHost != "127.0.0.1:18794" {
-		cfg.ControllerOrigin = "http://" + p.listenerHost
+		cfg.ControllerOrigin = controllerOrigin(p.listenerHost)
 	}
 	data, err := json.Marshal(cfg)
 	if err != nil {

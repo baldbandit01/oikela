@@ -42,3 +42,12 @@ func TestHouseholdEntryReusesExistingPortalSession(t *testing.T) {
 		t.Fatal("valid household session should not require another identity exchange")
 	}
 }
+
+func TestControllerHomeKeepsLocalSetup(t *testing.T) {
+	w := httptest.NewRecorder()
+	ServeControllerHome(w, "Family Home", "Alex", "home.example.test", "test-token", false)
+	body := w.Body.String()
+	if !strings.Contains(body, `href="/home/photos"`) || !strings.Contains(body, "Set up Photos") || strings.Contains(body, "/home/photos/review") || strings.Contains(body, "separate administrator connection") {
+		t.Fatal("controller home misdirected setup to private review")
+	}
+}
