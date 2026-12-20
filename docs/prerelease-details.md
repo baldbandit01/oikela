@@ -21,13 +21,13 @@ expected value through a trusted channel. A checksum next to a download
 alone cannot authenticate the publisher. If the value is missing or
 different, stop.
 
-On Windows, in PowerShell in Downloads:
+On Windows, open PowerShell in your Downloads folder and run this command.
 
 ```powershell
 Get-FileHash .\Oikela-Setup.exe -Algorithm SHA256
 ```
 
-On Linux, in Downloads:
+On Linux, open a terminal in your Downloads folder and run this command.
 
 ```sh
 sha256sum ./oikela-setup-linux-amd64
@@ -83,8 +83,7 @@ For a network failure, retry the same selection, adding `-kit "SAVED SETUP
 FOLDER"` to reuse a verified download. An incomplete transfer restarts, with
 up to three attempts. Check disk space, connection, selected version and
 the release page if it still fails. Ctrl+C stops Setup. No
-server changes occur during download and verification. A digest failure
-never runs the damaged files; check with the publisher if a fresh retry fails.
+server changes occur during download and verification. If a file fails verification, Setup stops before running it. Check with the publisher before trying again.
 
 At enrollment, enter the reviewed site details and approve only the proposed
 test installation. Keep the printed private **enrollment folder** separately
@@ -93,7 +92,7 @@ from the download folder. Open the printed local browser address and complete
 
 After enrollment is interrupted, inspect the recorded guest and last server
 operation before resuming. Use the exact version and original account. For
-example, replacing the quoted paths and VERSION-TAG with your records:
+example, replacing the quoted paths and VERSION-TAG with your records.
 
 ```powershell
 .\Oikela-Setup.exe -channel VERSION-TAG -public -- --resume 'C:\Users\you\enrollment'

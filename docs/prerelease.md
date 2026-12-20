@@ -23,7 +23,7 @@ Setup can’t turn a blank computer into a server on its own yet.
 
 1. Open [Oikela releases](https://github.com/baldbandit01/oikela/releases).
    Use the version your helper sent you. Otherwise, look for the highest
-   number after `v0.4.0-alpha.`. Read **What changed** and **Before you start**.
+   number after `v0.4.0-alpha.`. Read the notes for that version.
 2. Under **Assets**, download just the file for your computer.
 
    | Your computer | File to save |
@@ -41,7 +41,7 @@ Setup can’t turn a blank computer into a server on its own yet.
    [follow these steps to open Setup](prerelease-details.md#open-setup-on-linux).
 2. At **Choose**, type **2** for **Experimental** and press Enter. There’s
    no stable version yet. If you were given a specific version, type **3**
-   instead and enter the full version, including the first `v`.
+   for **Exact version** and enter the full version, including the first `v`.
 3. At **Private development download?**, press Enter for **No**.
    You don’t need a GitHub account or password for this download.
 4. Check the version shown. Write it down for your feedback. If it matches
