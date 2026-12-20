@@ -157,9 +157,10 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		view = p.view("", nil)
 	}
+	point := view.State.selectedProtection()
 	protection := view.State.HomeProtection
 	if protection == nil {
-		protection = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
+		protection = point
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	protection.IncludesPhotos = !op.Plan.CoreOnly || (view.State.HomePhotos != nil && view.State.HomePhotos.Status == "ready")
@@ -176,21 +177,29 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
-	if view.SaveFailed || protection.Status == "interrupted" || protection.Due() {
+	scope, uncertain := view.State.receiptDescription(point)
+	now := time.Now()
+	if message != "" || view.welcomeBackup(now).Attention || protection.Status != "verified" ||
+		protection.Control.Status == "unknown" || protection.Control.Status == "stopped" {
 		header.Status = "attention"
 	}
 	if view.SaveFailed {
 		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
 	}
 	model := struct {
-		SaveFailed                  bool
-		Header                      homeHeader
-		Protection                  *householdProtection
-		CSRF, Error, Verified, Next string
+		SaveFailed, Uncertain, HasReceipt, FutureCheck bool
+		Point                                          *householdProtection
+		Scope                                          string
+		Header                                         homeHeader
+		Protection                                     *householdProtection
+		CSRF, Error, Verified, Next                    string
 	}{
 		SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
-		Verified: protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
-		Next:     protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+		Point: point, Scope: scope, Uncertain: uncertain, HasReceipt: point.hasReceipt(), FutureCheck: point.VerifiedAt.After(now),
+		Verified: point.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}
+	if protection.NextAt.After(now) && protection.Status != "running" && !model.FutureCheck {
+		model.Next = protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
@@ -213,7 +222,7 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 	}
 	h := view.State.selectedProtection()
 	receipt, verifiedAt, window := h.Receipt, h.VerifiedAt, h.Window
-	if receipt.SnapshotID == "" || receipt.SHA256 == "" || verifiedAt.IsZero() {
+	if !h.hasReceipt() {
 		http.NotFound(w, r)
 		return
 	}

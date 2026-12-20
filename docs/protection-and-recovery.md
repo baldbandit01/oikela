@@ -1,5 +1,19 @@
 # Protection, recovery and portability
 
+## Check the copy you can recover
+
+Open **Check protection** and look under **Most recent verified backup**.
+The daily schedule shows what Oikela plans to back up. The saved copy
+may be older than your Photos installation. If Photos is missing or
+its coverage is uncertain, keep earlier receipts and your originals.
+Finish Photos setup if needed. Choose **Back up now** when available,
+then check that the new copy includes Photos before saving its receipt.
+
+If the selected receipt is incomplete, the page hides its downloads.
+Keep the recovery material you already have. If the check date is in
+the future, confirm the home clock before trusting the displayed dates.
+An archive check alone cannot confirm that a restored app works.
+
 ## Choose and verify protection
 
 Choose a backup location that covers the failure you care about.

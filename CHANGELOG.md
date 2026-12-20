@@ -4,6 +4,10 @@
 
 ### For households
 
+- Check protection now separates what the next backup should include
+  from what the saved copy actually covers. If its receipt is incomplete,
+  the page warns you and hides unavailable downloads.
+
 - Welcome and the saved recovery guide now use the same backup record to
   show whether Photos was included. If the records disagree, Oikela tells
   you coverage is uncertain.

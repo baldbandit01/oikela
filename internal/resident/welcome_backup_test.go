@@ -121,8 +121,8 @@ func TestWelcomeReceiptAndCoverage(t *testing.T) {
 }
 
 func TestWelcomeAndGuideUseSameVerifiedScope(t *testing.T) {
-	now := friday
-	p, _ := syntheticHome(t, true)
+	now := time.Now().UTC()
+	p, access := syntheticHome(t, true)
 	photos := p.state.HomePhotos
 	photos.Phase = "complete"
 	photos.Updated = now.Add(-3 * time.Hour)
@@ -149,9 +149,52 @@ func TestWelcomeAndGuideUseSameVerifiedScope(t *testing.T) {
 			summary := p.view("", nil).welcomeBackup(now)
 			w := httptest.NewRecorder()
 			p.serveRecoveryReceipt(w, httptest.NewRequest("GET", "/home/protection/recovery-receipt?format=guide", nil))
+			page, _ := protectionViews(t, p, access)
+			if !strings.Contains(page, tc.web) || strings.Contains(page, "Protected &amp; ready") == tc.attention {
+				t.Errorf("protection page should report %q, attention %v", tc.web, tc.attention)
+			}
 			if summary.Attention != tc.attention || !strings.Contains(summary.Scope, tc.web) || w.Code != 200 || !strings.Contains(w.Body.String(), tc.guide) {
 				t.Errorf("inconsistent coverage for %s: welcome %q, expected guide %q", tc.name, summary.Scope, tc.guide)
 			}
 		})
+	}
+}
+
+func TestProtectionSeparatesPendingAndSelectedCopy(t *testing.T) {
+	p, access := syntheticHome(t, true)
+	p.state.HomePhotos.Phase = "complete"
+	now := time.Now().UTC()
+	op := p.state.HomePreparation
+	op.Window = captureWindow{now.Add(-time.Hour), now}
+	op.BackupVerifiedAt = now
+	h := &householdProtection{Status: "running", Pending: captureWindow{Start: now}}
+	p.state.HomeProtection = h
+	for _, status := range []string{"running", "interrupted"} {
+		h.Status = status
+		page, data := protectionViews(t, p, access)
+		if !strings.Contains(page, "excludes Photos") || !strings.Contains(data, op.Receipt.SnapshotID) ||
+			strings.Contains(page, "Protected &amp; ready") || strings.Contains(page, "1 Jan 0001") {
+			t.Errorf("%s did not describe prior receipt", status)
+		}
+	}
+	h.Status = "verified"
+	h.VerifiedAt = now
+	h.Window = op.Window
+	h.VerifiedProfile = coreWithPhotosArchive
+	h.Receipt = backup.Receipt{SnapshotID: "later", SHA256: "digest"}
+	h.VerifiedAt = now.Add(time.Hour)
+	h.NextAt = now.Add(2 * time.Hour)
+	future, _ := protectionViews(t, p, access)
+	if !strings.Contains(future, "dated in the future") || strings.Contains(future, "Protected &amp; ready") || strings.Contains(future, "Next scheduled attempt") {
+		t.Error("future verification presented as current")
+	}
+	h.VerifiedAt = now
+	h.Receipt = backup.Receipt{}
+	page := httptest.NewRecorder()
+	p.serveProtection(page, httptest.NewRequest("GET", "/home/protection", nil), "localhost", "fixture", access)
+	body := page.Body.String()
+	if !strings.Contains(body, "receipt is incomplete") || strings.Contains(body, "Protected &amp; ready") ||
+		strings.Contains(body, "Download recovery receipt") || strings.Contains(body, "Most recent verified backup") {
+		t.Error("missing receipt offered protection or a broken download")
 	}
 }

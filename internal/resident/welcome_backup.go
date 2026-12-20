@@ -55,28 +55,43 @@ func captureAge(elapsed time.Duration) string {
 	return fmt.Sprintf("%d %s ago", count, unit)
 }
 
+func (h householdProtection) hasReceipt() bool {
+	return h.Receipt.SnapshotID != "" && h.Receipt.SHA256 != "" && !h.VerifiedAt.IsZero()
+}
+
+// Do not infer the selected copy's contents from the next scheduled job.
+func (s providerState) receiptDescription(h *householdProtection) (string, bool) {
+	const core = "This copy includes your sign-in data and home settings."
+	switch s.verifiedScope(h) {
+	case legacyPhotosArchive, coreWithPhotosArchive:
+		return core + " It also includes Photos.", false
+	case coreOnlyArchive:
+		if s.HomePhotos != nil {
+			return core + " This copy excludes Photos.", true
+		}
+		return core, false
+	default:
+		text := "We can’t confirm what this copy contains."
+		if s.HomePhotos != nil || !s.HomePreparation.Plan.CoreOnly {
+			text += " Photos coverage is unconfirmed."
+		}
+		return text, true
+	}
+}
+
 func (v providerView) welcomeBackup(now time.Time) welcomeBackup {
 	s := v.State
 	h := s.selectedProtection()
 	var result welcomeBackup
-	if h.Receipt.SnapshotID == "" || h.Receipt.SHA256 == "" || h.VerifiedAt.IsZero() {
+	if !h.hasReceipt() {
 		return welcomeBackup{Notice: "The backup receipt is incomplete. Check protection before relying on this copy.", Attention: true}
 	}
 	photos := s.HomePhotos
-	switch s.verifiedScope(h) {
-	case legacyPhotosArchive, coreWithPhotosArchive:
-		result.Scope = "This copy includes your sign-in data and home settings. It also includes Photos."
-	case coreOnlyArchive:
-		result.Scope = "This copy includes your sign-in data and home settings."
-		if photos == nil {
-			result.Scope += " Photos is optional and isn’t included."
-		} else {
-			result.Attention = true
-			result.Scope += " This copy excludes Photos. Check protection before relying on it."
-		}
-	default:
-		result.Scope = "We can’t confirm what this copy contains. Photos coverage is unconfirmed. Check protection before relying on it."
-		result.Attention = true
+	result.Scope, result.Attention = s.receiptDescription(h)
+	if result.Attention {
+		result.Scope += " Check protection before relying on it."
+	} else if photos == nil && s.verifiedScope(h) == coreOnlyArchive {
+		result.Scope += " Photos is optional and isn’t included."
 	}
 	if photos != nil && (photos.Status != "ready" || photos.Phase != "complete") {
 		result.Attention = true
