@@ -55,7 +55,7 @@ func TestDisposableRetentionBoundary(t *testing.T) {
 		dest := filepath.Join(t.TempDir(), "home")
 		err := RecoverHouseholdArchive(ctx, binding, receipts[i], dest, filepath.Dir(binary), 8<<20)
 		if !available {
-			if err == nil || !strings.Contains(err.Error(), "unavailable") {
+			if err == nil || err.Error() != "the selected snapshot is unavailable to this recovery account" {
 				t.Fatal("missing receipt failed for an unexpected reason")
 			}
 			if _, err := os.Stat(dest); !os.IsNotExist(err) {
