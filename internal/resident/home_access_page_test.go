@@ -128,3 +128,64 @@ func TestCoreManageAccessJourney(t *testing.T) {
 	request(owner, "/home/access", "", "", "", 404)
 	get("/auth/settings", "Continue to Proxmox")
 }
+
+func TestExpiredAccessSettings(t *testing.T) {
+	p, a, link := completedPhotosFixture(t, "example.test", household.Clients{Owner: "123", ControllerID: "client"})
+	origin := "http://" + p.listenerHost
+	h := handlerWithIdentity(a.controller, p, a, p.listenerHost, "", "csrf", "", nil)
+	session := httptest.NewRecorder()
+	if err := a.signInAs(session, "OIDC", link); err != nil {
+		t.Fatal(err)
+	}
+	send := func(path string, form url.Values, signed bool) *httptest.ResponseRecorder {
+		t.Helper()
+		method := "GET"
+		if form != nil {
+			method = "POST"
+		}
+		r := httptest.NewRequest(method, origin+path+"?next=https://other.test", strings.NewReader(form.Encode()))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if signed {
+			r.AddCookie(session.Result().Cookies()[0])
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		for _, forbidden := range []string{"fixture-secret", "Private fixture", "other.test", "/auth/oidc", "Continue to Proxmox"} {
+			if strings.Contains(w.Body.String(), forbidden) {
+				t.Error("unexpected content on owner return", forbidden)
+			}
+		}
+		return w
+	}
+	for _, section := range []string{"password", "settings"} {
+		t.Run(section, func(t *testing.T) {
+			path := "/auth/" + section
+			check := func(w *httptest.ResponseRecorder, code int) {
+				t.Helper()
+				if w.Code != code || !strings.Contains(w.Body.String(), `action="/home/access"`) ||
+					!strings.Contains(w.Body.String(), `name="section" value="`+section+`"`) {
+					t.Fatal("lost requested section", w.Code)
+				}
+			}
+			check(send(path, nil, false), 200)
+			form := url.Values{"csrf": {"csrf"}, "action": {"signin"}, "password": {"fixture-secret"}, "section": {section}}
+			check(send("/home/access", form, false), 200)
+			w := send("/home/access", form, true)
+			if w.Code != 303 || w.Header().Get("Location") != path {
+				t.Fatal("wrong owner return")
+			}
+			if section == "password" {
+				expired := send(path, url.Values{"password": {"fixture-secret"}, "current": {"fixture-secret"}}, false)
+				check(expired, 401)
+				if !strings.Contains(expired.Body.String(), "password was not changed") {
+					t.Fatal("missing confirmation of unchanged password")
+				}
+			}
+		})
+	}
+	form := url.Values{"csrf": {"csrf"}, "action": {"signin"}, "section": {"https://other.test"}}
+	if w := send("/home/access", form, true); w.Code != 403 || w.Header().Get("Location") != "" {
+		t.Fatal("unexpected return destination")
+	}
+}

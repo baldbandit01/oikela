@@ -79,6 +79,11 @@ assistive technology, viewport, zoom, theme, result and any help given.
   link opens Photos progress with a GET. Confirm no second submission.
   Check Back after submission and compare the progress page with the saved
   operation. Repeat with an expired session and verify sign-in is required.
+- Open Manage access in a completed home. Expire the owner session
+  before following each settings link. Check that an incorrect password
+  preserves the destination and that sign-in returns to the intended page.
+  Expire the session before saving a recovery password change. Confirm
+  the old password still works and the new entry is never replayed.
 - Repeat at 320 CSS pixels and with enlarged text, light and dark themes,
   and forced colors. Check that the five stages, focus outlines and long
   warnings remain visible without clipping, overlap or horizontal scrolling.
