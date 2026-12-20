@@ -73,6 +73,7 @@ type providerState struct {
 }
 
 type providerDraft struct {
+	expires             time.Time
 	ID                  string
 	Target              proxmox.EnrollmentTarget
 	Stores, Disks, ISOs []proxmox.NodeStorage
@@ -177,6 +178,7 @@ type providerControl struct {
 	state        providerState
 	credentials  *providerCredentials
 	draft        *providerDraft
+	expired      *expiredConnection
 	running      bool
 	attempt      *backupAttempt
 	fatal        error
@@ -281,6 +283,7 @@ func (p *providerControl) save() error {
 func (p *providerControl) view(message string, form url.Values) providerView {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.expireConnection(time.Now())
 	if message == "" && p.state.EnrollmentPending {
 		message = p.state.EnrollmentError
 	}
@@ -317,7 +320,8 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 		operation := *p.state.HomeBackup
 		view.State.HomeBackup = &operation
 	}
-	if len(form) == 0 {
+	if len(form) == 0 || (p.draft == nil && p.credentials == nil && form.Get("draft") != "") {
+		view.Defaults = nil
 		var previous proxmox.EnrollmentPreferences
 		if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err == nil && previous.Origin != "" {
 			view.Defaults = url.Values{"origin": {previous.Origin}}
@@ -325,8 +329,12 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 		var saved setupConnectionChoices
 		if p.credentials == nil && readPrivateJSON(p.dir, setupChoicesFile, &saved) == nil && saved.Target.Origin != "" {
 			view.Defaults = url.Values{"origin": {saved.Target.Origin}, "method": {saved.Method},
-				"node": {saved.Target.Node}, "vmid": {strconv.Itoa(saved.Target.VMID)},
+				"node": {saved.Target.Node},
 				"zone": {saved.Target.Zone}, "bridge": {saved.Target.Bridge}, "disk_storage": {saved.Target.DiskStorage}}
+			// Even the collapsed existing-credential fields participate in HTML form validation.
+			if saved.Target.VMID >= 100 && saved.Target.VMID <= 999999999 {
+				view.Defaults.Set("vmid", strconv.Itoa(saved.Target.VMID))
+			}
 		}
 	}
 	if p.credentials != nil {
@@ -373,6 +381,7 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 		return fmt.Errorf("an enrollment is already recorded; reconcile it before creating identities")
 	}
 	p.draft = nil
+	p.expired = nil
 	origin, err := proxmox.EnrollmentOrigin(form.Get("origin"))
 	if err != nil {
 		return err
@@ -449,25 +458,15 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 	if err != nil {
 		return err
 	}
-	// Persist only the discovered target, never the temporary API credential.
-	// Keep prior reviewed choices until the owner selects replacements.
-	if draft.Preferences.Origin == origin && draft.Preferences.Node == draft.Target.Node {
-		savedDraft := *draft
-		savedDraft.Target = draft.Preferences
-		if err := p.saveConnectionChoices(&savedDraft); err != nil {
-			return err
-		}
-	} else if err := p.saveConnectionChoices(draft); err != nil {
+	if err := p.saveDiscoveredChoices(draft); err != nil {
 		return err
 	}
+	draft.expires = time.Now().Add(hardwareAuthorizationLifetime)
 	p.draft = draft
-	id := draft.ID
-	time.AfterFunc(5*time.Minute, func() {
+	time.AfterFunc(hardwareAuthorizationLifetime, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if p.draft != nil && p.draft.ID == id {
-			p.draft = nil
-		}
+		p.expireConnection(time.Now())
 	})
 	return nil
 }
@@ -1124,6 +1123,13 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 	if err := readPrivateJSON(p.dir, updateStateFile, &update); err != nil || update.busy() {
 		return fmt.Errorf("wait for the controller update before changing Proxmox")
 	}
+	p.expireConnection(time.Now())
+	if p.draft == nil && p.credentials == nil && !p.state.EnrollmentPending && form.Get("draft") != "" {
+		switch form.Get("action") {
+		case "select-node", "select-site", "select-staging", "preview-managed-network", "cancel-managed-network", "edit-storage", "enroll":
+			return p.reconnect(form)
+		}
+	}
 	switch form.Get("action") {
 	case "check-site":
 		return p.checkSite(ctx, form)
@@ -1136,7 +1142,7 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 		if err := loadProviderNode(ctx, p.draft, form.Get("node")); err != nil {
 			return err
 		}
-		return p.saveConnectionChoices(p.draft)
+		return p.saveDiscoveredChoices(p.draft)
 	case "select-site":
 		return p.selectProviderSite(ctx, form)
 	case "preview-managed-network":
