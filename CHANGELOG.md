@@ -11,6 +11,8 @@
 
 ### Other changes
 
+- Reject ambiguous Debian VM image choices and check the dated SHA-512 list before presenting a build for review.
+
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 
 - Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.
