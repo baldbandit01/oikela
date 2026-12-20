@@ -7,7 +7,13 @@ const script = readFileSync(new URL("../internal/resident/setup-session.js", imp
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture(pathname = "/setup", hasForm = true) {
   const pending = [];
-  const events = {};
+  const timers = new Set();
+  const events = {
+    async timeout() {
+      for (const fn of [...timers]) fn();
+      await flush();
+    },
+  };
   let notice;
   const document = {activeElement: null, querySelector: () => main, createElement: () => element()};
   const element = () => Object.assign(new EventTarget(), {
@@ -23,7 +29,13 @@ function fixture(pathname = "/setup", hasForm = true) {
     },
   };
   runInNewContext(script, {
-    URLSearchParams,
+    URLSearchParams, AbortController,
+    setTimeout(fn, delay) {
+      assert.ok(delay > 0 && delay < 30000);
+      timers.add(fn);
+      return fn;
+    },
+    clearTimeout(fn) { timers.delete(fn); },
     document,
     location: {pathname},
     window: {addEventListener(name, handler) { events[name] = handler; }},
@@ -32,17 +44,27 @@ function fixture(pathname = "/setup", hasForm = true) {
       assert.equal(path, "/auth/session-status");
       assert.equal(options.credentials, "same-origin");
       assert.equal(options.cache, "no-store");
-      return new Promise((resolve, reject) => pending.push({
-        options, reject,
-        reply(seconds, canContinue = false, status = 200) {
-          resolve({ok: status === 200, status, json: async () => ({RemainingSeconds: seconds, CanContinue: canContinue})});
-          return flush();
-        },
-      }));
+      return new Promise((resolve, reject) => {
+        const aborted = new Promise((_, fail) => {
+          options.signal?.addEventListener("abort", () => fail(new Error("timeout")));
+        });
+        aborted.catch(reject);
+        pending.push({
+          options, reject,
+          stallBody() {
+            resolve({ok: true, status: 200, json: () => aborted});
+            return flush();
+          },
+          reply(seconds, canContinue = false, status = 200) {
+            resolve({ok: status === 200, status, json: async () => ({RemainingSeconds: seconds, CanContinue: canContinue})});
+            return flush();
+          },
+        });
+      });
     },
   });
   const [message, button, resume] = notice?.children ?? [];
-  return {document, notice, message, button, resume, pending, events};
+  return {timers, document, notice, message, button, resume, pending, events};
 }
 
 test("explicit continuation ignores an older poll and never submits setup fields", async () => {
@@ -158,4 +180,60 @@ test("a different tab extending the session cannot hide the focused control", as
   assert.equal(document.activeElement, message);
   assert.ok(!notice.hidden);
   assert.match(message.textContent, /signed in/);
+});
+
+test("a stalled continuation releases the button and never automatically resends a POST", async () => {
+  for (const body of [false, true]) {
+    const {button, pending, events, timers, message, resume, document} = fixture();
+    await pending.shift().reply(120, true);
+    button.focus();
+    button.dispatchEvent(new Event("click"));
+    const click = pending.shift();
+    if (body) await click.stallBody();
+    await events.timeout();
+    assert.equal(button["aria-disabled"], "false");
+    assert.equal(document.activeElement, button);
+    assert.match(message.textContent, /connection/);
+    assert.equal(timers.size, 0);
+    events.poll();
+    const poll = pending.shift();
+    assert.equal(poll.options.body, undefined);
+    await poll.reply(0, false, 401);
+    assert.equal(document.activeElement, resume);
+    await click.reply(2700);
+    assert.equal(resume.hidden, false);
+    assert.equal(pending.length, 0);
+  }
+});
+
+test("a lost initial check gives notice without moving focus or offering an unverified extension", async () => {
+  const {notice, message, button, events, pending, document, timers} = fixture();
+  const field = {};
+  document.activeElement = field;
+  pending.shift().reject(new Error("offline"));
+  await flush();
+  assert.equal(notice.hidden, false);
+  assert.match(message.textContent, /connection/);
+  assert.equal(document.activeElement, field);
+  assert.ok(button.hidden);
+  events.poll();
+  await pending.shift().reply(2700);
+  assert.ok(notice.hidden);
+  assert.equal(timers.size, 0);
+});
+
+test("reconnection updates the status even when the message still has focus", async () => {
+  const {message, button, events, pending, document} = fixture();
+  await pending.shift().reply(120, true);
+  button.focus();
+  button.dispatchEvent(new Event("click"));
+  await pending.shift().reply(2700);
+  events.poll();
+  pending.shift().reject(new Error("offline"));
+  await flush();
+  assert.match(message.textContent, /connection/);
+  events.poll();
+  await pending.shift().reply(2600);
+  assert.equal(document.activeElement, message);
+  assert.match(message.textContent, /still signed in/);
 });

@@ -47,6 +47,11 @@
       options.method = "POST";
       options.body = new URLSearchParams({action: "continue", csrf: csrf.value});
     }
+    // Bound both the request and the response body before the next poll.
+    // A lost reply does not tell us whether the server extended the session.
+    const controller = new AbortController();
+    options.signal = controller.signal;
+    const timer = setTimeout(() => controller.abort(), 15000);
     try {
       const response = await fetch("/auth/session-status", options);
       if (extend && response.status === 403) {
@@ -61,8 +66,11 @@
       if (response.status === 401 || minutes <= 0) {
         show("Your session ended. Saved steps and running tasks are safe. Unsaved changes may need to be entered again.", false, true);
       } else if (minutes > 5) {
-        if (extend || document.activeElement === button) show("You’re still signed in. Your form is open and hasn’t been submitted.", false, false);
-        else if (document.activeElement !== message) notice.hidden = true;
+        if (extend || document.activeElement === button || document.activeElement === message) {
+          show("You’re still signed in. Your form is open and hasn’t been submitted.", false, false);
+        } else {
+          notice.hidden = button.hidden = true;
+        }
       } else {
         const time = minutes === 1 ? "about a minute" : "about " + minutes + " minutes";
         const action = status.CanContinue && csrf;
@@ -72,10 +80,11 @@
         show("Your session ends in " + time + ". " + advice, action, false);
       }
     } catch {
-      if (request === sequence && (extend || !notice.hidden)) {
-        show("We couldn’t confirm your session. Check the connection before continuing.", Boolean(csrf && !button.hidden), false);
+      if (request === sequence) {
+        show("We couldn’t confirm your session. Check your connection and leave this form open. We’ll check again automatically.", Boolean(csrf && !button.hidden), false);
       }
     } finally {
+      clearTimeout(timer);
       if (extend) {
         extending = false;
         button.setAttribute("aria-disabled", "false");
