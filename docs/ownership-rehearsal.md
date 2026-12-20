@@ -61,6 +61,8 @@ controller must reject the old VM scope and verify the replacement scope.
 Both models require an independent authorized issuer after loss. No host
 intervention is modeled. Native VM and LXC issuance, expiry, host assistance
 and interrupted revocation remain to be measured under #40 and #48.
+See the [credential comparison](engineering/credential-recovery-study.md)
+for the separate VM and container fixtures and proposed decision trial.
 
 For [#42](https://github.com/baldbandit01/oikela/issues/42), keep the
 experiment limited to the existing core-with-Photos archive. The deployed

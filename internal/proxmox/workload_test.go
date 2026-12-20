@@ -10,6 +10,17 @@ import (
 	"testing"
 )
 
+func syntheticWorkloadPlan(kind string) WorkloadPlan {
+	p := WorkloadPlan{Origin: "https://fixture.invalid", Node: "lab", Kind: kind, ImageURL: "https://cdimage.debian.org/images/cloud/trixie/20261123-2671/debian-13-genericcloud-amd64-20261123-2671.qcow2",
+		ImageChecksum: strings.Repeat("a", 128), ImageStorage: "local", Address: "10.77.30.21/24", Gateway: "10.77.30.1", Operator: "owner", PublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGwSK8Ep7hkVpuDYvfzw0D7p0YWVm+cEO35wC/kv1bBm", Boot: true, VMID: 9913, Name: "oikela-test", Storage: "local-zfs", Zone: "srzone", Bridge: "srdev"}
+	if kind == "lxc" {
+		p.Operator = "root"
+		p.Nesting = true
+		p.ImageURL = "https://download.proxmox.com/images/system/debian-13-standard_13.6-1_amd64.tar.zst"
+	}
+	return p
+}
+
 func TestProvisionWorkload(t *testing.T) {
 	for _, kind := range []string{"qemu", "lxc"} {
 		modes := []string{"success", "verify stopped", "recover stopped", "recover running", "dynamic network", "bad memory", "bad network", "bad storage", "denied", "validation errors", "wrong approval", "changed checksum", "lost create response", "lost boot response"}
@@ -18,13 +29,7 @@ func TestProvisionWorkload(t *testing.T) {
 		}
 		for _, mode := range modes {
 			t.Run(kind+"/"+mode, func(t *testing.T) {
-				p := WorkloadPlan{Origin: "https://fixture.invalid", Node: "lab", Kind: kind, ImageURL: "https://cdimage.debian.org/images/cloud/trixie/20261123-2671/debian-13-genericcloud-amd64-20261123-2671.qcow2",
-					ImageChecksum: strings.Repeat("a", 128), ImageStorage: "local", Address: "10.77.30.21/24", Gateway: "10.77.30.1", Operator: "owner", PublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGwSK8Ep7hkVpuDYvfzw0D7p0YWVm+cEO35wC/kv1bBm", Boot: true, VMID: 9913, Name: "oikela-test", Storage: "local-zfs", Zone: "srzone", Bridge: "srdev"}
-				if kind == "lxc" {
-					p.Operator = "root"
-					p.Nesting = true
-					p.ImageURL = "https://download.proxmox.com/images/system/debian-13-standard_13.6-1_amd64.tar.zst"
-				}
+				p := syntheticWorkloadPlan(kind)
 				review, err := p.Review()
 				if err != nil {
 					t.Fatal(err)
