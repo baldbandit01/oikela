@@ -1,0 +1,97 @@
+# How much of the Photos pause comes from transfer?
+
+Isolated research for [#96](https://github.com/baldbandit01/oikela/issues/96).
+The shipping guest script still holds Photos stopped through tar output.
+This study changes neither the backup format nor the production writer
+lifecycle. Keep the existing [storage decision](../decisions/adr-storage-protection.md).
+
+## Guest experiment
+
+From the repository root, run the standard Python suite for a short
+backpressure, staging, exhaustion and retry check. To repeat the longer
+Linux comparison with only synthetic data, run
+
+```sh
+(cd tests && OIKELA_TEST_PAUSE_TRIAL=1 python3 -B -m unittest \
+  test_capture_continuity.CaptureContinuity.test_transfer_trials)
+```
+
+The fixture runs the actual guest shell script with redirected paths,
+synthetic Docker responses, a mock database dump and local authenticated
+HTTP probes. The first failed read starts the clock. A successful read,
+write and read of the changed value stop it. Sampling can miss the start
+of the pause. The core read must succeed while the Photos write is denied.
+
+- Direct transfer holds the output pipe after 1 KiB for 200 ms before
+  draining it. The staged variant first drains the same stream to a private
+  temporary file, waits for guest success and tests service return. Only
+  then does it sync, introduce the delay and read the file back in full.
+  The guard may resume the service before the last local writes complete.
+- The stage admits at most the selected payload plus 1 MiB in this trial.
+  It is an anonymous single-use file on the development filesystem.
+  Exhausting a smaller allowance closes the producer pipe and releases the
+  file. The smoke test checks restart, cleanup and a full retry. A later
+  same-size write must not change the original in the saved archive.
+- Alternate order within pairs. Report median, nearest-rank p95 and worst
+  for 30 pairs at 16 MiB. Three pairs at 64 and 128 MiB are exploratory.
+  There is no real database pause, guest network, native app or throughput
+  guarantee in these measurements.
+
+## Repository experiment
+
+Use the pinned Kopia binary in `OIKELA_TEST_KOPIA` as described in the
+[access rehearsal](../ownership-rehearsal.md). Allow at least 1 GiB of
+free temporary space and check that the test actually ran.
+
+```sh
+OIKELA_TEST_CAPTURE_COST=1 go test -count=1 -v ./internal/resident \
+  -run '^TestCaptureTransferCost$'
+```
+
+The fixture feeds a deterministic 128 MiB tar workload directly to the
+Go capture client. Each operation reads back and compares the full tar
+digest. Half the payload is 512 small files. The other half is one large
+file. Keep the writer directory for an unchanged run, five same-size
+small edits, a change to 1% of all bytes in the large file, then a rename
+and a separate deletion. Repeat that final content with a new client directory.
+
+Count producer payload, logical tar readback, upstream and downstream
+encrypted stream bytes and repository object file growth separately.
+Transport includes connection and inventory overhead. Downstream bytes
+include responses in addition to verification. Cache hits can satisfy
+logical reads. The fresh client still uses the same server and operating
+system caches. Source data is in memory. This does not measure physical
+source reads, directory traversal, maintenance or a restorable household.
+
+## Implications
+
+A full temporary copy moves the network wait but still reads and writes
+the library during the pause. It requires space proportional to the
+library. Do not rely on that approach for bounded routine interruption.
+Compare it with a consistent read view on a qualified backend, accounting
+for every writer, database consistency, changed blocks retained during
+outages and failure when the backend cannot support the view. Preserve
+owner stops and keep [core protection](../ownership-rehearsal.md) available.
+Prove independent recovery with current access and actual app versions
+before changing production. No 45-minute outage, crash persistence,
+storage backend selection, retention guarantee or native database
+consistency is established by these fixtures.
+
+## What the synthetic runs showed
+
+With the guest script from `93c5111` and the 200 ms delay, the 16 MiB
+median unavailable interval fell from 292 ms to 103 ms across 30 pairs.
+The p95 fell from 376 ms to 161 ms. Median total time rose from 292 ms
+to 322 ms. In three exploratory 128 MiB pairs, median unavailability was
+435 ms direct and 627 ms staged. A temporary copy did not consistently
+shorten the pause. These are observations from one Linux overlay workspace.
+
+The first repository trial stopped at an unconfirmed write under low disk
+space. Repeating with more room and Kopia 0.23.1 showed a warm unchanged
+capture consumed the entire 128 MiB source but sent just 28 kB. A fresh
+client received about 135 MB for an unchanged revision. A rename sent
+2.1 MB, then deleting a single early 128 KiB file sent 73.6 MB. That
+deletion changed the positions of subsequent tar records. Repeat with
+different file ordering and native file-tree capture before attributing
+the amplification to a particular backend mechanism. The count of edited
+files alone cannot predict transfer or pause time.

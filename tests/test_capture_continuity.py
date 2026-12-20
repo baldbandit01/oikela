@@ -1,5 +1,7 @@
 """Synthetic guest. No Docker daemon, household or external network."""
 import hashlib
+import json
+import random
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
@@ -112,6 +114,17 @@ class CaptureContinuity(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
+            def do_POST(self):
+                if self.headers.get("Authorization") != "Bearer synthetic":
+                    self.send_error(401)
+                    return
+                if self.path != "/new" or (home / "state").read_text().strip() != "running":
+                    self.send_error(503)
+                    return
+                (home / "library/new").write_bytes(b"modified")
+                self.send_response(204)
+                self.end_headers()
+
             def do_GET(self):
                 if self.headers.get("Authorization") != "Bearer synthetic":
                     self.send_error(401)
@@ -133,11 +146,11 @@ class CaptureContinuity(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-        def read(path, auth=True):
+        def read(path, auth=True, method="GET"):
             client = HTTPConnection(*server.server_address, timeout=2)
             try:
                 headers = {"Authorization": "Bearer synthetic"} if auth else {}
-                client.request("GET", path, headers=headers)
+                client.request(method, path, headers=headers)
                 response = client.getresponse()
                 return response.status, response.read()
             finally:
@@ -478,3 +491,100 @@ class CaptureContinuity(unittest.TestCase):
         self.assertEqual(core["identity/routes.yaml"], b"new config")
         self.assertNotIn("photos.dump", core)
         self.assertNotIn("immich", (self.home / "events").read_text())
+
+    # #96. Compare the real guest stream under backpressure with a
+    # test-only spool. The spool is private, local and never a backup.
+    def transfer_trial(self, read, staged, delay, limit, keep=False):
+        self.write("library/new", "original")
+        digest = hashlib.sha256()
+        count = 0
+
+        def transfer(source, sink):
+            nonlocal count
+            while chunk := source.read(256 * 1024):
+                if count + len(chunk) > limit:
+                    raise BufferError("staging allowance exhausted")
+                if sink is not None:
+                    sink.write(chunk)
+                digest.update(chunk)
+                count += len(chunk)
+
+        def resumed():
+            self.assertEqual(read("/new"), (200, b"original"))
+            self.assertEqual(read("/new", method="POST")[0], 204)
+            self.assertEqual(read("/new"), (200, b"modified"))
+            return time.monotonic()
+
+        with tempfile.TemporaryFile(dir=self.root) as spool, self.start() as worker:
+            try:
+                # Start at the first denied read, before consuming tar bytes.
+                self.wait_for(lambda: read("/new")[0] == 503)
+                unavailable = time.monotonic()
+                self.assertEqual(read("/new", method="POST")[0], 503)
+                self.assertEqual(read("/core"), (200, b"original"))
+                first = worker.stdout.read(1024)
+                self.assertEqual(len(first), 1024)
+                if not staged:
+                    time.sleep(delay)
+                    self.assertEqual(read("/new")[0], 503)
+                if len(first) > limit:
+                    raise BufferError("staging allowance exhausted")
+                if staged:
+                    spool.write(first)
+                digest.update(first)
+                count += len(first)
+                transfer(worker.stdout, spool if staged else None)
+                self.assertEqual(worker.wait(timeout=12), 0)
+                ready = resumed()
+                if staged:
+                    spool.flush()
+                    os.fsync(spool.fileno())
+                    spool.seek(0)
+                    time.sleep(delay)
+                    self.assertEqual(read("/new"), (200, b"modified"))
+                    # A full second read represents the transfer input.
+                    # No network or repository traffic is inferred here.
+                    if hashlib.file_digest(spool, "sha256").digest() != digest.digest():
+                        self.fail("private spool changed")
+                    if keep:
+                        spool.seek(0)
+                        with tarfile.open(fileobj=spool, mode="r:") as archive:
+                            self.assertEqual(archive.extractfile("library/new").read(), b"original")
+                            self.assertEqual(archive.extractfile("archive-profile").read(),
+                                             b"core-with-photos-v1\n")
+                return {"staged": staged, "bytes": count,
+                        "pause": ready - unavailable,
+                        "elapsed": time.monotonic() - unavailable}
+            finally:
+                worker.stdout.close()
+                worker.wait(timeout=12)
+
+    def test_backpressure_and_private_staging(self):
+        read = self.member_fixture()
+        self.assertEqual(read("/new", False, "POST")[0], 401)
+        self.write("library/payload").write_bytes(random.Random(96).randbytes(2 << 20))
+        direct = self.transfer_trial(read, False, 0.1, 3 << 20)
+        staged = self.transfer_trial(read, True, 0.1, 3 << 20, keep=True)
+        self.assertEqual(direct["bytes"], staged["bytes"])
+        self.assertGreaterEqual(direct["pause"], 0.1)
+        self.assertGreaterEqual(staged["elapsed"] - staged["pause"], 0.1)
+        with self.assertRaisesRegex(BufferError, "allowance exhausted"):
+            self.transfer_trial(read, True, 0, 64 << 10)
+        self.assertEqual(read("/new"), (200, b"original"))
+        self.assertFalse((self.home / ".backup-resume").exists())
+        self.assertFalse(list(self.root.glob("oikela-capture.*")))
+        self.transfer_trial(read, True, 0, 3 << 20, keep=True)
+
+    @unittest.skipUnless(os.getenv("OIKELA_TEST_PAUSE_TRIAL") == "1",
+                         "opt-in local transfer comparison")
+    def test_transfer_trials(self):
+        read = self.member_fixture()
+        for mib, rounds in [(16, 30), (64, 3), (128, 3)]:
+            rng = random.Random(96)
+            with (self.home / "library/payload").open("wb") as out:
+                for _ in range(mib):
+                    out.write(rng.randbytes(1 << 20))
+            for run in range(rounds):
+                for staged in (bool(run % 2), not bool(run % 2)):
+                    result = self.transfer_trial(read, staged, 0.2, (mib + 1) << 20)
+                    print(json.dumps(dict(result, mib=mib, run=run)), flush=True)
