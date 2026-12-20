@@ -346,6 +346,13 @@ any action only they can take.
 
 ### Independently managed network
 
+For an existing network, the hardware connection is saved before setup asks
+for a reservation. Return to setup and open **Advanced network settings**
+when the network owner has reserved an address for the home apps. Never use
+the controller or Proxmox address. Setup rejects the Proxmox server's literal
+IPv4 address and the selected local bridge address when reported. It can miss
+aliases, other interfaces and devices outside the visible inventory.
+
 Choose an active network and keep it under the network owner's control. The
 owner reserves the IPv4 address in the site's address manager and confirms
 private management access, the intended SSH path, and independent console
