@@ -33,8 +33,12 @@ request a fresh backup when none is running. If the latest attempt was
 interrupted, read its activity details and confirm which older verified
 copy is still available before making changes to the destination.
 
-Select **Download recovery receipt** after a verified backup and save it
-off the controller. Refresh it after later verified backups. The receipt
+Select **Save recovery guide and receipt** on the Welcome screen and again
+in **Household protection** after each verified backup.
+Keep the text file on another device. Open it there while your home is
+still available. The instructions and receipt should be readable without
+signing in. Keep earlier versions. **Download recovery receipt** saves just
+the JSON for recovery tools. The receipt
 identifies the snapshot, its archive checksum, and the verification time.
 Keep the backup connection and delegated credential, and the owner recovery
 password, in independently accessible protected storage. The receipt alone
@@ -53,6 +57,24 @@ trusted certificate fingerprint, account name, device name and password
 separately. If setup found the fingerprint automatically, obtain a trusted
 copy from your service administrator while the service is available.
 The independent recovery password is for access to the controller.
+
+## If the home computer won’t start
+
+**Stop before reinstalling.** Your files may still be on the drives.
+Leave the machine off. On another device, open `Oikela-recovery-guide.txt`
+and look for the capture dates and what the backup included. A later check
+date does not extend the capture. A missing password, an unfinished backup
+or an unreachable drive leaves questions open about what you can recover.
+
+Keep every original drive and unrelated volume safe. Ask a trusted data
+recovery specialist to preserve the drives first if you cannot identify
+them or check their contents safely. Keep newer originals separate until
+you can compare them with the restore. Do not overwrite either copy.
+
+Have a trusted technician verify the backup against the saved receipt
+before rebuilding on a clean, separate system drive. This version still
+needs help to restore a working home. Review who should have access before
+reconnecting, check familiar files and make a new verified backup.
 
 ## Recover after an outage or loss
 

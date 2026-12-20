@@ -58,7 +58,10 @@ func (h householdProtection) Coverage() string {
 	return "Captured between " + h.Window.Start.UTC().Format(format) + " and " + h.Window.End.UTC().Format(format) + "."
 }
 
-type backupAttempt struct{ id string }
+type backupAttempt struct {
+	id      string
+	profile householdArchiveProfile
+}
 
 func (p *providerControl) finishBackup(attempt *backupAttempt, r backup.Receipt, err error, now time.Time) {
 	p.mu.Lock()
@@ -71,6 +74,7 @@ func (p *providerControl) finishBackup(attempt *backupAttempt, r backup.Receipt,
 	p.running = false
 	if err == nil {
 		*h = *verifiedProtection(r, h.Pending, now)
+		h.VerifiedProfile = attempt.profile
 	} else {
 		h.Status, h.Detail, h.NextAt = "interrupted", err.Error(), now.Add(householdBackupRetry)
 		if errors.Is(err, errInvalidHouseholdArchive) {

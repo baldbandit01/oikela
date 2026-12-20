@@ -4,6 +4,10 @@
 
 ### For households
 
+- Save a recovery guide with your receipt and open it offline if your
+  home computer won’t start. It explains what to preserve and which
+  files the checked backup may be missing.
+
 - Stopping recovery while Oikela unpacks or checks your backup now
   stops the operation before it publishes the recovery folder, provided
   the interruption arrives before the final rename check.

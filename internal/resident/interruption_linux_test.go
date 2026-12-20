@@ -59,11 +59,34 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			dest := filepath.Join(root, "review")
+			// Model the failed system, an unrelated volume and a clean system
+			// as siblings. Only the clean directory is a recovery target.
+			for _, volume := range []string{"old-system", "unrelated", "clean"} {
+				if err := os.Mkdir(filepath.Join(root, volume), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			originals := map[string]string{"old-system/newer.jpg": "newer original outside the capture", "unrelated/notes": "unrelated household data"}
+			for file, body := range originals {
+				if err := os.WriteFile(filepath.Join(root, file), []byte(body), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			preserved := func() {
+				t.Helper()
+				for file, body := range originals {
+					got, err := os.ReadFile(filepath.Join(root, file))
+					if err != nil || string(got) != body {
+						t.Fatal("surviving file changed", file)
+					}
+				}
+			}
+			dest := filepath.Join(root, "clean", "review")
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			src := &interruptedArchive{Reader: bytes.NewReader(data), interruptPass: tc.pass, lastBlock: tc.last, interrupt: cancel}
 			err := publishRecovery(ctx, src, t.TempDir(), dest)
+			preserved()
 			if src.interrupt != nil {
 				t.Fatal("interruption point not exercised")
 			}
@@ -78,6 +101,10 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 			}
 			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); err != nil {
 				t.Fatal(err)
+			}
+			preserved()
+			if _, err := os.Stat(filepath.Join(dest, "guest/library/newer.jpg")); !os.IsNotExist(err) {
+				t.Fatal("newer file incorrectly attributed to the archive")
 			}
 			got, err := os.ReadFile(filepath.Join(dest, path))
 			if err != nil || string(got) != payload {

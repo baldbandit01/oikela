@@ -123,8 +123,9 @@ func TestRecoveryReceiptRequiresSessionAndKeepsLastVerifiedPoint(t *testing.T) {
 	const host = "127.0.0.1:18794"
 	identity := newIdentityAccess(c)
 	handler := handlerWithIdentity(c, p, identity, host, "", "fixture", "", nil)
+	query := ""
 	send := func(method string, cookie *http.Cookie) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "http://"+host+"/home/protection/recovery-receipt", nil)
+		r := httptest.NewRequest(method, "http://"+host+"/home/protection/recovery-receipt"+query, nil)
 		if cookie != nil {
 			r.AddCookie(cookie)
 		}
@@ -154,6 +155,22 @@ func TestRecoveryReceiptRequiresSessionAndKeepsLastVerifiedPoint(t *testing.T) {
 	if w := send(http.MethodPost, cookie); w.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("unexpected receipt POST response: %d", w.Code)
 	}
+	query = "?format=guide"
+	if w := send(http.MethodGet, nil); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), latest.SnapshotID) {
+		t.Fatal("guide available without browser session")
+	}
+	if w := send(http.MethodPost, cookie); w.Code != http.StatusMethodNotAllowed {
+		t.Fatal("guide accepted POST")
+	}
+	guide := send(http.MethodGet, cookie)
+	if guide.Code != 200 || guide.Header().Get("Cache-Control") != "no-store" || guide.Header().Get("Content-Type") != "text/plain; charset=utf-8" || guide.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(guide.Header().Get("Content-Disposition"), "Oikela-recovery-guide.txt") {
+		t.Fatal("unexpected guide response")
+	}
+	body := guide.Body.String()
+	if !strings.HasSuffix(body, w.Body.String()) || strings.Contains(body, p.state.HomeProtection.Detail) || !strings.Contains(body, "Coverage unknown") || !strings.Contains(body, "Capture time unknown") {
+		t.Fatal("guide must preserve exact receipt and uncertainty")
+	}
+
 }
 
 func fixtureProfileArchive(t *testing.T, id, verifier, skip, marker string, systemTrust bool, extra map[string]string) []byte {
