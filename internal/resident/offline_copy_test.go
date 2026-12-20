@@ -40,7 +40,7 @@ func TestOfflineCopyUnavailable(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		p.serveRecoveryReceipt(w, httptest.NewRequest("GET", copyURL, nil))
-		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), "guide-only.txt") || !strings.Contains(w.Body.String(), "Backup tool unavailable") || !strings.Contains(w.Body.String(), "Recovery receipt (JSON)") || strings.Contains(w.Body.String(), "private fixture") {
+		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), "guide-only.txt") || !strings.Contains(w.Body.String(), "someone you removed") || !strings.Contains(w.Body.String(), "Backup tool unavailable") || !strings.Contains(w.Body.String(), "Recovery receipt (JSON)") || strings.Contains(w.Body.String(), "private fixture") {
 			t.Fatalf("%s tool did not fall back to a safe guide", kind)
 		}
 	}
@@ -113,6 +113,9 @@ func extractRecoveryCopy(t *testing.T, w *httptest.ResponseRecorder, point backu
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	if !bytes.Contains(guide, []byte("someone you removed")) || !bytes.Contains(guide, []byte("shared albums")) {
+		t.Fatal("missing access guidance in the saved ZIP")
 	}
 	var recovered backup.Receipt
 	if json.Unmarshal(receipt, &recovered) != nil || recovered != point || !bytes.HasSuffix(guide, receipt) || bytes.Contains(guide, []byte("private fixture")) || bytes.Contains(guide, []byte("unfinished")) != interrupted || !bytes.Contains(guide, []byte("Photos library were included")) || !bytes.Contains(guide, []byte(tool)) || !bytes.Contains(license, []byte("Apache License")) {

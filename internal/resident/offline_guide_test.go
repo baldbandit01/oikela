@@ -114,3 +114,20 @@ func TestOfflineGuideOnWelcome(t *testing.T) {
 		t.Fatal("missing day-one instructions")
 	}
 }
+
+func TestOfflineGuideAccessReview(t *testing.T) {
+	for _, profile := range []householdArchiveProfile{coreOnlyArchive, coreWithPhotosArchive, legacyPhotosArchive, ""} {
+		var out strings.Builder
+		writeOfflineGuide(&out, profile, captureWindow{}, friday, false, false)
+		guide := strings.Join(strings.Fields(out.String()), " ")
+		warning := strings.Index(guide, "someone you removed")
+		if warning < 0 || warning >= strings.Index(guide, "For a technician") ||
+			!strings.Contains(guide, "keep the restored home offline") ||
+			!strings.Contains(guide, "who should still have access") {
+			t.Errorf("profile %q lacks guidance before technician instructions", profile)
+		}
+		if strings.Contains(guide, "shared albums") != (profile == coreWithPhotosArchive || profile == legacyPhotosArchive) {
+			t.Errorf("profile %q does not match saved album coverage", profile)
+		}
+	}
+}

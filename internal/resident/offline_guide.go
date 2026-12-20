@@ -47,7 +47,16 @@ Keep newer files separately and check the copies before reusing any disk.
 The check cannot confirm that the backup is still available or that
 your apps will start. A newer backup may exist. Keep all saved receipts.
 
-3. Gather what you saved
+3. Check who could get back in
+An older backup can restore access for someone you removed.
+Check who should still have access before reconnecting the restored home.
+If you're unsure, keep the restored home offline and ask a trusted
+technician to help you review the accounts.`)
+	if profile == coreWithPhotosArchive || profile == legacyPhotosArchive {
+		fmt.Fprintln(w, "In Photos, review who can see shared albums before letting anyone sign in.")
+	}
+	fmt.Fprintln(w, `
+4. Gather what you saved
 You need your independent Oikela recovery password and backup access.`)
 	if drive {
 		fmt.Fprintln(w, "Keep the backup drive and its backup password. The receipt lists its repository ID. A drive location can change.")
@@ -59,7 +68,7 @@ cannot reach the backup, stop. Its condition is unknown. Your data may
 still be safe. Ask your backup provider or a trusted technician for help.
 Keep passwords private. Never send them with this guide.
 
-4. Keep your recovery tools
+5. Keep your recovery tools
 If you saved a ZIP, keep all its files together. The tools folder holds
 your copy of Kopia for Linux AMD64. If you saved only this text file,
 keep a separate copy of the tool. You also need the matching Oikela
@@ -72,7 +81,7 @@ give only the owner read, write and execute access to tools/kopia-`+backup.Versi
 --tool-cache. Oikela verifies the executable before use. If verification
 fails, stop. Do not run an unchecked program.
 
-5. Recover separately
+6. Recover separately
 Ask for the saved backup to be checked against the receipt below before
 restoring anything. Use a clean, separate system disk with the originals
 preserved. This version needs technical help to rebuild a working home.

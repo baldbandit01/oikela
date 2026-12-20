@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"io"
 	"net"
@@ -150,6 +151,51 @@ func disposableRepository(t *testing.T, ctx context.Context, lab string) (string
 	return binary, binding, startRepository, stopRepository
 }
 
+// Use the same disposable credentials and retained tool as the archive
+// test. Neither the binding nor the private receipt belongs in the notice.
+func checkRecoveryNotice(t *testing.T, ctx context.Context, binding backup.Binding, point backup.Receipt, cache string) {
+	t.Helper()
+	dir := t.TempDir()
+	output := filepath.Join(dir, "recovered")
+	bin := filepath.Join(dir, "oikela")
+	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "../../cmd/oikela")
+	build.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
+	if err := build.Run(); err != nil {
+		t.Fatal("could not build recovery command", err)
+	}
+	raw, err := json.Marshal(binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, digest := range []string{strings.Repeat("0", 64), point.SHA256} {
+		cmd := exec.CommandContext(ctx, bin, "recover-household", "--output", output, "--snapshot", point.SnapshotID,
+			"--sha256", digest, "--max-bytes", "1048576", "--tool-cache", cache)
+		cmd.Stdin = bytes.NewReader(raw)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		message := stderr.String()
+		if stdout.Len() != 0 || strings.Contains(message, binding.Password) || strings.Contains(message, point.SnapshotID) || strings.Contains(message, digest) {
+			t.Fatal("unexpected output or private recovery information")
+		}
+		if digest != point.SHA256 {
+			if err == nil || !strings.Contains(message, "did not match") || strings.Contains(message, "Archive verified") {
+				t.Fatal("failed recovery reported the wrong outcome")
+			}
+			if _, err := os.Lstat(output); !os.IsNotExist(err) {
+				t.Fatal("failed command published output")
+			}
+			continue
+		}
+		if err != nil || !strings.Contains(message, "No services were started") || !strings.Contains(message, "someone you removed") || !strings.Contains(message, "offline") {
+			t.Fatal("missing access review after successful extraction", err)
+		}
+		if data, err := os.ReadFile(filepath.Join(output, "guest/library/example.jpg")); err != nil || string(data) != "synthetic original photo" {
+			t.Fatal("missing recovered photo")
+		}
+	}
+}
+
 func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -232,6 +278,7 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	attempt(binding, receipt, 1<<20, "could not connect")
 	startRepository()
 	recovered := attempt(binding, receipt, 1<<20, "")
+	checkRecoveryNotice(t, ctx, binding, receipt, cache)
 	value, err := os.ReadFile(filepath.Join(recovered, "guest/library/example.jpg"))
 	if err != nil || string(value) != "synthetic original photo" {
 		t.Fatalf("original photo unavailable: %v", err)

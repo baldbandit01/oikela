@@ -14,7 +14,12 @@ import (
 
 func init() { householdRecovery = runHouseholdRecovery }
 func runHouseholdRecovery(ctx context.Context, args []string) error {
-	return recoverWithInput(ctx, args, os.Stdin)
+	if err := recoverWithInput(ctx, args, os.Stdin); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Archive verified and extracted. No services were started.")
+	fmt.Fprintln(os.Stderr, "An older backup can restore access for someone you removed. Keep the restored home offline until you verify who should still have access.")
+	return nil
 }
 
 func recoverWithInput(ctx context.Context, args []string, inputFile io.Reader) error {

@@ -682,6 +682,13 @@ cases. Backup contents include private provider and application data and should
 be handled as credentials. The command stages material privately and publishes
 only to a new directory. Backed-up provider records remain inert.
 
+Successful extraction leaves services stopped. The command prints a
+reminder on standard error. Keep the restored home offline until you can
+verify who should still have access. Check accounts and, if included,
+shared albums against changes since capture. A valid receipt can predate
+a removal. The [offline comparison](household-ownership-qualification.md#offline-photos-comparison)
+describes this risk. The reminder does not change any permissions.
+
 ### Reproduce on isolated development infrastructure
 
 Use the verified Kopia version pinned in `internal/backup/kopia.go`. For real

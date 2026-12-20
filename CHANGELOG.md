@@ -4,6 +4,9 @@
 
 ### For households
 
+- The saved recovery guide explains how an older backup can restore
+  access for someone you removed and what to check before reconnecting.
+
 - Household protection warns you when Photos is running but its restart
   setting prevents a combined backup. Checking the page leaves Photos
   running and keeps your last verified receipt available.
