@@ -173,7 +173,7 @@ type portalView struct {
 // portal cookies. The caller verifies the linked owner and finished setup.
 func ServeControllerHome(w http.ResponseWriter, name, owner, domain, csrf string, photosReady bool) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = portalPage.Execute(w, portalView{Name: name, Owner: owner, Photos: "https://photos." + domain, CSRF: csrf, SignedIn: true, CoreOnly: !photosReady, Source: distribution.Available()})
+	_ = portalPage.Execute(w, portalView{Name: name, Owner: owner, Photos: controllerPhotosURL(domain), CSRF: csrf, SignedIn: true, CoreOnly: !photosReady, Source: distribution.Available()})
 }
 
 func ServeHomeStyle(w http.ResponseWriter) {

@@ -307,6 +307,9 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		OwnerSession             bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
+	if demoPhotos && demoAvailable(view.State.HomePhotos) {
+		model.URL = "/home/photos/open"
+	}
 	if !model.OwnerSession {
 		model.Header = homeHeader{}
 		model.Operation = nil

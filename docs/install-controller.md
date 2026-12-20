@@ -171,3 +171,21 @@ If apply fails partway, inspect the candidate and task history before retrying.
 Review generated Cloud-Init while stopped. First boot and enrollment are
 separate operations. Keep an independently reachable copy of the release,
 seed, private inputs and recovery instructions for outages.
+
+## Temporary Photos access in the private demo
+
+Only the private 0.4.0-photosdemo.1 build enables this experiment. Keep the
+installer connection open. Use **Open Photos** and your everyday owner
+password. The controller checks your owner identity and signs you in to
+Photos. The application opens separately on photos.localhost using the same
+local port. Return to Photos setup to verify and protect the library.
+
+Use a modern browser that resolves names under .localhost to loopback. No
+change to system trust, DNS or the hosts file is part of the experiment.
+Use only a trusted local device and an existing loopback-only connection.
+The controller handles a short-lived single-use handoff and holds the Photos
+session in memory. Sign out of Photos when done. The connection ends after
+45 minutes or when controller authorization expires. Reopen Photos from
+the controller for another session. Direct access from other devices,
+native clients and sharing links still depend on private household access.
+This experiment does not establish the long-term access model.
