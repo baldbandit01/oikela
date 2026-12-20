@@ -114,3 +114,63 @@ when several people are unavailable. Neither option implies access to
 personal content. Factor recovery, transfer rights, independent history
 custody and review of conflicting restores remain decisions under #62 and
 #63. This rehearsal adopts no role policy or persisted format.
+
+## Losing the old site and its download service
+
+[Issue #51](https://github.com/baldbandit01/oikela/issues/51) separates
+a household's service identity from the machines that currently run it.
+Use the Linux tools above and run both tests without skips.
+
+```sh
+go test -race -count=1 -v ./internal/resident -run 'TestProviderRebinding|TestRestoredMemberAccess'
+```
+
+During a planned move the old operator can still revoke grants, confirm
+the last backup and assist with name transfer. This exercise removes the
+old controller, app and source database after point B. No last-minute
+configuration export follows. It assumes the household already controls
+its name and separately knows the correct issuer, owner subject and client.
+It retains the recovery executable, PostgreSQL tools, repository access,
+independent recovery password and selected receipt. The private test server
+continues to serve the repository.
+
+1. Block the backup tool publisher in the Go HTTP client. With an empty
+   tool cache recovery must fail without exposing a partial tree. With the
+   pinned Kopia binary available, recovery must verify the binary and
+   restore without another publisher request.
+2. Compare the recovered controller records to the expected household.
+   The test uses the controller's managed-owner check on synthetic records.
+   A different issuer, subject, client or domain requires review. A matching
+   display name alone proves nothing.
+3. Keep archived credentials out of the live provider path. The
+   [placement fixture](../internal/resident/rebind_linux_test.go) models a
+   newly authorized Proxmox site with a different origin, node, guest,
+   network, storage and audit and workload grants. The test rejects mixed
+   or old values against that specific approval. It does not require every
+   move to change every identifier.
+4. Check the known original and access denials, update the caption and
+   protect the replacement. Recover the new point in a separate directory.
+   Confirm the same owner mapping, replacement placement and grants, the
+   new caption and member denial. The old point retains its old placement.
+
+The logged time covers the blocked attempt through a synthetic owner read
+and denial checks. It excludes acquiring a host, bringing up a network,
+transferring names, issuing grants and real sign-in. Budget separately for
+replacement hardware, storage, download time and any retained domain.
+There is no measured household time or cost estimate.
+
+The protected records contain sensitive credentials. Anyone who can
+restore them can read those records. A previous operator may still hold
+copies, keys or active grants at the original site. A new grant cannot
+revoke those or undo past disclosure. Rotate credentials and independently
+confirm revocation where possible. Treat unreachable providers as unresolved.
+
+This experiment does not enroll a real target, run a restored issuer,
+verify old-site fencing, replace a lost domain, recover lost keys or show
+that a normal install retains a complete offline kit. Loss of a hosted
+relay or namespace can still interrupt remote access. The existing
+[provider comparison](https://github.com/baldbandit01/oikela/pull/5)
+at `96e8cb4` proposes comparing authorization, recovery and maintenance
+under equivalent conditions. No Incus adoption or support for blank
+hardware, NAS, Compose, hybrid or multi-node placement follows. Research
+owner disposition and live qualification remain open.
