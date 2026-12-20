@@ -156,6 +156,7 @@
         </details>
       </section>
     {{else if .Provider.Draft}}
+      {{if .Guided}}<p class="dd-info">Hardware access lasts five minutes. If it ends, sign in to Proxmox again. Oikela keeps your saved choices and checks them before asking for approval.</p>{{end}}
       {{$prior := .Provider.Draft.Preferences}}
       {{$sameNode := eq $prior.Node .Provider.Draft.Target.Node}}
       {{if not .Provider.Draft.Target.Node}}
@@ -164,7 +165,7 @@
         <form method="post" action="{{$.Provider.SetupPath}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
-          <p><label>Proxmox host <select name="node" required>{{range .Provider.Draft.Nodes}}<option>{{.}}</option>{{end}}</select></label></p>
+          <p><label>Proxmox host <select name="node" required>{{range .Provider.Draft.Nodes}}<option {{if eq . $prior.Node}}selected{{end}}>{{.}}</option>{{end}}</select></label></p>
           <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-node">Continue</button>
         </form>
       </section>
@@ -214,7 +215,7 @@
             <summary>System storage and advanced settings</summary>
             <p>Oikela suggests a system storage location and an available identifier.</p>
             <p><label>System disk storage <select name="disk_storage" required>{{range $i, $disk := .Provider.Draft.Disks}}<option value="{{$disk.ID}}" {{if and $sameNode (eq $prior.DiskStorage $disk.ID)}}selected{{end}}>{{$disk.ID}} · {{$disk.FreeSpace}}{{if eq $i 0}} (most free space){{end}}</option>{{end}}</select></label></p>
-            <p><label>Workload number <input name="vmid" type="number" min="100" max="999999999" required value="{{.Provider.Draft.SuggestedID}}"></label></p>
+            <p><label>Workload number <input name="vmid" type="number" min="100" max="999999999" required value="{{if and $sameNode $prior.VMID}}{{$prior.VMID}}{{else}}{{.Provider.Draft.SuggestedID}}{{end}}"></label></p>
           </details>
           <div class="dd-actions dd-end"><button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-site">Continue with this network</button></div>
         </form>
@@ -324,7 +325,7 @@
             <label class="dd-choice"><input type="radio" name="method" value="existing" {{if eq (.Provider.Defaults.Get "method") "existing"}}checked{{end}}> Use existing credentials</label>
           </fieldset>
           <div class="dd-auth-auto">
-            <div class="dd-info"><strong>Recommended: Automatic scoped access</strong><p>Sign in once as an administrator. Oikela uses this password to request setup access and does not save it.</p></div>
+            <div class="dd-info"><strong>Recommended: Automatic scoped access</strong><p>Use the administrator account for this Proxmox server. Oikela keeps the connection open for five minutes and does not save the password.</p></div>
             <div class="dd-pairs">
               <label>Proxmox administrator (including realm) <input name="bootstrap_user" placeholder="root@pam" autocomplete="off"></label>
               <label>Administrator password <input type="password" name="bootstrap_password" autocomplete="new-password"></label>
