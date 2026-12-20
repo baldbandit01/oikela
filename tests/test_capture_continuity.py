@@ -296,7 +296,7 @@ class CaptureContinuity(unittest.TestCase):
         script = script.replace("/opt/oikela-household", str(self.home))
         self.write("docker", "#!/bin/bash\necho \"$*\" >>events\n").chmod(0o700)
         self.write("df", "#!/bin/bash\necho 5000000000\n").chmod(0o700)
-        for name in ("compose.yaml", "compose.access.yaml", ".env", "library/old", ".photos-admin.json"):
+        for name in ("compose.yaml", "compose.access.yaml", ".env", "library/old", ".photos-admin.json", "photos-config.json"):
             (self.home / name).unlink()
         (self.home / "library").rmdir()
         (self.home / "database").rmdir()
