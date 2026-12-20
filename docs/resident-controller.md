@@ -753,6 +753,36 @@ application compatibility. It does not exercise a Kopia receipt, household
 sign-in, phone capture, household revocation or physical loss. Never supply
 household data to this test.
 
+### Optional Photos replay through Kopia
+
+Run the [combined test](../internal/resident/photos_kopia_linux_test.go)
+from the repository root with the same cached Docker images and the
+disposable PostgreSQL and Kopia test prerequisites above.
+
+```sh
+OIKELA_TEST_PHOTOS_KOPIA=1 go test -count=1 -timeout=10m -v ./internal/resident -run '^TestPhotosKopiaReplay$'
+```
+
+After the owner removes the viewer, the application drill pauses Photos.
+It stages a database dump and library while the source still exists.
+The Go test passes those through the household scheduler and combined
+archive checks. After restarting the controller it downloads the recovery
+ZIP through the authenticated owner route. It checks the receipt against
+the separately downloaded point and retains the bundled recovery tool.
+
+The test removes the source project, staging files, writer cache and
+controller state, then restarts the disposable repository. A changed receipt
+digest must fail without publishing a destination. The correct receipt must
+recover into that same destination. Only the recovered dump and library
+feed the replacement. The test compares the dump digest, the original bytes,
+the restored schema and both viewers’ permissions as described above.
+
+The controller, issuer database and placement records are fixtures. This
+uses one local Docker host, a local Kopia server and a simulated guest
+transport. The test retains the synthetic account credentials separately.
+It does not exercise Proxmox, household identity recovery, independent
+storage loss or a live cutover.
+
 ### Remaining acceptance gates
 
 The drill qualifies archive retrieval and database replay after simulated source

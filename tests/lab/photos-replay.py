@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -265,7 +266,16 @@ def check_original(files, path):
         raise ValueError("Database and stored originals disagree")
 
 
+def checkpoint(event, reply):
+    print(event, flush=True)
+    if input() != reply:
+        raise RuntimeError("Unexpected recovery stage")
+
+
 def main():
+    kopia = sys.argv[1:] == ["--kopia"]
+    if kopia:
+        Path("capture").mkdir(mode=0o700)
     password = secrets.token_urlsafe(32)
     with stack() as source:
         start(source)
@@ -273,6 +283,8 @@ def main():
                                     "password": secrets.token_urlsafe(32) + "Aa9!"}}
                    for name in ("current", "removed")]
         before = verify(source, {"password": password, "png": PNG, "viewers": viewers})
+        if kopia:
+            checkpoint("removed", "capture")
         source("stop", "photos")
         source("rm", "-f", "photos")
         expected = schema(source)
@@ -281,7 +293,27 @@ def main():
         path = original_path(source, before)
         files = library(source)
         check_original(files, path)
-        print("Source upload and archive checks passed", flush=True)
+        if kopia:
+            Path("capture/photos.dump").write_bytes(dump)
+            Path("capture/library.tar").write_bytes(files)
+            digest = hashlib.sha256(dump).digest()
+            del dump, files
+            checkpoint("staged", "saved")
+        else:
+            print("Source upload and archive checks passed", flush=True)
+    if kopia:
+        checkpoint("offline", "recovered")
+        if Path("capture").exists():
+            raise RuntimeError("Source staging still present")
+        guest = Path("recovered/guest")
+        dump = (guest / "photos.dump").read_bytes()
+        if hashlib.sha256(dump).digest() != digest:
+            raise RuntimeError("Recovered Photos dump differs")
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as archive:
+            archive.add(guest / "library", arcname=".")
+        files = buf.getvalue()
+        check_original(files, path)
     with stack() as replacement:
         replacement(*PG, "pg_restore", *ROLES, "--exit-on-error", "--single-transaction", data=dump)
         if schema(replacement) != expected or original_path(replacement, before) != path:

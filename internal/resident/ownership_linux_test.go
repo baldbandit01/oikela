@@ -198,10 +198,27 @@ func (db fixturePG) captureAt(t *testing.T, p *providerControl, access *identity
 	for _, name := range []string{"photos", "identity"} {
 		entries["guest/"+name+".dump"] = db("pg_dump", "-d", name, "-Fc", "--no-owner", "--no-privileges")
 	}
+	fixture := photosFixture{start: start, entries: entries, placement: placement,
+		mismatch: readErr != nil || fmt.Sprintf("%x", sha256.Sum256(original)) != catalog.Digest}
+	return fixture.capture(t, p, access, client, wantSuccess)
+}
+
+type photosFixture struct {
+	start     time.Time
+	entries   map[string][]byte
+	placement fixturePlacement
+	mismatch  bool
+	library   func(*tar.Writer) error
+}
+
+func (f photosFixture) capture(t *testing.T, p *providerControl, access *identityAccess, client backup.Client, wantSuccess bool) backup.Receipt {
+	t.Helper()
+	start, entries := f.start, f.entries
+	const catalogMismatch = "original disagrees with the Photos catalog"
 	for _, name := range []string{"compose.yaml", "compose.access.yaml", "photos-config.json", ".env", ".photos-admin.json", "oauth-ca.pem", "identity/compose.yaml", "identity/.env", "identity/routes.yaml", "identity/ca.pem", "identity/tls.pem", "identity/tls.key", "login-client.pat", "oikela-home-portal/operation", "oikela-home-portal/config.json", "oikela-home-portal/oikela", "oikela-home-portal.service"} {
 		entries["guest/"+name] = []byte("inert fixture")
 	}
-	for name, data := range placement.records(t) {
+	for name, data := range f.placement.records(t) {
 		entries[name] = data
 	}
 	for _, name := range []string{householdCertificateFile, dnsCredentialsFile} {
@@ -209,7 +226,6 @@ func (db fixturePG) captureAt(t *testing.T, p *providerControl, access *identity
 	}
 	end := time.Now().UTC()
 	before := p.view("", nil).State.HomeProtection
-	const mismatch = "original disagrees with the Photos catalog"
 	err := p.scheduleBackup(access, true, time.Now, func(ctx context.Context, _ providerJob, _ homeBackupOperation, id, series, verifier string, profile householdArchiveProfile) (backup.Receipt, error) {
 		if before != nil && before.CaptureID != "" && before.CaptureID != id {
 			return backup.Receipt{}, fmt.Errorf("retry changed capture ID")
@@ -217,8 +233,8 @@ func (db fixturePG) captureAt(t *testing.T, p *providerControl, access *identity
 		if profile != coreWithPhotosArchive {
 			return backup.Receipt{}, fmt.Errorf("expected Photos coverage")
 		}
-		if readErr != nil || fmt.Sprintf("%x", sha256.Sum256(original)) != catalog.Digest {
-			return backup.Receipt{}, fmt.Errorf("%s", mismatch)
+		if f.mismatch {
+			return backup.Receipt{}, fmt.Errorf("%s", catalogMismatch)
 		}
 		entries["guest/guest-capture"] = []byte(id + "\n")
 		entries["capture-complete"] = []byte(id + "\n")
@@ -227,6 +243,11 @@ func (db fixturePG) captureAt(t *testing.T, p *providerControl, access *identity
 			w := tar.NewWriter(dst)
 			if err := w.WriteHeader(&tar.Header{Name: "guest/library", Typeflag: tar.TypeDir}); err != nil {
 				return err
+			}
+			if f.library != nil {
+				if err := f.library(w); err != nil {
+					return err
+				}
 			}
 			for name, value := range entries {
 				if err := writeCaptureEntry(w, name, value); err != nil {
@@ -247,7 +268,7 @@ func (db fixturePG) captureAt(t *testing.T, p *providerControl, access *identity
 	p.jobs.Wait()
 	h := p.view("", nil).State.HomeProtection
 	if !wantSuccess {
-		if before == nil || h.Status != "interrupted" || h.Detail != mismatch || h.CaptureID == "" ||
+		if before == nil || h.Status != "interrupted" || h.Detail != catalogMismatch || h.CaptureID == "" ||
 			h.Receipt != before.Receipt || h.Window != before.Window || !h.VerifiedAt.Equal(before.VerifiedAt) {
 			t.Fatal("failed capture changed the selected point or lost retry intent")
 		}
