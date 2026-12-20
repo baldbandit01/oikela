@@ -724,7 +724,7 @@
       {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{if .ReceiptChanged}}<p class="dd-alert" role="alert">The selected backup changed before your download started. Review the date and what’s included, then save your copy again.</p>{{end}}
       {{if and .HasReceipt .Point.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
-      {{if and (not .SaveFailed) (eq .Protection.Status "interrupted")}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else if not .PhotosPaused}}Retry when ready.{{end}}</p>{{end}}
+      {{if and (not .SaveFailed) (eq .Protection.Status "interrupted")}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else if not .PhotosBlocked}}Retry when ready.{{end}}</p>{{end}}
       {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time. Until the new copy is checked, recent changes to Photos, sign-in and home settings may be missing.{{end}} You can leave this page and check back later.</p>{{end}}
       {{with .Protection.Control}}{{if .Status}}
         <h2>Photos availability</h2>
@@ -743,6 +743,13 @@
               <p>If Photos stays off and you want to restart it, first confirm the stop. This keeps Photos off for everyone until you choose Start Photos.</p>
               <button class="dd-button dd-secondary" name="action" value="confirm-offline">Confirm stop</button>
             {{else}}
+              {{if eq .Status "restart-changed"}}
+                <p role="alert">Photos is running, but its restart setting has changed. The next backup of Photos, sign-in and home settings can’t finish with this setting.</p>
+                <p>To restore Oikela’s restart setting, choose Stop Photos, then Start Photos. Everyone loses access until Photos starts again. Open a photo to check it, then run a new backup.</p>
+                <p>If you chose this setting on purpose, leave Photos running and review the change before continuing.</p>
+              {{else if eq .Status "restart-unknown"}}
+                <p role="alert">Photos is running, but Oikela couldn’t check its restart setting. Reload this page before trying another backup.</p>
+              {{end}}
               {{if eq .Status "busy"}}<p role="status">Photos is paused. Wait for the backup to finish and reload this page.</p>{{end}}
               {{if eq .Status "pending"}}<p role="alert">A stop was requested but is unconfirmed. Stop Photos again to finish.</p>{{end}}
               <p>Stopping Photos affects everyone and interrupts combined backups. Photos will stay off until you start it again.</p>
@@ -778,7 +785,7 @@
       <p class="dd-alert" role="alert">The backup receipt is incomplete. Keep any earlier receipts. Wait for a successful backup before relying on a new copy.</p>
       {{end}}
       {{if and (eq .Protection.Status "interrupted") (not .Protection.DriveFull)}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
-      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if and (not .SaveFailed) (not .PhotosPaused) (ne .Protection.Status "running")}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
+      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if and (not .SaveFailed) (not .PhotosBlocked) (ne .Protection.Status "running")}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
     </section>
   </main>
 </body>

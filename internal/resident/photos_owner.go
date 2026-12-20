@@ -74,11 +74,19 @@ func (p *providerControl) controlPhotos(ctx context.Context, action, server, sto
 		return result, err
 	}
 	fields := strings.Fields(string(out))
-	if len(fields) != 3 || !photoServerID.MatchString(fields[0]) ||
-		!((fields[1] == "none" && (fields[2] == "available" || fields[2] == "offline" || fields[2] == "busy")) || (photoStopID.MatchString(fields[1]) && (fields[2] == "stopped" || fields[2] == "pending"))) {
-		return result, fmt.Errorf("could not confirm owner intent")
+	if len(fields) == 3 && photoServerID.MatchString(fields[0]) {
+		switch fields[2] {
+		case "available", "offline", "busy", "restart-changed", "restart-unknown":
+			if fields[1] == "none" {
+				return photoControl{fields[0], fields[1], fields[2]}, nil
+			}
+		case "stopped", "pending":
+			if photoStopID.MatchString(fields[1]) {
+				return photoControl{fields[0], fields[1], fields[2]}, nil
+			}
+		}
 	}
-	return photoControl{fields[0], fields[1], fields[2]}, nil
+	return result, fmt.Errorf("could not confirm owner intent")
 }
 
 func (p *providerControl) servePhotoControl(w http.ResponseWriter, r *http.Request, host, csrf string, access *identityAccess) {

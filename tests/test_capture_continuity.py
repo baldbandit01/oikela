@@ -306,6 +306,45 @@ class CaptureContinuity(unittest.TestCase):
         self.assertNotIn("stop -t", (self.home / "events").read_text())
         self.assertFalse((self.home / ".photos-owner-stop").exists())
 
+    def test_restart_setting_readback(self):
+        for policy in ("no", "unless-stopped", "on-failure", "unknown", ""):
+            with self.subTest(policy=policy):
+                self.write("policy", policy)
+                self.run_capture(success=False)
+                self.assertEqual(self.control("status")[2],
+                                 "restart-changed" if policy in ("no", "unless-stopped", "on-failure")
+                                 else "restart-unknown")
+                self.assertEqual((self.home / "policy").read_text(), policy)
+                self.assertEqual((self.home / "state").read_text(), "running")
+                self.assertFalse((self.home / ".photos-owner-stop").exists())
+        (self.home / "policy").unlink()
+        self.assertEqual(self.control("status")[2], "restart-unknown")
+        events = (self.home / "events").read_text()
+        for command in ("update --restart", "stop -t", "start ", "pg_dump"):
+            self.assertNotIn(command, events)
+        self.assert_core_after_failure()
+        self.write("policy", "always")
+        self.assertEqual(self.control("status")[2], "available")
+        self.assertEqual(self.run_capture()["library/old"], b"original")
+
+    def test_restart_setting_replaced_during_observation(self):
+        self.write("docker", DOCKER.replace("cat policy;;",
+                   'cat policy; echo "' + "b"*64 + '" >container;;')).chmod(0o700)
+        self.control("status", success=False)
+        self.assertEqual((self.home / "policy").read_text(), "always")
+        self.assertFalse((self.home / ".photos-owner-stop").exists())
+
+    def test_restart_setting_owner_stop(self):
+        self.write("policy", "no")
+        self.assertEqual(self.control("status")[2], "restart-changed")
+        self.control("stop")
+        server, token, status = self.control("status")
+        self.assertEqual((server, status), (CONTAINER, "stopped"))
+        self.assertNotEqual(token, "none")
+        self.control("start", token)
+        self.assertEqual(self.control("status")[2], "available")
+        self.assertEqual((self.home / "policy").read_text().strip(), "always")
+
     def test_unconfirmed_service_state(self):
         self.write("state", "restarting")
         self.control("status", success=False)

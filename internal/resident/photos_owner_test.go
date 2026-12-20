@@ -149,11 +149,16 @@ if [[ $action == "action='status'" ]]; then echo "` + server + ` $FIXTURE_STATE"
 		control string
 		ready   bool
 	}{
-		{"none available", true}, {"none offline", false}, {"none busy", false},
+		{"none available", true}, {"none restart-changed", false}, {"none restart-unknown", false}, {"none offline", false}, {"none busy", false},
 		{stop + " pending", false}, {stop + " stopped", false}, {"none available", true},
 	} {
 		t.Setenv("FIXTURE_STATE", tc.control)
 		body := page()
+		if strings.HasPrefix(tc.control, "none restart-") {
+			if !strings.Contains(body, "Photos is running") || !strings.Contains(body, "restart setting") || !strings.Contains(body, ">Stop Photos<") || strings.Contains(body, ">Start Photos<") || strings.Contains(body, ">Confirm stop<") {
+				t.Error("changed restart setting lost owner guidance or controls")
+			}
+		}
 		if strings.Contains(body, "Backup current") != tc.ready ||
 			strings.Contains(body, "Back up now") != tc.ready ||
 			!strings.Contains(body, "Download recovery receipt") ||
@@ -169,7 +174,7 @@ if [[ $action == "action='status'" ]]; then echo "` + server + ` $FIXTURE_STATE"
 		t.Fatal(code)
 	}
 	got, err := os.ReadFile(log)
-	if err != nil || string(got) != "action='status'\naction='status'\naction='status'\naction='confirm-offline'\naction='status'\naction='start'\naction='stop'\n"+strings.Repeat("action='status'\n", 6) {
+	if err != nil || string(got) != "action='status'\naction='status'\naction='status'\naction='confirm-offline'\naction='status'\naction='start'\naction='stop'\n"+strings.Repeat("action='status'\n", 8) {
 		t.Fatal(string(got), err)
 	}
 }

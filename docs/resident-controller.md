@@ -587,6 +587,23 @@ Use **Start Photos** after the capture ends to restore automatic restart.
 Confirm sign-in and run a fresh backup. A service start does not protect
 new content. See the [owner-stop decision](decisions/adr-photos-owner-stop.md).
 
+While Photos is running, the owner’s **Household protection** page checks
+the automatic restart setting required for a combined capture. If this
+setting differs, the page keeps your last verified receipt available and
+hides **Back up now**. Reading status never resets the setting. If the
+change was deliberate, review it before using **Stop Photos** and
+**Start Photos**. That sequence interrupts service for everyone and returns
+the restart setting to `always`. Check a photo and verify a fresh backup
+afterward. If the setting cannot be read, reload and check again.
+
+This check runs on the owner control route. It records no history and
+does not change scheduling. Use the opt-in
+`OIKELA_TEST_PHOTOS_RESTART=1 go test -count=1 ./internal/resident -run '^TestPhotosRestartObservation$'`
+on Linux with local Docker Compose and the pinned identity PostgreSQL
+image already available. The test runs a sleeping process with no network
+in a disposable project. It checks three different restart settings,
+explicit stop and start, and preservation of an unrelated label.
+
 If Photos stays off after a backup, reload **Household protection**. If
 you want to restart it, choose **Confirm stop** and then **Start Photos**.
 Confirmation keeps Photos off for everyone until you start it. It requires

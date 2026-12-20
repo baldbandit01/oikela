@@ -28,7 +28,18 @@ fi
 if [[ $action == status ]]; then
   if [[ $token == none ]]; then
     case "$(state)" in
-      running) status=available ;;
+      running)
+        # Match the capture guard. Running alone does not establish that
+        # Photos can resume after a backup or a host restart.
+        status=restart-unknown
+        if observed=$(policy); then
+          case "$observed" in
+            always) status=available ;;
+            no|unless-stopped|on-failure) status=restart-changed ;;
+          esac
+        fi
+        test "$(state)" = running
+        ;;
       exited)
         # Never wait in reverse lock order. An active capture may still
         # restore Photos even if the controller lost its connection.

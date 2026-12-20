@@ -4,6 +4,10 @@
 
 ### For households
 
+- Household protection warns you when Photos is running but its restart
+  setting prevents a combined backup. Checking the page leaves Photos
+  running and keeps your last verified receipt available.
+
 - Before preparing a virtual machine, setup shows which computer will change
   and who could be affected. You can cancel before creation. If the target
   changed, setup asks you to check it again.

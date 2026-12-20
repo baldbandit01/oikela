@@ -176,12 +176,12 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	}
 	// A verified receipt describes an earlier capture. It cannot tell us
 	// whether the guest is currently able to take another combined backup.
-	var photosPaused bool
+	var photosBlocked bool
 	switch protection.Control.Status {
-	case "offline", "busy", "stopped", "pending":
-		photosPaused = true
+	case "offline", "busy", "stopped", "pending", "restart-changed", "restart-unknown":
+		photosBlocked = true
 	}
-	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && !photosPaused {
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && !photosBlocked {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	scope, uncertain := view.State.receiptDescription(point)
@@ -189,23 +189,23 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	summary := view.welcomeBackup(now)
 	header := view.completedHeader(summary)
 	if message != "" || protection.Status != "verified" ||
-		protection.Control.Status == "unknown" || photosPaused {
+		protection.Control.Status == "unknown" || photosBlocked {
 		header.Status = "attention"
 	}
 	if view.SaveFailed {
 		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
 	}
 	model := struct {
-		SaveFailed, Uncertain, HasReceipt, FutureCheck, PhotosPaused, ReceiptChanged bool
-		Selection, Age                                                               string
-		Point                                                                        *householdProtection
-		Scope                                                                        string
-		Header                                                                       homeHeader
-		Protection                                                                   *householdProtection
-		CSRF, Error, Verified, Next                                                  string
+		SaveFailed, Uncertain, HasReceipt, FutureCheck, PhotosBlocked, ReceiptChanged bool
+		Selection, Age                                                                string
+		Point                                                                         *householdProtection
+		Scope                                                                         string
+		Header                                                                        homeHeader
+		Protection                                                                    *householdProtection
+		CSRF, Error, Verified, Next                                                   string
 	}{
 		Selection: summary.Selection, Age: summary.Age, ReceiptChanged: r.URL.Query().Get("receipt") == "changed",
-		PhotosPaused: photosPaused, SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
+		PhotosBlocked: photosBlocked, SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
 		Point: point, Scope: scope, Uncertain: uncertain, HasReceipt: summary.Selection != "", FutureCheck: point.VerifiedAt.After(now),
 		Verified: point.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
 	}
