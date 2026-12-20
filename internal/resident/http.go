@@ -380,6 +380,11 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 					renderIdentity(w, mode, csrf, host, err.Error())
 					return
 				}
+				if homeOwner {
+					identity.setRecoveryNotice(w)
+					identity.logoutTo(w, r, "/home/access")
+					return
+				}
 				identity.logoutTo(w, r, "/auth/local?changed=1")
 			default:
 				w.Header().Set("Allow", "GET, POST")

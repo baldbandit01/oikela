@@ -4,6 +4,9 @@
 
 ### For households
 
+- After changing your recovery password from Manage access, you can sign
+  back in there with your usual owner password.
+
 - You can show or hide each domain key and the one-time password on the
   older activation screen. Closing connection details hides the key again.
 

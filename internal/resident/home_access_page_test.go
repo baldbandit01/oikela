@@ -189,3 +189,95 @@ func TestExpiredAccessSettings(t *testing.T) {
 		t.Fatal("unexpected return destination")
 	}
 }
+
+func TestOwnerRecoveryPasswordReturn(t *testing.T) {
+	p, a, link := completedPhotosFixture(t, "example.test", household.Clients{Owner: "123", ControllerID: "client"})
+	const old = "synthetic old password"
+	const next = "synthetic new password"
+	encoded, err := prepareRecoveryVerifier(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(a.controller.dir, "recovery.sha256"), []byte(encoded)); err != nil {
+		t.Fatal(err)
+	}
+	h := handlerWithIdentity(a.controller, p, a, p.listenerHost, "", "csrf", "", nil)
+	login := func() *http.Cookie {
+		w := httptest.NewRecorder()
+		if err := a.signInAs(w, "OIDC", link); err != nil {
+			t.Fatal(err)
+		}
+		return w.Result().Cookies()[0]
+	}
+	owner, other := login(), login()
+	origin := "http://" + p.listenerHost
+	visit := func(path, confirmation string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest("GET", origin+path, nil)
+		if confirmation != "" {
+			form := url.Values{"current": {old}, "password": {next}, "confirm": {confirmation}, "csrf": {"csrf"}}
+			r = httptest.NewRequest("POST", origin+path, strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.Header.Set("Origin", origin)
+		}
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		for _, bad := range []string{"Proxmox", "Administrator access", old, next} {
+			if strings.Contains(w.Body.String(), bad) {
+				t.Fatal("unexpected setup, admin or credential content")
+			}
+		}
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("cacheable response")
+		}
+		return w
+	}
+	if page := visit("/auth/password", "", owner); page.Code != 200 || !strings.Contains(page.Body.String(), "everyday owner password") {
+		t.Fatal("missing owner explanation")
+	}
+	if bad := visit("/auth/password", old, owner); bad.Code != 400 || bad.Header().Get("Location") != "" || bad.Header().Get("Set-Cookie") != "" {
+		t.Fatal("failed change left the form or issued a cookie")
+	}
+	w := visit("/auth/password?next=/proxmox", next, owner)
+	if w.Code != 303 || w.Header().Get("Location") != "/home/access" {
+		t.Fatalf("wrong password return (%d)", w.Code)
+	}
+	var notice *http.Cookie
+	cleared := false
+	for _, c := range w.Result().Cookies() {
+		switch c.Name {
+		case "oikela_session":
+			cleared = c.MaxAge < 0
+		case "oikela_recovery_notice":
+			notice = c
+		}
+	}
+	if !cleared || notice == nil || !notice.HttpOnly || notice.Path != "/home/access" || notice.MaxAge != 60 {
+		t.Fatal("missing sign-out or scoped notice")
+	}
+	saved, err := a.controller.recoveryVerifier()
+	if err != nil || matchesRecoveryPassword(saved, old) || !matchesRecoveryPassword(saved, next) {
+		t.Fatal("unexpected recovery credential")
+	}
+	check := func(success bool, cookies ...*http.Cookie) {
+		t.Helper()
+		got := visit("/home/access?changed=1", "", cookies...)
+		body := got.Body.String()
+		if got.Code != 200 || !strings.Contains(body, "Sign in to manage access") || strings.Contains(body, "Private fixture") || strings.Contains(body, "Your recovery password changed.") != success {
+			t.Fatalf("unexpected signed-out page (%d)", got.Code)
+		}
+	}
+	check(false, other, &http.Cookie{Name: notice.Name, Value: "invalid"})
+	check(true, notice)
+	check(false, owner, notice)
+	check(false)
+	a.setRecoveryNotice(httptest.NewRecorder())
+	a.mu.Lock()
+	expired := a.recoveryNotice.token
+	a.recoveryNotice.expires = time.Now().Add(-time.Minute)
+	a.mu.Unlock()
+	check(false, &http.Cookie{Name: notice.Name, Value: expired})
+}

@@ -37,7 +37,7 @@ with. Copying the address to your phone won’t open the same connection.
 Keep your recovery instructions and a separate way to reach your server.
 If you can’t get back in, [follow the recovery steps](troubleshooting.md#claim-or-setup-was-interrupted).
 
-- To change the controller recovery password, use **Account** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
+- To change the controller recovery password, choose **Manage access → Change recovery password** or open **Account** in controller administration. Enter your current recovery password and save the replacement privately. This signs out all controller sessions. To return to Manage access, use your everyday owner password. It stays the same. **Sign out** ends the current browser session.
 - Use **Account → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.
 - Use **Account → Controller updates** only with a configured and verified release channel. Read the notes and confirm the release there. See [distribution transition](releases.md#distribution-transition) before relying on in-app updates.
 

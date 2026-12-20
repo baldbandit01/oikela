@@ -91,6 +91,7 @@ func (a *identityAccess) changeRecoveryPassword(current, password, confirmation 
 	}
 	a.mu.Lock()
 	clear(a.sessions)
+	a.recoveryNotice = recoveryNotice{}
 	clear(a.flows)
 	a.mu.Unlock()
 	return nil

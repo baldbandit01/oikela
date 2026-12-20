@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Administrator access · Oikela</title>
+  <title>{{if eq .Mode "home-password"}}Change recovery password{{else}}Administrator access{{end}} · Oikela</title>
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/claim.css">
   {{if or (eq .Mode "local") (eq .Mode "local-recovery") (eq .Mode "owner-retry")}}<link rel="stylesheet" href="/direction-d.css">{{end}}
@@ -44,7 +44,7 @@
   </div>
 </main>
 {{else}}
-{{if or (eq .Mode "settings") (eq .Mode "linked" "home-linked") (eq .Mode "password" "home-password")}}
+{{if or (eq .Mode "settings") (eq .Mode "linked" "home-linked") (eq .Mode "password")}}
 {{template "navigation" .Nav}}
 {{else}}
 <header class="claim-header">
@@ -91,6 +91,7 @@
       {{else}}<a class="claim-action" href="/proxmox">Continue to Proxmox</a>{{end}}
     {{else if eq .Mode "password" "home-password"}}
       <h1 id="identity-title">Change recovery password</h1>
+      {{if eq .Mode "home-password"}}<p>Keep the new recovery password somewhere safe. You’ll sign back in with your everyday owner password, which stays the same.</p>{{end}}
       <p>Use at least 16 characters. Changing the password signs you out of all Oikela sessions.</p>
       {{if .Message}}<p class="claim-error" role="alert" tabindex="-1" autofocus>{{.Message}}</p>{{end}}
       <form method="post" action="/auth/password">

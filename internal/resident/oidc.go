@@ -47,11 +47,12 @@ type loginSession struct {
 const setupInactivityTimeout = 45 * time.Minute
 
 type identityAccess struct {
-	mu         sync.Mutex
-	controller *Controller
-	flows      map[string]identityFlow
-	sessions   map[string]loginSession
-	client     *http.Client
+	recoveryNotice recoveryNotice
+	mu             sync.Mutex
+	controller     *Controller
+	flows          map[string]identityFlow
+	sessions       map[string]loginSession
+	client         *http.Client
 }
 
 func newIdentityAccess(c *Controller) *identityAccess {
