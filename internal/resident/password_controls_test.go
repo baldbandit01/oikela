@@ -41,3 +41,18 @@ func TestResumeAndChangePasswordControls(t *testing.T) {
 		})
 	}
 }
+
+func TestReplacementTokenControls(t *testing.T) {
+	for _, guided := range []bool{false, true} {
+		var page strings.Builder
+		view := providerView{State: providerState{EnrollmentPending: true}, Recovery: &enrollmentRecovery{}}
+		if err := providerPage.Execute(&page, map[string]any{"Provider": view, "Guided": guided, "CSRF": "fixture", "Nav": adminNav{}}); err != nil {
+			t.Fatal(err)
+		}
+		checkPasswordControl(t, page.String(), "audit-value", "read-only token")
+		checkPasswordControl(t, page.String(), "workload-value", "workload token")
+		if strings.Contains(page.String(), "reveal-on-focus") {
+			t.Fatal("keyboard focus must not reveal tokens")
+		}
+	}
+}

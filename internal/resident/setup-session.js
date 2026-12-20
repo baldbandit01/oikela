@@ -26,6 +26,13 @@
   let sequence = 0;
   let extending = false;
   function show(text, canContinue, expired) {
+    if (expired) {
+      // A deferred reveal script may still be loading when the session ends.
+      for (const control of main.querySelectorAll("button[data-reveal]")) {
+        control.setAttribute("aria-disabled", "true");
+        control.dispatchEvent(new Event("setup-expired"));
+      }
+    }
     notice.hidden = false;
     resume.hidden = !expired;
     if (message.textContent !== text) message.textContent = text;

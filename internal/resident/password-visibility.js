@@ -6,9 +6,10 @@
     field.spellcheck = false;
     field.autocapitalize = "off";
     field.autocorrect = false;
+    const locked = () => button.getAttribute("aria-disabled") === "true";
     const render = visible => {
       field.type = visible ? "text" : "password";
-      const action = visible ? "Hide" : "Show";
+      const action = locked() ? "Hidden" : visible ? "Hide" : "Show";
       button.textContent = action;
       button.setAttribute("aria-label", action + " " + button.dataset.reveal);
       button.setAttribute("aria-pressed", String(visible));
@@ -16,7 +17,10 @@
     const hide = () => render(false);
     hide();
     button.hidden = false;
-    button.addEventListener("click", () => render(field.type === "password"));
+    button.addEventListener("setup-expired", hide);
+    button.addEventListener("click", () => {
+      if (!locked()) render(field.type === "password");
+    });
     // A blocked submit fires invalid on the field and skips submit.
     field.form.addEventListener("invalid", hide, true);
     field.form.addEventListener("submit", hide);

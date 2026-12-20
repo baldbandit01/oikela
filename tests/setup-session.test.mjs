@@ -21,7 +21,12 @@ function fixture(pathname = "/setup", hasForm = true) {
     setAttribute(name, value) { this[name] = value; },
     append(...elements) { this.children = elements; },
   });
+  const controls = [];
   const main = {
+    querySelectorAll(selector) {
+      assert.equal(selector, "button[data-reveal]");
+      return controls;
+    },
     prepend(node) { notice = node; },
     querySelector(selector) {
       assert.equal(selector, 'input[type="hidden"][name="csrf"]');
@@ -29,7 +34,7 @@ function fixture(pathname = "/setup", hasForm = true) {
     },
   };
   runInNewContext(script, {
-    URLSearchParams, AbortController,
+    URLSearchParams, AbortController, Event,
     setTimeout(fn, delay) {
       assert.ok(delay > 0 && delay < 30000);
       timers.add(fn);
@@ -64,7 +69,7 @@ function fixture(pathname = "/setup", hasForm = true) {
     },
   });
   const [message, button, resume] = notice?.children ?? [];
-  return {timers, document, notice, message, button, resume, pending, events};
+  return {controls, timers, document, notice, message, button, resume, pending, events};
 }
 
 test("explicit continuation ignores an older poll and never submits setup fields", async () => {
@@ -236,4 +241,45 @@ test("reconnection updates the status even when the message still has focus", as
   await pending.shift().reply(2600);
   assert.equal(document.activeElement, message);
   assert.match(message.textContent, /still signed in/);
+});
+
+test("an expired or stale setup masks revealed fields without moving focus or losing input", async () => {
+  const visibility = readFileSync(new URL("../internal/resident/password-visibility.js", import.meta.url), "utf8");
+  for (const reason of ["expired", "stale", "before load"]) {
+    const {controls, pending, document, button, events, resume} = fixture();
+    const form = new EventTarget();
+    const field = {type: "password", value: "synthetic fixture", form};
+    const attrs = {"aria-controls": "fixture"};
+    const reveal = Object.assign(new EventTarget(), {
+      form, dataset: {reveal: "owner password"},
+      getAttribute: key => attrs[key],
+      setAttribute: (key, value) => { attrs[key] = value; },
+    });
+    controls.push(reveal);
+    const click = () => reveal.dispatchEvent(new Event("click"));
+    if (reason === "before load") await pending.shift().reply(0, false, 401);
+    const page = Object.assign(new EventTarget(), {
+      querySelectorAll: () => controls, getElementById: () => field,
+    });
+    runInNewContext(visibility, {document: page, window: new EventTarget()});
+    document.activeElement = field;
+    if (reason !== "before load") {
+      click();
+      await pending.shift().reply(120, true);
+      assert.equal(field.type, "text");
+      if (reason === "expired") events.poll();
+      else button.dispatchEvent(new Event("click"));
+      await pending.shift().reply(0, false, reason === "expired" ? 401 : 403);
+    }
+    assert.equal(resume.hidden, false);
+    assert.equal(field.type, "password");
+    assert.equal(attrs["aria-pressed"], "false");
+    assert.equal(attrs["aria-disabled"], "true");
+    assert.equal(reveal.textContent, "Hidden");
+    assert.equal(attrs["aria-label"], "Hidden owner password");
+    click();
+    assert.equal(field.type, "password");
+    assert.equal(field.value, "synthetic fixture");
+    assert.equal(document.activeElement, field);
+  }
 });

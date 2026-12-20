@@ -69,6 +69,11 @@ assistive technology, viewport, zoom, theme, result and any help given.
   connection warning. The form should stay open. Restore connectivity.
   Confirm that automatic checks only read session status and that the
   warning updates even while focused. Repeat with an expired session.
+- Reveal a password, then expire setup while the tab stays visible.
+  Confirm it is masked, the Show button is announced as unavailable,
+  and the resume link works. In advanced connection recovery, tab into
+  both replacement token fields and check that each needs an explicit
+  Show action. Check that typing, pasting and focus still work.
 - Delay the response to Photos sign-in, installation and protection for
   more than 15 seconds. Check that the status is announced and the next
   link opens Photos progress with a GET. Confirm no second submission.

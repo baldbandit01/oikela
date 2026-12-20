@@ -1,8 +1,3 @@
-for (const field of document.querySelectorAll("input[data-reveal-on-focus]")) {
-  field.addEventListener("focus", () => { field.type = "text"; });
-  field.addEventListener("blur", () => { field.type = "password"; });
-}
-
 const recovery = document.querySelector("#setup-recovery-password code");
 if (recovery) {
   const copy = document.getElementById("copy-recovery");
