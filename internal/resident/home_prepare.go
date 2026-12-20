@@ -301,10 +301,7 @@ func (p *providerControl) serveHomeWelcome(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	summary := view.welcomeBackup(time.Now())
-	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
-	if summary.Attention || view.State.HomeCertificateIssue != "" {
-		header.Status = "attention"
-	}
+	header := view.completedHeader(summary)
 	model := struct {
 		Header                      homeHeader
 		Home                        homeIntent

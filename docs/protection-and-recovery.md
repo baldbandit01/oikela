@@ -2,7 +2,8 @@
 
 ## Check the copy you can recover
 
-Open **Check protection** and look under **Most recent verified backup**.
+Open **Check protection** from Welcome, Photos or Access away from home
+when a warning appears. Look under **Most recent verified backup**.
 The daily schedule shows what Oikela plans to back up. The saved copy
 may be older than your Photos installation. If Photos is missing or
 its coverage is uncertain, keep earlier receipts and your originals.

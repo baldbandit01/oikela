@@ -39,6 +39,16 @@ type welcomeBackup struct {
 	Attention                    bool
 }
 
+// Completed-home pages must never assume that a successful setup still
+// means the latest backup is current.
+func (v providerView) completedHeader(summary welcomeBackup) homeHeader {
+	header := homeHeader{Name: v.State.HomePreparation.Plan.Home.Name, Status: "ready"}
+	if summary.Attention || v.State.HomeCertificateIssue != "" {
+		header.Status = "attention"
+	}
+	return header
+}
+
 func captureAge(elapsed time.Duration) string {
 	if elapsed < time.Minute {
 		return "less than a minute ago"

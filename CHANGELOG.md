@@ -4,6 +4,9 @@
 
 ### For households
 
+- Photos and Access away from home now show the same backup warnings
+  as Welcome and link to the details.
+
 - Check protection now separates what the next backup should include
   from what the saved copy actually covers. If its receipt is incomplete,
   the page warns you and hides unavailable downloads.

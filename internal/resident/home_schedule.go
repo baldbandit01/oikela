@@ -176,10 +176,10 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
-	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
 	scope, uncertain := view.State.receiptDescription(point)
 	now := time.Now()
-	if message != "" || view.welcomeBackup(now).Attention || protection.Status != "verified" ||
+	header := view.completedHeader(view.welcomeBackup(now))
+	if message != "" || protection.Status != "verified" ||
 		protection.Control.Status == "unknown" || protection.Control.Status == "stopped" {
 		header.Status = "attention"
 	}

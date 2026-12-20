@@ -198,3 +198,44 @@ func TestProtectionSeparatesPendingAndSelectedCopy(t *testing.T) {
 		t.Error("missing receipt offered protection or a broken download")
 	}
 }
+
+func TestProtectionHeaderAcrossHomePages(t *testing.T) {
+	p, a, link := completedPhotosFixture(t, "example.test", household.Clients{Owner: "123", ControllerID: "client"})
+	handler := handlerWithIdentity(a.controller, p, a, p.listenerHost, "", "csrf", "", nil)
+	session := httptest.NewRecorder()
+	if err := a.signInAs(session, "OIDC", link); err != nil {
+		t.Fatal(err)
+	}
+	op := p.state.HomePreparation
+	op.Window = captureWindow{op.BackupVerifiedAt.Add(-time.Hour), op.BackupVerifiedAt}
+	for _, tc := range []struct {
+		state string
+		ready bool
+	}{{"fresh", true}, {"expired", false}, {"interrupted", false}, {"running", false}, {"unknown", false}, {"save failed", false}} {
+		t.Run(tc.state, func(t *testing.T) {
+			h := verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
+			p.state.HomeProtection = h
+			switch tc.state {
+			case "expired":
+				h.Window.Start = h.VerifiedAt.Add(-48 * time.Hour)
+			case "interrupted", "running":
+				h.Status = tc.state
+			case "unknown":
+				h.Receipt.SnapshotID = "unconfirmed"
+			case "save failed":
+				p.fatal = context.Canceled
+			}
+			for _, path := range []string{"/setup/welcome", "/home/photos", "/home/remote", "/home/protection"} {
+				req := httptest.NewRequest("GET", "http://"+p.listenerHost+path, nil)
+				req.AddCookie(session.Result().Cookies()[0])
+				w := httptest.NewRecorder()
+				handler.ServeHTTP(w, req)
+				body := w.Body.String()
+				if strings.Contains(body, "Protected &amp; ready") != tc.ready || !strings.Contains(body, "Private fixture") ||
+					(!tc.ready && !strings.Contains(body, "Check protection")) {
+					t.Errorf("%s inconsistent protection status (HTTP %d)", path, w.Code)
+				}
+			}
+		})
+	}
+}

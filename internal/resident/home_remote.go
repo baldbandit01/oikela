@@ -315,7 +315,7 @@ func (p *providerControl) servePrivateRelay(w http.ResponseWriter, r *http.Reque
 		Provider, URL, Review, CSRF, Error string
 		OwnerSession                       bool
 		Operation                          *homeRemoteOperation
-	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Provider: relay.Provider, URL: "https://" + home.Plan.Home.Domain,
+	}{Header: view.completedHeader(view.welcomeBackup(time.Now())), Provider: relay.Provider, URL: "https://" + home.Plan.Home.Domain,
 		Review: review, CSRF: csrf, OwnerSession: method == "OIDC", Operation: view.State.HomeRemote}
 	if err != nil {
 		model.Error = err.Error()

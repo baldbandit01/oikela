@@ -335,7 +335,7 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		Operation                *homePhotosOperation
 		CSRF, Review, URL, Error string
 		OwnerSession, Blocked    bool
-	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
+	}{Header: view.completedHeader(view.welcomeBackup(time.Now())), Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
 	// A failed write requires reconciliation. Suppress stale progress and
 	// fresh consent requests even on the POST that encountered the failure.
@@ -350,6 +350,7 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 			return false
 		}
 		model.Operation, model.Blocked = nil, true
+		model.Header.Status = "attention"
 		model.Error = "Oikela couldn’t save progress. Reopen the controller and check Photos before trying again."
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)

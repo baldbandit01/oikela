@@ -776,6 +776,7 @@
   <main class="dd-main dd-setup">
     <section class="dd-panel">
       <div class="dd-intro"><h1>Photos</h1>{{if .OwnerSession}}<p>Private photo library for {{.Header.Name}}</p>{{else}}<p>Sign in to review Photos or check its progress. Signing in alone won’t install anything.</p>{{end}}</div>
+      {{if and .OwnerSession (eq .Header.Status "attention")}}<p><a href="/home/protection">Check protection</a> to see what your last backup includes.</p>{{end}}
       {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{with .Operation}}
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
@@ -838,6 +839,7 @@
   <main class="dd-main dd-setup">
     <section class="dd-panel">
       <div class="dd-intro"><h1>Access away from home</h1><p>Only devices you enroll can reach your private home through the relay. You still sign in with your household account.</p></div>
+      {{if and .OwnerSession (eq .Header.Status "attention")}}<p><a href="/home/protection">Check protection</a> to see what your last backup includes.</p>{{end}}
       {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{with .Operation}}
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
