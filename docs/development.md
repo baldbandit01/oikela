@@ -11,6 +11,20 @@ Run setup again when the pinned toolchain or modules change. Use the session con
 
 Follow the [review and merge rules](../CONTRIBUTING.md#before-merging).
 
+## Address reservation rehearsal
+
+Run `go test -race -count=50 ./internal/proxmox -run TestReservationRehearsal`
+to exercise #28 against a synthetic address manager. The fixture supplies
+network-specific offers, complete allocation records, a freshness deadline,
+atomic revision checks and lookup by installation operation. It uses the
+product IPv4 selector only on explicit offers. The two simultaneous requests
+read the same revision before either can write.
+
+The rehearsal assumes the manager retains reservations until explicitly
+released. It tests interrupted replies and rechecks ownership before use.
+It provides no router integration, persistent operation record or guarantee
+that a particular manager can enforce those conditions.
+
 ## Product boundary
 
 Ship Go product binaries and decision logic. Python is for development, fixtures, lab automation and release construction. Household installation and operation must not require Oikela Python helpers. Upstream components may have their own dependencies. Keep the historical Python-backed workload rehearsal behind the `oikela_lab` build tag and use matching helpers staged separately. Product releases use the default build. The serial host-key capture helper remains in the release archive. Use verified fresh upstream images. Preserve scoped access and independent recovery.
