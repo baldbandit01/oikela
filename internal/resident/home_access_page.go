@@ -1,8 +1,11 @@
 package resident
 
 import (
+	"errors"
 	"net/http"
 	"time"
+
+	"oikela/internal/household"
 )
 
 // The signed-out page can acknowledge a change once in the browser that
@@ -115,11 +118,18 @@ func (p *providerControl) handleOwnerAccess(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		// No Photos review or installation authorization on this route.
-		if method == "OIDC" || p.confirmHomeOwner(w, r, a, view, link, "") == nil {
+		var err error
+		if method != "OIDC" {
+			err = p.confirmHomeOwner(w, r, a, view, link, "")
+		}
+		if err == nil {
 			http.Redirect(w, r, path, http.StatusSeeOther)
 			return true
 		}
 		model.Error = "We couldn’t sign you in. Check your owner password and make sure your home is online."
+		if errors.Is(err, household.ErrSignInUnavailable) {
+			model.Error = household.ErrSignInUnavailable.Error()
+		}
 	default:
 		w.Header().Set("Allow", "GET, POST")
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

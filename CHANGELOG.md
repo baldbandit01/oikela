@@ -4,6 +4,10 @@
 
 ### For households
 
+- If sign-in is unavailable after a restart, the home page explains how
+  to try again. Oikela also tells you when the sign-in service couldn’t
+  check your password.
+
 - If the Photos setup page expires or your home changes, choose **Review
   Photos again** to see progress without repeating your last request.
 

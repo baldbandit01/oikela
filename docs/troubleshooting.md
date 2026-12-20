@@ -43,12 +43,21 @@ trusted console or enrollment record. For the resume entry points see
 
 ## Household sign-in or an application fails
 
-Check local portal access first, including DNS, the expected HTTPS
-hostname, and the certificate. Use the previously verified independent
-recovery sign-in if the ordinary identity service is unavailable. If one
+After a restart, the home page may open before sign-in is ready. Wait a
+moment and select **Sign in** again. Start from the home page if you were
+partway through signing in. If Oikela says it couldn’t check your password,
+keep the password you chose.
+
+If this continues, open Oikela on the computer you used for setup and
+choose **Use recovery instead** if available. Your recovery password opens
+controller administration. It doesn’t replace your everyday owner password.
+If setup is still in progress, keep the saved installation and ask for help
+before starting over.
+
+If the home page itself won’t open, see [networking](networking.md#verify-household-https).
+If one
 optional application failed, confirm the core home and protection status
 before retrying it from its own operation view. See
-[networking](networking.md#verify-household-https) and
 [Photos setup](household.md#add-photos).
 
 ## Backup or away access cannot be verified

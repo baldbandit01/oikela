@@ -77,6 +77,8 @@ func (p *providerControl) coreOwner(w http.ResponseWriter, r *http.Request, host
 			model.Error = household.ErrLogin.Error()
 			if errors.Is(err, errReusedSetup) {
 				model.Error = errReusedSetup.Error()
+			} else if errors.Is(err, household.ErrSignInUnavailable) {
+				model.Error = "Your setup is saved. Your home couldn’t check your password. Wait a moment and try again with the same password."
 			} else if errors.Is(err, household.ErrPolicy) {
 				model.Error = household.ErrPolicy.Error()
 			}

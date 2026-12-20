@@ -46,6 +46,7 @@ type portalFlow struct {
 	Expires         time.Time
 }
 type portal struct {
+	proofDir    string
 	config      PortalConfig
 	client      *http.Client
 	mu          sync.Mutex
@@ -87,7 +88,7 @@ func ServePortal(ctx context.Context, configPath string) error {
 	if err != nil {
 		return err
 	}
-	p := &portal{config: cfg, client: client, flows: map[string]portalFlow{}, sessions: map[string]time.Time{}, assets: http.StripPrefix("/brand/", http.FileServerFS(assets))}
+	p := &portal{proofDir: "/var/lib/oikela-home-portal", config: cfg, client: client, flows: map[string]portalFlow{}, sessions: map[string]time.Time{}, assets: http.StripPrefix("/brand/", http.FileServerFS(assets))}
 	p.photosReady = func() bool {
 		base := filepath.Dir(configPath)
 		operation, operationErr := os.ReadFile(filepath.Join(base, "operation"))
@@ -140,7 +141,7 @@ func (p *portal) oauth(ctx context.Context) (context.Context, *oidc.Provider, oa
 	ctx = oidc.ClientContext(ctx, p.client)
 	provider, err := oidc.NewProvider(ctx, issuer)
 	if err != nil {
-		return ctx, nil, oauth2.Config{}, fmt.Errorf("household sign-in is temporarily unavailable")
+		return ctx, nil, oauth2.Config{}, fmt.Errorf("Your home is online, but sign-in is unavailable. Wait a moment and try signing in again. If this continues, use recovery on the computer where you set up your home.")
 	}
 	endpoints := provider.Endpoint()
 	var claims struct {
@@ -232,6 +233,7 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := p.begin(w, r); err != nil {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			p.render(w, false, err.Error())
 		}
@@ -241,6 +243,7 @@ func (p *portal) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := p.complete(w, r); err != nil {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusForbidden)
 			p.render(w, false, err.Error())
 		}
@@ -381,7 +384,7 @@ func (p *portal) recordOwnerSource(r *http.Request, now time.Time) {
 	if err != nil || !peer.Is4() || !peer.IsPrivate() || p.relayDevice == nil || !p.relayDevice(peer) {
 		return
 	}
-	const directory = "/var/lib/oikela-home-portal"
+	directory := p.proofDir
 	file, err := os.CreateTemp(directory, ".owner-source-")
 	if err != nil {
 		return
@@ -395,7 +398,7 @@ func (p *portal) recordOwnerSource(r *http.Request, now time.Time) {
 }
 
 func (p *portal) recordOwnerAccess() error {
-	const directory = "/var/lib/oikela-home-portal"
+	directory := p.proofDir
 	file, err := os.CreateTemp(directory, ".owner-")
 	if err != nil {
 		return err

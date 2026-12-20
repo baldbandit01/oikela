@@ -29,6 +29,11 @@ type householdIdentity struct {
 	ProvisioningRetired bool `json:",omitempty"`
 }
 
+func newIdentityBootstrap(domain, activation string, now time.Time) household.IdentityBootstrap {
+	now = now.UTC()
+	return household.IdentityBootstrap{Username: "owner@" + domain, Activation: activation + "Aa9!", ProvisionExpires: now.Add(2 * time.Hour), LoginExpires: now.AddDate(1, 0, 0)}
+}
+
 func (p *providerControl) prepareHomeIdentity(ctx context.Context, workload proxmox.WorkloadPlan, hostKey string, home homeIntent, coreOnly bool) error {
 	address, err := netip.ParsePrefix(workload.Address)
 	if err != nil {
@@ -77,8 +82,7 @@ func (p *providerControl) prepareHomeIdentity(ctx context.Context, workload prox
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		identity = householdIdentity{Domain: home.Domain, Address: address.Addr().String(), Bootstrap: household.IdentityBootstrap{Username: "owner@" + home.Domain, Activation: activation + "Aa9!", ProvisionExpires: now.Add(2 * time.Hour), LoginExpires: now.AddDate(1, 0, 0)}}
+		identity = householdIdentity{Domain: home.Domain, Address: address.Addr().String(), Bootstrap: newIdentityBootstrap(home.Domain, activation, time.Now())}
 		data, err := json.Marshal(identity)
 		if err != nil {
 			return err

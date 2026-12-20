@@ -397,7 +397,9 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 				return
 			}
-			if err := p.confirmHomeOwner(w, r, access, view, link, ""); err != nil {
+			if err := p.confirmHomeOwner(w, r, access, view, link, ""); errors.Is(err, household.ErrSignInUnavailable) {
+				model.Error = household.ErrSignInUnavailable.Error()
+			} else if err != nil {
 				model.Error = "We couldn’t confirm your owner sign-in. Check your owner password and try again. If this continues, check that your home is online."
 			} else {
 				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
@@ -424,6 +426,8 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 			model.Error = "Photos installation didn’t start. Check your owner password and try again. If this continues, check that your home is online."
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 				model.Error = "Authorization ended before installation started. Check your connection and try again."
+			} else if errors.Is(err, household.ErrSignInUnavailable) {
+				model.Error = "Photos installation didn’t start. " + household.ErrSignInUnavailable.Error()
 			} else if errors.Is(err, household.ErrPolicy) {
 				model.Error = "Photos installation didn’t start. Your sign-in settings require additional verification that this page can’t complete."
 			}

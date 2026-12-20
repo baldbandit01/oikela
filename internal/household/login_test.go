@@ -94,7 +94,9 @@ func TestSetupLoginWaitsOnlyForTransientReads(t *testing.T) {
 		want              error
 	}{
 		{"warming up", "GET", 503, 2, false, nil},
-		{"denied", "GET", 403, 1, false, ErrLogin},
+		{"denied", "GET", 403, 1, false, ErrSignInUnavailable},
+		{"service unavailable", "GET", 502, 1, false, ErrSignInUnavailable},
+		{"password denied", "POST", 401, 1, false, ErrLogin},
 		{"no password replay", "POST", 503, 1, false, ErrLogin},
 		{"cancelled", "GET", 503, 1, true, context.Canceled},
 	} {

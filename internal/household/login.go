@@ -20,6 +20,10 @@ type SetupLogin struct {
 	id, session   string
 }
 
+// ErrSignInUnavailable is limited to service reads before the owner
+// password is sent. A denial here says nothing about the password.
+var ErrSignInUnavailable = errors.New("Your home couldn’t check your password. Wait a moment and try again. If this continues, use recovery on your setup computer.")
+
 var ErrLogin = errors.New("Your home could not confirm sign-in. Your setup is saved. Try again with the password you chose.")
 var ErrPolicy = errors.New("Your sign-in service needs another way to verify you. Setup has paused without changing your sign-in settings.")
 
@@ -49,9 +53,15 @@ func (l *SetupLogin) api(ctx context.Context, method, path string, data, out any
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if method == http.MethodGet {
+			return ErrSignInUnavailable
+		}
 		return ErrLogin
 	}
 	defer res.Body.Close()
+	if method == http.MethodGet && (res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden || res.StatusCode >= 500) {
+		return ErrSignInUnavailable
+	}
 	if res.StatusCode != 200 && res.StatusCode != 201 {
 		return ErrLogin
 	}
