@@ -22,6 +22,9 @@
 - If Photos setup takes a while to respond, choose **Check Photos
   progress** to see what happened before trying again.
 
+- Setup hides revealed passwords when it detects an expired session.
+  Tabbing into a replacement token field no longer shows its contents.
+
 - Use **Show** to check what you typed when resuming setup, connecting
   Proxmox, choosing backup storage or changing your recovery password.
   Each field has its own control.

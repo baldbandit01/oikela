@@ -13,7 +13,6 @@
   <link rel="stylesheet" href="/setup.css">
   {{end}}
   {{with .Provider.State.Job}}{{if eq .Status "running"}}<script src="/workload-progress.js" defer></script>{{end}}{{end}}
-  {{if .Provider.Recovery}}<script src="/setup-secrets.js" defer></script>{{end}}
   {{if .Guided}}<script src="/setup-session.js" defer></script>{{end}}
   <script src="/password-visibility.js" defer></script>
 </head>
@@ -133,18 +132,24 @@
         <h3>Attach the recorded permissions</h3>
         <pre class="setup-commands"><code>{{.Provider.Recovery.AssignCommands}}</code></pre>
         <h3>Verify and save the tokens</h3>
-        <p>Copy each <code>value</code> from Proxmox into its matching field. The value is visible while you edit it and masked when you leave the field.</p>
+        <p>Copy each <code>value</code> from Proxmox into its matching field. Token values stay hidden unless you choose Show.</p>
         <form method="post" action="{{$.Provider.SetupPath}}" autocomplete="off">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <fieldset>
             <legend>Read-only identity</legend>
             <label>Token ID <input name="audit_id" value="{{.Provider.Recovery.AuditTokenID}}" readonly></label>
-            <label>Token value <input name="audit_value" type="password" data-reveal-on-focus spellcheck="false" autocomplete="off" required></label>
+            <div class="dd-password">
+              <label>Token value <input id="audit-value" name="audit_value" type="password" spellcheck="false" autocomplete="off" required></label>
+              <button type="button" hidden data-reveal="read-only token" aria-controls="audit-value">Show</button>
+            </div>
           </fieldset>
           <fieldset>
             <legend>Workload identity</legend>
             <label>Token ID <input name="workload_id" value="{{.Provider.Recovery.WorkloadTokenID}}" readonly></label>
-            <label>Token value <input name="workload_value" type="password" data-reveal-on-focus spellcheck="false" autocomplete="off" required></label>
+            <div class="dd-password">
+              <label>Token value <input id="workload-value" name="workload_value" type="password" spellcheck="false" autocomplete="off" required></label>
+              <button type="button" hidden data-reveal="workload token" aria-controls="workload-value">Show</button>
+            </div>
           </fieldset>
           <button class="{{if $.Guided}}dd-button{{end}}" name="action" value="recover-enrollment">Verify and save replacement tokens</button>
         </form>
