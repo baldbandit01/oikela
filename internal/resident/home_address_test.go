@@ -50,6 +50,23 @@ func TestAssignedAddressUsesProviderNameAndIndependentValidation(t *testing.T) {
 	if err := write(replacement); err == nil {
 		t.Fatal("replaced previously enrolled provider")
 	}
+	// A new address with independently valid DNS configuration does not
+	// authorize rewriting an existing household after provider exit.
+	replacement.Domain = "opaque-new.example"
+	replacement.PrivateDNS.Zone = replacement.Domain + "."
+	replacement.ValidationDNS.Zone = replacement.Domain + "."
+	if !replacement.valid() {
+		t.Fatal("invalid replacement fixture")
+	}
+	if err := write(replacement); err == nil {
+		t.Fatal("silently changed the household namespace")
+	}
+	if got, err := loadAssignedHomeAddress(dir); err != nil || got != assignment {
+		t.Fatal("failed migration damaged the original assignment")
+	}
+	if err := write(assignment); err != nil {
+		t.Fatal("original assignment could not resume")
+	}
 	target := proxmox.EnrollmentTarget{Node: "node", VMID: 106, Zone: "localnetwork", Bridge: "vmbr1"}
 	plan := proxmox.WorkloadPlan{Node: target.Node, VMID: target.VMID, Zone: target.Zone, Bridge: target.Bridge, Address: "192.0.2.106/24", Gateway: "192.0.2.1"}
 	p := &providerControl{dir: dir, credentials: &providerCredentials{Target: target}, state: providerState{
