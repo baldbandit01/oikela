@@ -80,17 +80,20 @@ const f = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const { createHash } = require('node:crypto');
 async function run() {
   let token;
-  async function request(path, body, raw=false) {
+  async function send(path, body, method=body ? 'POST' : 'GET') {
     const headers = {};
     if (token) headers.Authorization = 'Bearer ' + token;
     if (body && !(body instanceof FormData)) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(body);
     }
-    const response = await fetch('http://127.0.0.1:2283/api/' + path, {
-      method: body ? 'POST' : 'GET', headers, body,
+    return fetch('http://127.0.0.1:2283/api/' + path, {
+      method, headers, body,
       redirect: 'error', signal: AbortSignal.timeout(15000)
     });
+  }
+  async function request(path, body, raw=false) {
+    const response = await send(path, body);
     if (!response.ok) throw Error(path.split('/')[0] + ' HTTP ' + response.status);
     return raw ? Buffer.from(await response.arrayBuffer()) : response.json();
   }
@@ -118,7 +121,84 @@ async function run() {
   const content = await request('assets/' + f.id + '/original', null, true);
   if (!albums.some(a => a.albumName === 'Garden' && a.id === f.album) ||
       asset.id !== f.id || asset.originalFileName !== 'orchard.png') throw Error('Changed metadata');
-  console.log(JSON.stringify({id:f.id,album:f.album,owner:asset.ownerId,
+  // Use independent, synthetic Immich accounts. Local login deliberately
+  // remains possible so a failed login cannot count as an album denial.
+  const owner = token;
+  const albumPath = 'albums/' + f.album;
+  const originalPath = 'assets/' + f.id + '/original';
+  const viewers = f.viewers;
+  if (f.access) viewers.forEach((v, i) => Object.assign(v, f.access[i]));
+  async function login(viewer) {
+    token = null;
+    const session = await request('auth/login', viewer.credentials);
+    if (!session.accessToken) throw Error('Missing viewer session');
+    return session.accessToken;
+  }
+  async function denied(path) {
+    const response = await send(path);
+    // Immich hides the original with 404. Count it only when the
+    // identical URL still returns the exact bytes to the other viewer.
+    if (response.status === 404 && path === originalPath) {
+      const removed = token;
+      token = viewers[0].session;
+      const control = await request(originalPath, null, true);
+      token = removed;
+      if (!control.equals(content)) throw Error('Missing positive control');
+      return;
+    }
+    // A generic bad request or server error cannot establish denial.
+    if (response.status === 403) return;
+    if (response.status === 400 &&
+        /^Not found or no [\w.:-]+ access$/.test((await response.json()).message)) return;
+    throw Error('Expected denial for ' + path.split('/')[0] + ', got ' + response.status);
+  }
+  async function check(viewer, session, shared) {
+    token = session;
+    const me = await request('users/me');
+    if (me.id !== viewer.id || me.isAdmin !== false) throw Error('Wrong viewer identity');
+    await denied('admin/users');
+    if (shared) {
+      const album = await request(albumPath);
+      const original = await request(originalPath, null, true);
+      if (album.id !== f.album || !original.equals(content)) throw Error('Viewer read failed');
+    } else {
+      await denied(albumPath);
+      await denied(originalPath);
+    }
+  }
+  await request('admin/users');
+  if (f.png) {
+    for (const viewer of viewers) {
+      const user = await request('admin/users', {...viewer.credentials,
+        name:'Fixture viewer', shouldChangePassword:false});
+      viewer.id = user.id;
+    }
+    if (!viewers[0].id || !viewers[1].id || viewers[0].id === viewers[1].id)
+      throw Error('Expected distinct viewers');
+    const share = await send(albumPath + '/users', {
+      albumUsers:viewers.map(v => ({userId:v.id,role:'viewer'}))
+    }, 'PUT');
+    if (!share.ok) throw Error('Could not share fixture album');
+    for (const viewer of viewers) {
+      viewer.session = await login(viewer);
+      await check(viewer, viewer.session, true);
+    }
+    token = owner;
+    const removal = await send(albumPath + '/user/' + viewers[1].id, null, 'DELETE');
+    if (!removal.ok) throw Error('Could not remove viewer');
+  }
+  const membership = (await request(albumPath)).albumUsers;
+  if (!membership.some(m => m.user.id === viewers[0].id && m.role === 'viewer') ||
+      membership.some(m => m.user.id === viewers[1].id)) throw Error('Wrong membership');
+  for (const [index, viewer] of viewers.entries()) {
+    await check(viewer, viewer.session, index === 0);
+    const fresh = await login(viewer);
+    if (fresh === viewer.session) throw Error('Expected a new session');
+    await check(viewer, fresh, index === 0);
+  }
+  // Only the parent test process receives the original sessions for replay.
+  const access = viewers.map(({id,session}) => ({id,session}));
+  process.stdout.write(JSON.stringify({access,id:f.id,album:f.album,owner:asset.ownerId,
     version:[version.major,version.minor,version.patch].join('.'),
     hash:createHash('sha256').update(content).digest('hex')}));
 }
@@ -189,7 +269,10 @@ def main():
     password = secrets.token_urlsafe(32)
     with stack() as source:
         start(source)
-        before = verify(source, {"password": password, "png": PNG})
+        viewers = [{"credentials": {"email": name + "@example.test",
+                                    "password": secrets.token_urlsafe(32) + "Aa9!"}}
+                   for name in ("current", "removed")]
+        before = verify(source, {"password": password, "png": PNG, "viewers": viewers})
         source("stop", "photos")
         source("rm", "-f", "photos")
         expected = schema(source)
@@ -205,7 +288,7 @@ def main():
             raise RuntimeError("Restored extensions or migration history differ")
         library(replacement, files)
         start(replacement)
-        after = verify(replacement, {"password": password, "id": before["id"], "album": before["album"]})
+        after = verify(replacement, {"password": password, "viewers": viewers, **before})
         if before != after or schema(replacement) != expected:
             raise RuntimeError("Changed application data or schema after startup")
         print("Restored owner, album, metadata, original and migration history matched")

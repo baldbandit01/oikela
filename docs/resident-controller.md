@@ -733,10 +733,25 @@ original. The check rejects missing, changed, duplicate, extra, relocated
 and thumbnail-only copies in this single-photo fixture. Unauthenticated
 requests for the original must return 401 or 403 before and after recovery.
 
+The owner shares the album with two synthetic viewers. Both must read the
+same original before the owner removes one viewer. Before capture and after
+restore, the remaining viewer must still see the album and original. The
+removed viewer must lose both. Each check uses the session from before
+removal and a fresh login. Each session must identify the expected user
+and be denied access to the administrator user list. The owner must be
+able to read that list. If Immich returns 404 for the removed viewer’s
+original, the other viewer must immediately read identical bytes from the
+same URL. The drill keeps these synthetic sessions private.
+
+Removing an album viewer leaves the local Immich account active. This is
+deliberate so that a failed login cannot be mistaken for an album permission
+check. Household account revocation and independent sharing links are
+outside this drill.
+
 The database and library travel in memory on one machine. This isolates
 application compatibility. It does not exercise a Kopia receipt, household
-sign-in, phone capture, member denial or physical loss. Never supply household
-data to this test.
+sign-in, phone capture, household revocation or physical loss. Never supply
+household data to this test.
 
 ### Remaining acceptance gates
 
