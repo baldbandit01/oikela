@@ -364,14 +364,6 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 	return view
 }
 
-func eligibleStorage(stores []proxmox.NodeStorage, target proxmox.EnrollmentTarget) []proxmox.NodeStorage {
-	choices := proxmox.RecommendStorage(stores)
-	if !proxmox.HasStorage(choices.Disks, target.DiskStorage) {
-		return nil
-	}
-	return choices.Images
-}
-
 func providerTokenID(token string) (string, string) {
 	id, _, _ := strings.Cut(token, "=")
 	user, _, _ := strings.Cut(id, "!")
@@ -441,12 +433,12 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 		if err != nil {
 			return err
 		}
-		draft.Stores = eligibleStorage(stores, target)
-		draft.ISOs = proxmox.RecommendStorage(stores).ISOs
-		draft.ObservedNetwork = readWorkloadNetwork(ctx, draft.admin, target)
-		if len(draft.Stores) == 0 {
-			return fmt.Errorf("no eligible staging datastore is visible to the supplied audit identity")
+		choices := proxmox.RecommendStorage(stores)
+		if err := choices.CheckSetup(target.DiskStorage, ""); err != nil {
+			return err
 		}
+		draft.Stores, draft.ISOs = choices.Images, choices.ISOs
+		draft.ObservedNetwork = readWorkloadNetwork(ctx, draft.admin, target)
 	} else {
 		draft.Target.Node = ""
 		draft.Nodes, err = draft.admin.OnlineNodes(ctx)
@@ -491,10 +483,11 @@ func loadProviderNode(ctx context.Context, draft *providerDraft, node string) er
 	if err != nil {
 		return err
 	}
-	disks := proxmox.RecommendStorage(stores).Disks
-	if len(disks) == 0 {
-		return fmt.Errorf("this host has no available storage for VM disks")
+	choices := proxmox.RecommendStorage(stores)
+	if err := choices.CheckSetup("", ""); err != nil {
+		return err
 	}
+	disks := choices.Disks
 	networks, err := draft.admin.GuestNetworks(ctx, node)
 	if err != nil {
 		return err
@@ -620,12 +613,11 @@ func (p *providerControl) selectProviderSite(ctx context.Context, form url.Value
 	if err != nil {
 		return err
 	}
-	images := eligibleStorage(stores, target)
-	if len(images) == 0 {
-		return fmt.Errorf("no separate datastore is ready for installer images. Ask your infrastructure owner to enable storage for VM imports")
+	choices := proxmox.RecommendStorage(stores)
+	if err := choices.CheckSetup(target.DiskStorage, ""); err != nil {
+		return err
 	}
-	draft.Stores = images
-	draft.ISOs = proxmox.RecommendStorage(stores).ISOs
+	draft.Stores, draft.ISOs = choices.Images, choices.ISOs
 	draft.ObservedNetwork = readWorkloadNetwork(ctx, draft.admin, target)
 	if err := p.saveConnectionChoices(&providerDraft{Target: target, Create: draft.Create}); err != nil {
 		return err
@@ -671,16 +663,11 @@ func (p *providerControl) enroll(ctx context.Context, form url.Values) error {
 	if err != nil {
 		return err
 	}
-	selected := false
-	for _, store := range eligibleStorage(stores, target) {
-		if store.ID == target.ImageStorage {
-			selected = true
-		}
+	choices := proxmox.RecommendStorage(stores)
+	if err := choices.CheckSetup(target.DiskStorage, target.ImageStorage); err != nil {
+		return err
 	}
-	if !selected {
-		return fmt.Errorf("the selected image staging datastore is no longer eligible")
-	}
-	if target.ISOStorage != "" && !proxmox.HasStorage(proxmox.RecommendStorage(stores).ISOs, target.ISOStorage) {
+	if target.ISOStorage != "" && !proxmox.HasStorage(choices.ISOs, target.ISOStorage) {
 		return fmt.Errorf("the ISO location is no longer available. Choose another location or choose later")
 	}
 	network := workloadNetworkHints(p.dir, target, readWorkloadNetwork(ctx, draft.admin, target))
@@ -726,14 +713,8 @@ func (p *providerControl) completeEnrollment(ctx context.Context, credentials *p
 	if err != nil {
 		return err
 	}
-	found := false
-	for _, store := range visible {
-		if store.ID == target.ImageStorage && store.ImageStaging(1<<30) {
-			found = true
-		}
-	}
-	if !found {
-		return fmt.Errorf("the workload identity cannot see the eligible staging datastore")
+	if err := proxmox.RecommendStorage(visible).CheckSetup(target.DiskStorage, target.ImageStorage); err != nil {
+		return err
 	}
 	data, err := json.Marshal(credentials)
 	if err != nil {
@@ -938,7 +919,7 @@ func (p *providerControl) runVM(form url.Values) error {
 }
 
 func (p *providerControl) executeVMMode(ctx context.Context, review proxmox.WorkloadReview, site *siteReadiness, managed bool) error {
-	if err := p.credentials.recheckSite(ctx, site); err != nil {
+	if err := p.credentials.recheckSite(ctx, site, false); err != nil {
 		return err
 	}
 	var connection proxmox.ManagedHostConnection
@@ -959,7 +940,7 @@ func (p *providerControl) executeVMMode(ctx context.Context, review proxmox.Work
 	}
 	if err := workload.RunNativeVM(ctx, review.Plan, review.Digest, p.dir, func(phase, task, key string) error {
 		if phase == "creating" {
-			if err := p.credentials.recheckSite(ctx, site); err != nil {
+			if err := p.credentials.recheckSite(ctx, site, true); err != nil {
 				return err
 			}
 			if err := workload.CheckVacantVM(ctx, review.Plan.VMID); err != nil {

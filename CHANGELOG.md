@@ -4,6 +4,10 @@
 
 ### For households
 
+- Setup checks storage again before sending the installer and creating the
+  virtual machine. It stops if a location goes offline, runs short of space
+  or no longer allows the files you selected.
+
 - When adding Photos changes your home’s certificate, Oikela checks
   both your home page and sign-in service before continuing. If it can’t
   confirm recovery after a failed change, it tells you what to check.

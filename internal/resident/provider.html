@@ -239,7 +239,7 @@
       {{else}}
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}"><div class="dd-intro"><h1>{{if .Provider.Draft.Target.ImageStorage}}Review how Oikela will prepare your home{{else}}Choose where setup files go{{end}}</h1></div>
         {{if not .Provider.Draft.Target.ImageStorage}}
-        <p>Oikela needs a separate location for the setup files it needs to prepare your home. The choices below came from your hardware.</p>
+        <p>Choose a separate place for the files Oikela uses to set up your home. Oikela will use an existing location without formatting a drive or changing what the location can store.</p>
         <p>The recommended option for each purpose is the compatible location with the most free space.</p>
         <form method="post" action="{{$.Provider.SetupPath}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">

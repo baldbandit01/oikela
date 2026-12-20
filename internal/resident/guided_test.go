@@ -36,7 +36,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		return result
 	}
 	var writes atomic.Int32
-	var inactive, firewallChanged, bridgeMoved atomic.Bool
+	var inactive, firewallChanged, bridgeMoved, imageSpaceUsed atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		var data any
@@ -47,6 +47,9 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			data = json.RawMessage(`[{"node":"home","status":"online"}]`)
 		case r.Method == "GET" && path == "/nodes/home/storage":
 			data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			if imageSpaceUsed.Load() {
+				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":1}]`)
+			}
 		case r.Method == "GET" && path == "/nodes/home/network":
 			// Real PVE hides local bridges from identities without SDN.Use
 			// or SDN.Audit, even when they can read the node itself.
@@ -427,13 +430,18 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("passed results omitted the remaining connectivity boundary")
 		}
 		site := provider.view("", nil).State.SiteReadiness
+		imageSpaceUsed.Store(true)
+		if provider.credentials.recheckSite(t.Context(), site, false) == nil || provider.credentials.recheckSite(t.Context(), site, true) != nil {
+			t.Fatal("incorrect staging capacity before or after verified upload")
+		}
+		imageSpaceUsed.Store(false)
 		bridgeMoved.Store(true)
-		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err == nil {
 			t.Fatal("accepted an address acquired by the Proxmox host since review")
 		}
 		bridgeMoved.Store(false)
 		firewallChanged.Store(true)
-		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err == nil {
 			t.Fatal("workload recheck accepted drift in the host firewall")
 		}
 		post("/setup", form, "/setup#readiness-result")
@@ -442,7 +450,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("a changed firewall retained the previous owner confirmation")
 		}
 		firewallChanged.Store(false)
-		if err := provider.credentials.recheckSite(t.Context(), site); err != nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err != nil {
 			t.Fatalf("recheck rejected an unchanged site: %v", err)
 		}
 		form.Set("reviewed_firewall", changed.Firewall)

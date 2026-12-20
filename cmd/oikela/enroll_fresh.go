@@ -142,8 +142,8 @@ func (p *enrollmentPrompt) plan(ctx context.Context, api *proxmox.Reader, origin
 		return plan, err
 	}
 	storage := proxmox.RecommendStorage(stores)
-	if len(storage.Images) == 0 {
-		return plan, fmt.Errorf("no image staging storage is available on %s. Ask the infrastructure owner to enable an import-only file datastore", plan.Node)
+	if err := storage.CheckSetup("", ""); err != nil {
+		return plan, err
 	}
 	plan.Storage, err = p.chooseStorage("Storage for the controller disk", storage.Disks, false)
 	if err != nil {
