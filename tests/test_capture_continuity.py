@@ -212,7 +212,41 @@ class CaptureContinuity(unittest.TestCase):
         self.assertEqual((self.home / "state").read_text().strip(), "exited")
 
         self.assertIn(CONTAINER, (self.home / ".backup-resume").read_text())
+        self.assertEqual(self.control("status"), [CONTAINER, "none", "offline"])
+        self.write("library/new", "Saturday")
+        read = self.member_fixture()
+        self.assertEqual(read("/new")[0], 503)
+        self.assertEqual(read("/core"), (200, b"original"))
         self.assert_core_after_failure()
+        (self.home / "unavailable").unlink()
+        # A failed guard's record alone cannot authorize an owner start.
+        self.control("start", "a" * 32, success=False)
+        self.assertEqual(read("/new")[0], 503)
+        self.control("confirm-offline")
+        self.assertNotIn("stop -t", (self.home / "events").read_text())
+        _, token, state = self.control("status")
+        self.control("confirm-offline", success=False)
+        self.assertEqual(self.control("status")[1], token)
+        self.assertEqual(state, "stopped")
+        self.control("start", token)
+        self.assertEqual(read("/new", False)[0], 401)
+        self.assertEqual(read("/new"), (200, b"Saturday"))
+        self.assertEqual(self.run_capture()["library/new"], b"Saturday")
+        self.assertFalse((self.home / ".backup-resume").exists())
+
+    def test_confirm_offline_after_recovery(self):
+        self.write("state", "exited")
+        self.assertEqual(self.control("status")[2], "offline")
+        self.write("state", "running")
+        self.control("confirm-offline", success=False)
+        self.assertEqual(self.control("status")[2], "available")
+        self.assertNotIn("stop -t", (self.home / "events").read_text())
+        self.assertFalse((self.home / ".photos-owner-stop").exists())
+
+    def test_unconfirmed_service_state(self):
+        self.write("state", "restarting")
+        self.control("status", success=False)
+        self.assertNotIn("start ", (self.home / "events").read_text())
 
     def control(self, action, token="", success=True):
         source = Path(__file__).parents[1] / "internal/resident/photos_owner.sh"
@@ -230,6 +264,8 @@ class CaptureContinuity(unittest.TestCase):
         with self.start() as worker:
             try:
                 self.wait_for((self.home / "paused").exists)
+                self.assertEqual(self.control("status")[2], "busy")
+                self.control("confirm-offline", success=False)
                 self.control("stop")
                 server, token, state = self.control("status")
                 self.assertEqual((server, state), (CONTAINER, "stopped"))

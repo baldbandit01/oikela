@@ -547,6 +547,13 @@ Use **Start Photos** after the capture ends to restore automatic restart.
 Confirm sign-in and run a fresh backup. A service start does not protect
 new content. See the [owner-stop decision](decisions/adr-photos-owner-stop.md).
 
+If Photos stays off after a backup, reload **Household protection**. If
+you want to restart it, choose **Confirm stop** and then **Start Photos**.
+Confirmation keeps Photos off for everyone until you start it. It requires
+an idle backup and an already stopped service. If the service has recovered
+or someone else has requested a stop, reload to see its current state.
+Open a photo to check your access, then run a fresh backup.
+
 The guest stores the workload, exact container and a fresh stop identifier
 in a private file. A managed stop disables Docker restart and confirms the
 container exited. A later stop invalidates older start forms. An owner

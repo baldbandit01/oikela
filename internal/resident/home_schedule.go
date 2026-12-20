@@ -162,7 +162,7 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		protection.Control = control
 	}
-	if protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
+	if protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" && protection.Control.Status != "offline" {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	model := struct {
