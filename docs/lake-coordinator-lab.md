@@ -17,11 +17,20 @@ pinned Go toolchain and module cache on the development path, run
    the observed task and stopped VM before starting it once. A foreign resource
    blocks continuation. The old callback must refresh and a second retry must
    leave the running guest alone. Expect one upload, create and start per run.
+4. In an eleventh run, keep the original session and hold the successful
+   create response until a second client has advanced to guest verification.
+   The original worker receives the task through the normal provider response
+   path. Both the late callback and a retry from the stale revision must ask
+   for a refresh. Check that the journal stays byte-for-byte identical, the
+   retry makes no provider request or image download, and both clients see
+   the same revision after refreshing.
 
 This tests the native provisioning sequence with an in-memory provider, empty
-image fixture, supplied host key and temporary server files. The other nine
-runs keep the server worker alive. The TLS client uses prepared trust and a
-synthetic bearer principal. No phone, actual provider discovery, SSH login,
+image fixture, supplied host key and temporary server files. Only the missing-response
+case stops the original worker before reconciliation. The TLS clients use
+prepared trust and a synthetic bearer principal. All provider requests must use the original
+fixture grant. The test does not issue real grants or exercise a user-facing
+refresh prompt. No phone, actual provider discovery, SSH login,
 server power loss, multi-writer locking or household claim is qualified.
 Temporary directories and the loopback server are cleaned up by Go tests.
 

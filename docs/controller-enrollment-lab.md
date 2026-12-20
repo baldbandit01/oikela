@@ -8,8 +8,9 @@ and legacy failure cases. For the combined trace use the
 There, run `bash tests/cloud-development.sh research-management` after the
 [development setup](development.md). Read the trace in three parts.
 
-1. [Ten synthetic coordinator checkpoints](lake-coordinator-lab.md) cover
-   client loss and an ambiguous create. The five legacy installer cases
+1. [Synthetic coordinator checkpoints](lake-coordinator-lab.md) cover
+   ten client-loss cases and a separate delayed response after another
+   device resumes. The five legacy installer cases
    deliberately reproduce the missing workstation dependency.
 2. Nine seeded resident cases start at claim and continue through routine
    use. The first client without the fixture CA fails at TLS. With explicitly

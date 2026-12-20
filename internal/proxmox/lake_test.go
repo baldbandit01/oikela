@@ -1,6 +1,7 @@
 package proxmox
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -90,6 +91,7 @@ type lakeProvider struct {
 	dir                   string
 	review                WorkloadReview
 	upload, create, start int
+	requests              int
 	operation, task       string
 	loseResponse          bool
 	onCreate              func()
@@ -98,6 +100,10 @@ type lakeProvider struct {
 func (f *lakeProvider) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Body != nil {
 		defer req.Body.Close()
+	}
+	f.requests++
+	if req.Header.Get("Authorization") != "PVEAPIToken="+rTokenFixture {
+		f.t.Fatal("provider request changed the coordinator grant")
 	}
 	j, err := readLake(f.dir)
 	if err != nil || j.Approval != f.review.Digest {
@@ -215,7 +221,7 @@ func lakeDiscovery(dir string) http.HandlerFunc {
 }
 
 func TestLakeCoordinator(t *testing.T) {
-	for _, loss := range []string{"approved", "verifying-image", "uploading", "waiting-upload", "creating", "accepted-before-response", "waiting-create", "starting", "capturing-host-key", "verifying-guest"} {
+	for _, loss := range []string{"approved", "verifying-image", "uploading", "waiting-upload", "creating", "accepted-before-response", "delayed-create-response", "waiting-create", "starting", "capturing-host-key", "verifying-guest"} {
 		t.Run(loss, func(t *testing.T) {
 			dir, device := t.TempDir(), t.TempDir()
 			_, priv, err := ed25519.GenerateKey(nil)
@@ -243,13 +249,14 @@ func TestLakeCoordinator(t *testing.T) {
 			}
 			server := httptest.NewTLSServer(lakeDiscovery(dir))
 			defer server.Close()
-			discover := func(principal string, want int) lakeView {
+			discoverOn := func(client *http.Client, principal string, want int) lakeView {
+				t.Helper()
 				req, err := http.NewRequest("GET", server.URL, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				req.Header.Set("Authorization", "Bearer "+principal)
-				resp, err := server.Client().Do(req)
+				resp, err := client.Do(req)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -266,6 +273,10 @@ func TestLakeCoordinator(t *testing.T) {
 					}
 				}
 				return view
+			}
+			discover := func(principal string, want int) lakeView {
+				t.Helper()
+				return discoverOn(server.Client(), principal, want)
 			}
 			if err = os.WriteFile(filepath.Join(device, "session"), []byte(owner), 0600); err != nil {
 				t.Fatal(err)
@@ -301,7 +312,12 @@ func TestLakeCoordinator(t *testing.T) {
 			discard("approved")
 			f := &lakeProvider{t: t, dir: dir, review: review, loseResponse: loss == "accepted-before-response", onCreate: func() { discard("accepted-before-response") }}
 			version := 1
+			delayed := loss == "delayed-create-response"
+			sawCreateTask := false
 			progress := func(phase, task, key string) error {
+				if delayed && phase == "waiting-create" && task != "" && task == f.task {
+					sawCreateTask = true
+				}
 				if err := lakeAdvance(dir, owner, version, phase, task, key); err != nil {
 					return err
 				}
@@ -309,13 +325,68 @@ func TestLakeCoordinator(t *testing.T) {
 				discard(phase)
 				return nil
 			}
-			err = f.reader().runNativeVM(t.Context(), p, review.Digest, dir, progress, func(_ context.Context, _ WorkloadPlan, dir string) (*os.File, error) {
-				return os.CreateTemp(dir, "image")
-			}, func(context.Context, WorkloadPlan) (string, error) { return lakeHost, nil })
-			if !lost {
+			// Hold the create response inside RoundTrip, after the provider has
+			// accepted the request. A different device can reconcile while the
+			// original worker is still waiting. No sleeps or concurrent writers.
+			var committed []byte
+			var phoneView lakeView
+			var requestsAtHandoff int
+			if delayed {
+				f.onCreate = func() {
+					laptop := discover(string(session), 200)
+					if laptop.Phase != "creating" || laptop.Revision != version {
+						t.Fatal("missing create intent")
+					}
+					server.Client().CloseIdleConnections()
+					phone := &http.Client{Transport: server.Client().Transport.(*http.Transport).Clone()}
+					defer phone.CloseIdleConnections()
+					discoverOn(phone, "helper", 403)
+					if discoverOn(phone, owner, 200) != laptop {
+						t.Fatal("phone saw different intent")
+					}
+					if err := f.reconcile(owner); err != nil {
+						t.Fatal(err)
+					}
+					phoneView = discoverOn(phone, owner, 200)
+					if phoneView.Operation != laptop.Operation || phoneView.VM != laptop.VM || phoneView.Phase != "verifying-guest" || phoneView.Revision != version+3 {
+						t.Fatal("phone did not advance the existing operation")
+					}
+					var readErr error
+					committed, readErr = os.ReadFile(filepath.Join(dir, "journal"))
+					if readErr != nil {
+						t.Fatal(readErr)
+					}
+					requestsAtHandoff = f.requests
+				}
+			}
+			downloads := 0
+			run := func() error {
+				return f.reader().runNativeVM(t.Context(), p, review.Digest, dir, progress, func(_ context.Context, _ WorkloadPlan, dir string) (*os.File, error) {
+					downloads++
+					return os.CreateTemp(dir, "image")
+				}, func(context.Context, WorkloadPlan) (string, error) { return lakeHost, nil })
+			}
+			err = run()
+			if !delayed && !lost {
 				t.Fatal("checkpoint never reached", err)
 			}
-			if f.loseResponse {
+			switch {
+			case delayed:
+				if !sawCreateTask || !errors.Is(err, errLakeRefresh) || len(committed) == 0 {
+					t.Fatal("late create response did not request a refresh", err)
+				}
+				if retry := run(); !errors.Is(retry, errLakeRefresh) {
+					t.Fatal("stale laptop retry did not request a refresh", retry)
+				}
+				after, readErr := os.ReadFile(filepath.Join(dir, "journal"))
+				if readErr != nil || !bytes.Equal(committed, after) || downloads != 1 || f.requests != requestsAtHandoff {
+					t.Fatal("stale response or retry changed the journal or repeated provider work")
+				}
+				if discover(string(session), 200) != phoneView {
+					t.Fatal("refreshed laptop did not converge on the phone's progress")
+				}
+				t.Log("Delayed create response and stale retry required refresh. Both devices now see one operation.")
+			case f.loseResponse:
 				if err == nil {
 					t.Fatal("expected ambiguous create")
 				}
@@ -336,7 +407,7 @@ func TestLakeCoordinator(t *testing.T) {
 				if f.reconcile(owner) == nil {
 					t.Fatal("stale retry accepted")
 				}
-			} else if err != nil {
+			case err != nil:
 				t.Fatal(err)
 			}
 			got, err := readLake(dir)
