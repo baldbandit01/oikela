@@ -4,6 +4,10 @@
 
 ### For households
 
+- Before preparing a virtual machine, setup shows which computer will change
+  and who could be affected. You can cancel before creation. If the target
+  changed, setup asks you to check it again.
+
 - Oikela now rejects backups labeled as core-only if they also contain
   Photos connection settings or administrator files. Setup stops before
   copying those entries, checks the saved backup and checks it again
