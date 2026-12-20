@@ -681,8 +681,10 @@
           {{end}}
         {{end}}
       </div>
-      <p><a href="/home/protection/recovery-receipt?format=copy">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software. Keep passwords separate.</p>
-      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide">Save just the guide and receipt</a> after each verified backup.</p>
+      {{if .Backup.Selection}}
+      <p><a href="/home/protection/recovery-receipt?format=copy&amp;point={{.Backup.Selection}}">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software. Keep passwords separate.</p>
+      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide&amp;point={{.Backup.Selection}}">Save just the guide and receipt</a> after each verified backup.</p>
+      {{end}}
       <div class="dd-actions"><a href="/home/protection">Check protection</a></div>
     </section>
     <section class="dd-welcome-next" aria-labelledby="settle-in">
@@ -715,9 +717,10 @@
     <section class="dd-panel">
       <div class="dd-intro"><h1>Household protection</h1><p>Daily backups are scheduled for sign-in and home settings{{if .Protection.IncludesPhotos}} and Photos{{end}}.</p></div>
       {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+      {{if .ReceiptChanged}}<p class="dd-alert" role="alert">The selected backup changed before your download started. Review the date and what’s included, then save your copy again.</p>{{end}}
       {{if and .HasReceipt .Point.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
       {{if and (not .SaveFailed) (eq .Protection.Status "interrupted")}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else if not .PhotosPaused}}Retry when ready.{{end}}</p>{{end}}
-      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time.{{end}}</p>{{end}}
+      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time. Until the new copy is checked, recent changes to Photos, sign-in and home settings may be missing.{{end}} You can leave this page and check back later.</p>{{end}}
       {{with .Protection.Control}}{{if .Status}}
         <h2>Photos availability</h2>
         {{if eq .Status "unknown"}}<p role="alert">Could not confirm the Photos controls. Check your connection and reload this page.</p>
@@ -746,6 +749,7 @@
       {{if .HasReceipt}}
       {{if .FutureCheck}}<p class="dd-alert" role="alert">The backup check is dated in the future. Check your home’s clock before relying on these dates.</p>{{end}}
       <h2>Most recent verified backup</h2>
+      {{if .Age}}<p>Capture started <strong>{{.Age}}</strong>.</p>{{end}}
       {{if .Uncertain}}<p class="dd-alert" role="alert">{{.Scope}} Keep any earlier recovery receipts until you verify a new backup.</p>
       {{else}}<p>{{.Scope}}</p>{{end}}
       <p><strong>{{.Point.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
@@ -753,9 +757,9 @@
       <p>This checks the archive. It does not test signing in to restored apps.</p>
       <h2>Keep your recovery receipt current</h2>
       <p>This receipt covers only the backup shown above. If you keep an older receipt, you may lose later changes when you restore.</p>
-      <p><a href="/home/protection/recovery-receipt?format=copy">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software. Keep passwords separate.</p>
-      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide">Save just the guide and receipt</a> after each verified backup.</p>
-      <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a> (JSON only)</p>
+      <p><a href="/home/protection/recovery-receipt?format=copy&amp;point={{.Selection}}">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software. Keep passwords separate.</p>
+      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide&amp;point={{.Selection}}">Save just the guide and receipt</a> after each verified backup.</p>
+      <p><a href="/home/protection/recovery-receipt?point={{.Selection}}">Download recovery receipt</a> (JSON only)</p>
       <details>
         <summary>What else should I keep?</summary>
         <p>Keep your independent recovery password somewhere safe. You also need access to the backup itself.</p>

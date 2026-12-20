@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"oikela/internal/backup"
@@ -185,7 +186,8 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	}
 	scope, uncertain := view.State.receiptDescription(point)
 	now := time.Now()
-	header := view.completedHeader(view.welcomeBackup(now))
+	summary := view.welcomeBackup(now)
+	header := view.completedHeader(summary)
 	if message != "" || protection.Status != "verified" ||
 		protection.Control.Status == "unknown" || photosPaused {
 		header.Status = "attention"
@@ -194,15 +196,17 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
 	}
 	model := struct {
-		SaveFailed, Uncertain, HasReceipt, FutureCheck, PhotosPaused bool
-		Point                                                        *householdProtection
-		Scope                                                        string
-		Header                                                       homeHeader
-		Protection                                                   *householdProtection
-		CSRF, Error, Verified, Next                                  string
+		SaveFailed, Uncertain, HasReceipt, FutureCheck, PhotosPaused, ReceiptChanged bool
+		Selection, Age                                                               string
+		Point                                                                        *householdProtection
+		Scope                                                                        string
+		Header                                                                       homeHeader
+		Protection                                                                   *householdProtection
+		CSRF, Error, Verified, Next                                                  string
 	}{
+		Selection: summary.Selection, Age: summary.Age, ReceiptChanged: r.URL.Query().Get("receipt") == "changed",
 		PhotosPaused: photosPaused, SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
-		Point: point, Scope: scope, Uncertain: uncertain, HasReceipt: point.hasReceipt(), FutureCheck: point.VerifiedAt.After(now),
+		Point: point, Scope: scope, Uncertain: uncertain, HasReceipt: summary.Selection != "", FutureCheck: point.VerifiedAt.After(now),
 		Verified: point.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
 	}
 	if protection.NextAt.After(now) && protection.Status != "running" && !model.FutureCheck {
@@ -228,6 +232,14 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		return
 	}
 	h := view.State.selectedProtection()
+	// Older direct downloads have no point parameter and still request the latest receipt.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	selection, bound := query["point"]
+	if err != nil || (bound && (len(selection) != 1 || selection[0] == "" || !equal(selection[0], view.State.receiptSelection(h)))) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/home/protection?receipt=changed", http.StatusSeeOther)
+		return
+	}
 	receipt, verifiedAt, window := h.Receipt, h.VerifiedAt, h.Window
 	if !h.hasReceipt() {
 		http.NotFound(w, r)
@@ -254,7 +266,7 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		result.MountedDestination = destination.Mount.Path
 		result.RepositoryID = destination.ID
 	}
-	if format := r.URL.Query().Get("format"); format == "guide" || format == "copy" {
+	if format := query.Get("format"); format == "guide" || format == "copy" {
 		profile := view.State.verifiedScope(h)
 		latest := view.State.HomeProtection
 		incomplete := latest != nil && (latest.Status == "running" || latest.Status == "interrupted")

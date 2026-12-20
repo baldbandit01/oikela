@@ -106,7 +106,7 @@ func TestOfflineGuideOnWelcome(t *testing.T) {
 		Home                        homeIntent
 		HomeURL, PhotosURL, Warning string
 		CoreOnly                    bool
-	}{CoreOnly: true}
+	}{CoreOnly: true, Backup: welcomeBackup{Selection: "fixture"}}
 	if err := setupCheckpoint.ExecuteTemplate(&page, "home-welcome", model); err != nil {
 		t.Fatal(err)
 	}

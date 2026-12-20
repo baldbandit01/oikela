@@ -4,6 +4,10 @@
 
 ### For households
 
+- If a new backup finishes before you save the receipt shown on screen,
+  Oikela shows you the updated date and coverage before you download.
+  Household protection also shows how long ago the checked copy began.
+
 - Oikela now rejects backups labeled as core-only if they also contain
   Photos connection settings or administrator files. Setup stops before
   copying those entries, checks the saved backup and checks it again

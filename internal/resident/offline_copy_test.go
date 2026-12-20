@@ -62,7 +62,8 @@ func retainedRecoveryCopy(t *testing.T, dir string, point backup.Receipt) (strin
 	p.state.HomePreparation.Plan.CoreOnly = false
 	p.state.HomeProtection = &householdProtection{Status: "interrupted", VerifiedAt: time.Now(), Receipt: point, Detail: "private fixture", VerifiedProfile: coreWithPhotosArchive}
 	w := httptest.NewRecorder()
-	p.serveRecoveryReceipt(w, httptest.NewRequest("GET", copyURL, nil))
+	url := copyURL + "&point=" + p.state.receiptSelection(p.state.selectedProtection())
+	p.serveRecoveryReceipt(w, httptest.NewRequest("GET", url, nil))
 	return extractRecoveryCopy(t, w, point, true)
 }
 

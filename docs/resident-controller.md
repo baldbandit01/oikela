@@ -617,6 +617,13 @@ independently available in protected storage, along with the owner's recovery
 password. The receipt contains the snapshot identifier, archive SHA-256, and
 verification time. It does not contain a secret or grant repository access.
 
+Welcome and Household protection tie each download link to the backup
+shown on the page. You can save that receipt while the next backup runs.
+If the selected copy or its coverage changes, check the date and contents
+on Household protection before downloading again. Older direct links without
+a selection still request the latest verified receipt. The selection does
+not authorize access or retrieve historical snapshots.
+
 New receipts also bound capture with controller UTC start and end times.
 Changes during that interval may be missing. Later changes are excluded.
 Readback checks the archive, not a working application or current repository

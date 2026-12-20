@@ -1,6 +1,8 @@
 package resident
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -34,9 +36,33 @@ func (s providerState) verifiedScope(h *householdProtection) householdArchivePro
 	return profile
 }
 
+// The link only detects a changed selection. It grants no access and
+// cannot request historical snapshots. Exclude pending attempts so an
+// unchanged receipt stays available through retries and restarts.
+func (s providerState) receiptSelection(h *householdProtection) string {
+	if !h.hasReceipt() {
+		return ""
+	}
+	destination, mount := "", ""
+	if d := s.HomeBackup; d != nil {
+		destination = d.ID
+		if d.Mount != nil {
+			mount = d.Mount.Path
+		}
+	}
+	data, err := json.Marshal([]any{
+		h.Receipt, s.verifiedScope(h), h.VerifiedAt.UTC(),
+		h.Window.Start.UTC(), h.Window.End.UTC(), destination, mount,
+	})
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
 type welcomeBackup struct {
-	Age, Captured, Scope, Notice string
-	Attention                    bool
+	Age, Captured, Scope, Notice, Selection string
+	Attention                               bool
 }
 
 // Completed-home pages must never assume that a successful setup still
@@ -96,6 +122,7 @@ func (v providerView) welcomeBackup(now time.Time) welcomeBackup {
 	if !h.hasReceipt() {
 		return welcomeBackup{Notice: "The backup receipt is incomplete. Check protection before relying on this copy.", Attention: true}
 	}
+	result.Selection = s.receiptSelection(h)
 	photos := s.HomePhotos
 	result.Scope, result.Attention = s.receiptDescription(h)
 	if result.Attention {
