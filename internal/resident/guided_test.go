@@ -36,7 +36,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		return result
 	}
 	var writes atomic.Int32
-	var inactive, firewallChanged atomic.Bool
+	var inactive, firewallChanged, hardwareChanged atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		var data any
@@ -46,7 +46,11 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		case r.Method == "GET" && path == "/nodes":
 			data = json.RawMessage(`[{"node":"home","status":"online"}]`)
 		case r.Method == "GET" && path == "/nodes/home/storage":
-			data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			if hardwareChanged.Load() {
+				data = json.RawMessage(`[{"storage":"new-disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			} else {
+				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			}
 		case r.Method == "GET" && path == "/nodes/home/network":
 			// Real PVE hides local bridges from identities without SDN.Use
 			// or SDN.Audit, even when they can read the node itself.
@@ -54,7 +58,11 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 				data = []map[string]any{}
 				break
 			}
-			data = []map[string]any{{"iface": "vmbr0", "type": "bridge", "active": !inactive.Load(),
+			bridge := "vmbr0"
+			if hardwareChanged.Load() {
+				bridge = "vmbr1"
+			}
+			data = []map[string]any{{"iface": bridge, "type": "bridge", "active": !inactive.Load(),
 				"cidr": "192.0.2.0/24", "gateway": "192.0.2.1"}}
 		case r.Method == "GET" && path == "/nodes/home/firewall/options":
 			data = map[string]any{"digest": "fixture-firewall", "disabled": false}
@@ -259,8 +267,28 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if resumed := send("GET", "/proxmox/setup/connect", nil); resumed.Code != 200 || !strings.Contains(resumed.Body.String(), api.URL) || writes.Load() != 0 {
 			t.Fatal("missing saved connection after restart")
 		}
-		draft = reconnect()
+		hardwareChanged.Store(true)
+		changedDraft := reconnect()
+		changedHardware := provider.view("", nil).Draft
+		if changedHardware.Preferences.DiskStorage != "disks" || changedHardware.Preferences.Bridge != "vmbr0" ||
+			len(changedHardware.Disks) != 1 || changedHardware.Disks[0].ID != "new-disks" ||
+			len(changedHardware.Networks) != 1 || changedHardware.Networks[0].Bridge != "vmbr1" || writes.Load() != 0 {
+			t.Fatal("reconnection did not separate saved preferences from current eligible hardware")
+		}
 		placement := send("GET", "/proxmox/setup/placement", nil)
+		if placement.Code != 200 || strings.Contains(placement.Body.String(), `<option value="disks"`) ||
+			strings.Contains(placement.Body.String(), `<option value="localnetwork/vmbr0"`) {
+			t.Fatal("stale disk or network remained an eligible option")
+		}
+		if rejected := send("POST", "/proxmox/setup/placement", url.Values{
+			"action": {"select-site"}, "csrf": {"fixture"}, "draft": {changedDraft}, "vmid": {"107"},
+			"disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"},
+		}); rejected.Code != 409 || writes.Load() != 0 {
+			t.Fatal("stale placement caused a hardware change")
+		}
+		hardwareChanged.Store(false)
+		draft = reconnect()
+		placement = send("GET", "/proxmox/setup/placement", nil)
 		if !strings.Contains(placement.Body.String(), `required value="107"`) {
 			t.Fatal("saved workload number not restored in placement")
 		}
