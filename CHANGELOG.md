@@ -8,6 +8,9 @@
   **Keep working** with a keyboard, focus follows the result or the link
   to resume. Form controls have clearer outlines in both color themes.
 
+- If **Keep working** stops responding, setup warns you and checks your
+  connection again. Your form stays open without submitting your changes.
+
 - Use **Show** to check what you typed when resuming setup, connecting
   Proxmox, choosing backup storage or changing your recovery password.
   Each field has its own control.

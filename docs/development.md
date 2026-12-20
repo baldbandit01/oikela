@@ -64,6 +64,11 @@ assistive technology, viewport, zoom, theme, result and any help given.
   focus. Activate **Keep working** and test success, a lost connection,
   expiry and a late reply after returning to the form. Check the next Tab
   stop. Repeat after extending the session in another tab.
+- Stall the first session check, then the reply to **Keep working** before
+  and after headers. After 15 seconds of active page time, check for a
+  connection warning. The form should stay open. Restore connectivity.
+  Confirm that automatic checks only read session status and that the
+  warning updates even while focused. Repeat with an expired session.
 - Repeat at 320 CSS pixels and with enlarged text, light and dark themes,
   and forced colors. Check that the five stages, focus outlines and long
   warnings remain visible without clipping, overlap or horizontal scrolling.
