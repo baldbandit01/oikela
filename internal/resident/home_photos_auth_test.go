@@ -75,6 +75,11 @@ func TestPhotosAfterControllerRestart(t *testing.T) {
 		if strings.Contains(w.Body.String(), "never-echo-this") || strings.Contains(w.Body.String(), "auth.example.test") || strings.Contains(w.Header().Get("Location"), "://") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "form-action 'self';") {
 			t.Fatal("unsafe Photos response")
 		}
+		body := w.Body.String()
+		if strings.Contains(body, "data-photos=") && (!strings.Contains(body, `<a hidden data-check-photos href="/home/photos">Check Photos progress</a>`) ||
+			strings.Contains(body, "Installation hasn’t started yet")) {
+			t.Fatal("Photos must offer a read-only status check when submission is uncertain")
+		}
 		return w
 	}
 	for _, tc := range []struct {

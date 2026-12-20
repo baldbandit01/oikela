@@ -19,6 +19,9 @@
 - If **Keep working** stops responding, setup warns you and checks your
   connection again. Your form stays open without submitting your changes.
 
+- If Photos setup takes a while to respond, choose **Check Photos
+  progress** to see what happened before trying again.
+
 - Use **Show** to check what you typed when resuming setup, connecting
   Proxmox, choosing backup storage or changing your recovery password.
   Each field has its own control.

@@ -69,6 +69,11 @@ assistive technology, viewport, zoom, theme, result and any help given.
   connection warning. The form should stay open. Restore connectivity.
   Confirm that automatic checks only read session status and that the
   warning updates even while focused. Repeat with an expired session.
+- Delay the response to Photos sign-in, installation and protection for
+  more than 15 seconds. Check that the status is announced and the next
+  link opens Photos progress with a GET. Confirm no second submission.
+  Check Back after submission and compare the progress page with the saved
+  operation. Repeat with an expired session and verify sign-in is required.
 - Repeat at 320 CSS pixels and with enlarged text, light and dark themes,
   and forced colors. Check that the five stages, focus outlines and long
   warnings remain visible without clipping, overlap or horizontal scrolling.

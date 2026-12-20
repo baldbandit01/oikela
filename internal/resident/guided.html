@@ -789,7 +789,7 @@
         <p>You can leave this page. Return to Photos to check progress.</p>
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a href="/home/photos">Check progress</a></div>
       {{else}}
-        <form class="dd-form" method="post" action="/home/photos" data-photos="{{if not .OwnerSession}}Signing in…{{else if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}Starting the protection check…{{else}}Checking your authorization. Installation hasn’t started yet…{{end}}">
+        <form class="dd-form" method="post" action="/home/photos" data-photos="{{if not .OwnerSession}}Signing in…{{else if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}Starting the protection check…{{else}}Waiting for your home to confirm Photos setup…{{end}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="review" value="{{.Review}}">
           {{if not .OwnerSession}}
@@ -805,6 +805,7 @@
             <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="install">{{if .Operation}}Resume Photos setup{{else}}Authorize Photos installation{{end}}</button></div>
           {{end}}
           <p role="status" aria-live="polite"></p>
+          <a hidden data-check-photos href="/home/photos">Check Photos progress</a>
         </form>
       {{end}}
     </section>
