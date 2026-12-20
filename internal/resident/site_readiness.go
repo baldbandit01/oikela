@@ -152,12 +152,11 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 	if input.Gateway == "" {
 		result.Input.Gateway = hints.Gateway
 	}
-	server, _ := url.Parse(c.Target.Origin)
 	var addressOK bool
 	switch {
 	case !input.Reserved || input.Address == "":
 		add("Reserved address", "Needs attention", "Oikela can’t confirm a reservation for your new home apps. Your hardware connection is saved. Get a reservation from whoever manages your router, then return here to check it.")
-	case input.Address == hints.BridgeAddress || (server != nil && input.Address == server.Hostname()):
+	case visibleProxmoxHostAddress(c.Target.Origin, hints.BridgeAddress, input.Address):
 		add("Reserved address", "Needs attention", "This address belongs to Proxmox. Ask for a separate address for your home apps, then check again.")
 	case (hints.CIDR != "" && hints.CIDR != result.Input.Subnet) || (hints.Gateway != "" && hints.Gateway != result.Input.Gateway):
 		add("Reserved address", "Needs attention", "The network details you entered differ from what Proxmox reports. Ask your network owner to verify the address range and gateway.")
@@ -190,6 +189,17 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 	}
 	result.Ready = storageOK && networkOK && result.Firewall != "" && result.Input.OwnerChecked && addressOK
 	return result
+}
+
+func visibleProxmoxHostAddress(origin, bridgeAddress, address string) bool {
+	if address == "" {
+		return false
+	}
+	if bridgeAddress != "" && address == bridgeAddress {
+		return true
+	}
+	server, err := url.Parse(origin)
+	return err == nil && address == server.Hostname()
 }
 
 func (r *siteReadiness) confirmsJob(plan proxmox.WorkloadPlan) bool {
