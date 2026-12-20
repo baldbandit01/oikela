@@ -186,17 +186,20 @@ async function run() {
       await check(viewer, viewer.session, true);
     }
     token = owner;
+  }
+  if ((f.png && !f.beforeRemoval) || f.removeNow) {
     const removal = await send(albumPath + '/user/' + viewers[1].id, null, 'DELETE');
     if (!removal.ok) throw Error('Could not remove viewer');
   }
   const membership = (await request(albumPath)).albumUsers;
   if (!membership.some(m => m.user.id === viewers[0].id && m.role === 'viewer') ||
-      membership.some(m => m.user.id === viewers[1].id)) throw Error('Wrong membership');
+      membership.some(m => m.user.id === viewers[1].id) !== Boolean(f.beforeRemoval)) throw Error('Wrong membership');
   for (const [index, viewer] of viewers.entries()) {
-    await check(viewer, viewer.session, index === 0);
+    const shared = index === 0 || f.beforeRemoval;
+    await check(viewer, viewer.session, shared);
     const fresh = await login(viewer);
     if (fresh === viewer.session) throw Error('Expected a new session');
-    await check(viewer, fresh, index === 0);
+    await check(viewer, fresh, shared);
   }
   if (f.rename) {
     token = owner;
@@ -310,6 +313,50 @@ def recovered_files(digest, path):
     return dump, files
 
 
+def offline_grants(point, record):
+    """Inspect this one-album fixture without starting the restored application."""
+    expected, path, dump, files = point
+    with stack() as restored:
+        restored(*PG, "pg_restore", *ROLES, "--exit-on-error", "--single-transaction", data=dump)
+        if schema(restored) != expected or original_path(restored, record) != path:
+            raise RuntimeError("Restored schema or original path changed")
+        library(restored, files)
+        check_original(library(restored), path)
+        grants = sql(restored, 'SELECT "albumId", "userId", role FROM public.album_user')
+        sessions = sql(restored, 'SELECT DISTINCT "userId" FROM public.session')
+        if restored("ps", "-a", "-q", "photos").strip():
+            raise RuntimeError("Expected no application container during offline review")
+        return frozenset(tuple(line.split("|")) for line in grants.splitlines()), set(sessions.splitlines())
+
+
+def older_point(auth):
+    # Capture before removal, restart the original source, then actually
+    # remove the viewer there. Neither recovered point serves requests.
+    with stack() as source:
+        start(source)
+        record = verify(source, {**auth, "png": PNG, "beforeRemoval": True})
+        older = capture(source, record)
+        start(source)
+        after = verify(source, {**auth, **record, "removeNow": True})
+        if after != record:
+            raise RuntimeError("Source account, session or album changed during the drill")
+        current = capture(source, after)
+    album = record["album"]
+    first, second = (v["id"] for v in record["access"])
+    retained = {(album, record["owner"], "owner"), (album, first, "viewer")}
+    removed = (album, second, "viewer")
+    # The test knows the two expected outcomes from the source API. The
+    # historical database alone cannot tell us what happened afterwards.
+    new_grants, new_sessions = offline_grants(current, record)
+    old_grants, old_sessions = offline_grants(older, record)
+    if new_grants != retained or old_grants != retained | {removed}:
+        raise RuntimeError("Unexpected membership in the two restored points")
+    if second not in old_sessions or second not in new_sessions:
+        raise RuntimeError("Expected separate local session records in both points")
+    print("Earlier restore contains the removed viewer grant. Later restore excludes it.")
+    print("Both contain local session records. Neither restored app was started.")
+
+
 def main():
     kopia = sys.argv[1:] == ["--kopia"]
     password = secrets.token_urlsafe(32)
@@ -317,6 +364,10 @@ def main():
                                 "password": secrets.token_urlsafe(32) + "Aa9!"}}
                for name in ("current", "removed")]
     auth = {"password": password, "viewers": viewers}
+    if sys.argv[1:] == ["--older-point"]:
+        return older_point(auth)
+    if sys.argv[1:] and not kopia:
+        raise SystemExit("Unknown Photos replay mode")
     renamed = "Garden after recovery"
     # The standalone drill stops after one restore. With Kopia, make a
     # change on the replacement and require it on a second clean restore.

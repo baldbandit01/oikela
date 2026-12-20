@@ -95,6 +95,34 @@ review, and route new policy/mechanism choices to
 This review case does not assert that the owner selected a revocation design
 or that it has been implemented.
 
+### Offline Photos comparison
+
+Use the [application replay prerequisites](resident-controller.md#optional-photos-application-replay)
+on a disposable development host. Run
+`python3 -B tests/lab/photos-replay.py --older-point` separately from the
+post-removal Kopia drill. This mode uses application dumps and libraries.
+
+The source owner shares one album with two synthetic viewers. Both read
+the original before the first capture. After restarting that same source,
+the owner removes one viewer. The source checks the retained viewer and
+the removed viewer with existing sessions and new logins, then captures
+again. The local Immich accounts remain separate from household sign-in.
+
+The test restores each database and library into a separate project.
+Neither restored Photos service starts. With no later history supplied to
+either database, inspect the one album’s grants, the presence of local
+session records and the original. Compare the grant sets against the
+source observations held by the test. The earlier point must contain the
+viewer grant that the later point lacks. Both should contain local session
+records. A stored session row alone cannot establish that a login works.
+
+An intact original and a readable database cannot establish current access.
+If later permission history is missing, record that uncertainty and keep
+the restored service offline pending review. This is a lab precaution.
+The drill does not implement a product control, verify independent links,
+or qualify household identity recovery. The separate personal ownership
+case in [#131](https://github.com/baldbandit01/oikela/issues/131) remains open.
+
 ## Dependency boundary
 
 The added order is replacement/member/Photos capabilities → #70 → household-scale
