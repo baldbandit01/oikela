@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -200,7 +202,8 @@ func fixtureProfileArchive(t *testing.T, id, verifier, skip, marker string, syst
 	for name, value := range extra {
 		entries[name] = value
 	}
-	for name, value := range entries {
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		value := entries[name]
 		if name != skip {
 			if err := writeCaptureEntry(archive, name, []byte(value)); err != nil {
 				t.Fatal(err)
