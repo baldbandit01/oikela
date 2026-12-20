@@ -64,3 +64,28 @@ test("a control cannot reveal a password in a different form", () => {
   assert.equal(button.hidden, true);
   assert.equal(field.type, "password");
 });
+
+test("reopening domain details leaves the secret hidden and the value intact", () => {
+  const form = new EventTarget();
+  const details = Object.assign(new EventTarget(), {open: true});
+  const field = {form, type: "password", value: "fixture", closest: () => details};
+  const attrs = {"aria-controls": "dns-secret"};
+  const button = Object.assign(new EventTarget(), {
+    form, dataset: {reveal: "domain key secret"},
+    getAttribute: key => attrs[key], setAttribute: (key, value) => {attrs[key] = value;},
+  });
+  const document = Object.assign(new EventTarget(), {
+    querySelectorAll: () => [button], getElementById: () => field,
+  });
+  runInNewContext(source, {document, window: new EventTarget()});
+  button.dispatchEvent(new Event("click"));
+  assert.equal(field.type, "text");
+  details.open = false;
+  details.dispatchEvent(new Event("toggle"));
+  details.open = true;
+  details.dispatchEvent(new Event("toggle"));
+  assert.equal(field.type, "password");
+  assert.equal(field.value, "fixture");
+  assert.equal(attrs["aria-label"], "Show domain key secret");
+  assert.equal(attrs["aria-pressed"], "false");
+});

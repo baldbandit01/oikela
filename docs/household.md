@@ -16,6 +16,15 @@ before starting over.
 4. **Prepare.** Use the permanent owner account for the sign-in and access checks. Verify the independent recovery sign-in, then wait for the first backup and restore check. Keep the recovery material somewhere you can reach while the home is down.
 5. **Welcome.** Open the household and verify that the permanent owner can sign in. At this point a core home can be ready without any optional application installed.
 
+If you see a **one-time activation password**, use it only for your first
+sign-in. Your owner password is for everyday use. Save the separate recovery
+password somewhere you can reach if household sign-in stops working. Keep
+the temporary setup password until Oikela finishes checking the first backup.
+
+On advanced domain forms, **Show** reveals only the key beside it. Choose
+**Hide** or close the connection details to mask it again. These keys come
+from your domain provider and are separate from your household passwords.
+
 ## Manage sign-in and operator access
 
 Use the household portal for daily use. Select **Manage Home** to return to

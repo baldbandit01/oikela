@@ -17,6 +17,11 @@
     const hide = () => render(false);
     hide();
     button.hidden = false;
+    // Reopening advanced connection details must require a fresh reveal.
+    const details = field.closest?.("details");
+    if (details) details.addEventListener("toggle", () => {
+      if (!details.open) hide();
+    });
     button.addEventListener("setup-expired", hide);
     button.addEventListener("click", () => {
       if (!locked()) render(field.type === "password");

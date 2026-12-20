@@ -245,6 +245,7 @@
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
   <script src="/setup-session.js" defer></script>
+  <script src="/password-visibility.js" defer></script>
 </head>
 <body class="direction-d">
   {{template "dd-home-header" .Header}}
@@ -310,7 +311,10 @@
                   <label class="dd-choice"><input name="ca_terms_accepted" type="checkbox" value="yes" required> I reviewed and accept the authority’s current terms.</label>
                   <label>Validation DNS server <input name="acme_dns_server" required></label>
                   <label>Delegated validation key name <input name="acme_dns_key" required></label>
-                  <label>Validation key secret <input name="acme_dns_secret" type="password" required autocomplete="off"></label>
+                  <div class="dd-password">
+                    <label class="dd-field">Validation key secret <input id="acme-dns-secret" name="acme_dns_secret" type="password" required autocomplete="off"></label>
+                    <button type="button" hidden data-reveal="certificate validation key secret" aria-controls="acme-dns-secret">Show</button>
+                  </div>
                   <label>Validation resolver IP address (optional) <input name="acme_resolver" spellcheck="false"></label>
                   <button class="dd-button" name="action" value="configure-certificate">Save trusted certificate settings</button>
                 </form>
@@ -332,7 +336,10 @@
                 <details open><summary>Dynamic DNS connection details</summary>
                   <label>Authoritative DNS server <input name="dns_server" {{with .DNS}}value="{{.Server}}"{{end}} required></label>
                   <label>Delegated key name <input name="dns_key_name" {{with .DNS}}value="{{.KeyName}}"{{end}} required></label>
-                  <label>Key secret <input name="dns_secret" type="password" required autocomplete="off"></label>
+                  <div class="dd-password">
+                    <label class="dd-field">Key secret <input id="dns-secret" name="dns_secret" type="password" required autocomplete="off"></label>
+                    <button type="button" hidden data-reveal="domain key secret" aria-controls="dns-secret">Show</button>
+                  </div>
                 </details>
                 <button class="dd-button" name="action" value="verify-domain">Verify domain access</button>
               {{end}}
@@ -554,6 +561,7 @@
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
   <script src="/setup-session.js" defer></script>
+  <script src="/password-visibility.js" defer></script>
 </head>
 <body class="direction-d">
   {{template "dd-home-header" .Header}}
@@ -561,14 +569,18 @@
     {{template "dd-steps" "Prepare"}}
     <div class="dd-columns">
       <section class="dd-panel">
-        <div class="dd-intro"><h1>Activate your owner account</h1><p>Sign in to {{.Home}} with the details below. You’ll choose your permanent password during sign-in.</p></div>
+        <div class="dd-intro"><h1>Activate your owner account</h1><p>Use these details to sign in to {{.Home}} for the first time.</p></div>
         {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+        <p>Use the one-time password only to activate your account. Choose your everyday owner password when you sign in. Later, you’ll save a separate recovery password in case sign-in stops working.</p>
         <dl class="dd-secret">
           <div><dt>Owner sign-in name</dt><dd>{{.Username}}</dd></div>
-          <div><dt>One-time activation password</dt><dd><input aria-label="One-time activation password" type="password" value="{{.Activation}}" readonly autocomplete="off"></dd></div>
         </dl>
-        <details><summary>Show the activation password</summary><p class="dd-secret">{{.Activation}}</p></details>
         <form method="post" action="/setup/owner">
+          <div class="dd-password">
+            <label class="dd-field">One-time activation password <input id="owner-activation" type="password" value="{{.Activation}}" readonly autocomplete="off"></label>
+            <button type="button" hidden data-reveal="one-time activation password" aria-controls="owner-activation">Show</button>
+          </div>
+          <noscript><details><summary>Show the activation password</summary><p class="dd-secret">{{.Activation}}</p></details></noscript>
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <div class="dd-actions"><a href="/setup/prepare">Back</a><button class="dd-button" name="action" value="activate-owner">Activate owner account</button></div>
         </form>

@@ -56,3 +56,35 @@ func TestReplacementTokenControls(t *testing.T) {
 		}
 	}
 }
+
+func TestDomainAndActivationControls(t *testing.T) {
+	render := func(name string, model map[string]any) string {
+		t.Helper()
+		var page strings.Builder
+		model["Header"] = homeHeader{Name: "Example"}
+		if err := setupCheckpoint.ExecuteTemplate(&page, name, model); err != nil {
+			t.Fatal(err)
+		}
+		return page.String()
+	}
+	for _, tc := range []struct {
+		dns       *homeDNSOperation
+		id, label string
+	}{
+		{nil, "dns-secret", "domain key secret"},
+		{&homeDNSOperation{Phase: "checking"}, "dns-secret", "domain key secret"},
+		{&homeDNSOperation{Phase: "verified"}, "acme-dns-secret", "certificate validation key secret"},
+	} {
+		body := render("home-setup", map[string]any{"Home": homeIntent{Domain: "example.test"}, "Saved": true, "DNS": tc.dns})
+		checkPasswordControl(t, body, tc.id, tc.label)
+	}
+	const oneTime = "one-time-fixture"
+	body := render("home-owner", map[string]any{"Activation": oneTime, "Home": "Example"})
+	active := regexp.MustCompile("(?s)<noscript>.*?</noscript>").ReplaceAllString(body, "")
+	if strings.Count(active, oneTime) != 1 || !strings.Contains(active, `src="/password-visibility.js"`) ||
+		!strings.Contains(active, `<input id="owner-activation" type="password" value="`+oneTime+`" readonly autocomplete="off">`) ||
+		!strings.Contains(active, `type="button" hidden data-reveal="one-time activation password" aria-controls="owner-activation"`) ||
+		!strings.Contains(body, "<noscript><details>") || !strings.Contains(active, "everyday owner password") {
+		t.Fatal("expected one masked, non-submitting activation field and a script-free fallback")
+	}
+}

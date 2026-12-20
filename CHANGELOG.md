@@ -4,6 +4,9 @@
 
 ### For households
 
+- You can show or hide each domain key and the one-time password on the
+  older activation screen. Closing connection details hides the key again.
+
 - “Backup current” refers to your last checked copy. If Photos stays off
   after a backup, Household protection guides you through restarting it
   and keeps your previous recovery receipt available.
