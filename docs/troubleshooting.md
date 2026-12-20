@@ -1,8 +1,21 @@
 # Troubleshoot an installation or household
 
+## Where did you get stuck?
+
+| What happened | What to do first |
+| --- | --- |
+| I’m unsure which download to use | [Choose the file for your computer](prerelease.md#download-once). You only need one. |
+| Setup says there’s no stable release | [Start again](prerelease.md#start-setup) and choose **2** for **Experimental**. |
+| The download stopped | Check your connection and free space. Retry the same version. If a file check fails, stop and ask your helper. |
+| I closed the window after setup started | Keep your files. [Resume on the same computer](prerelease-details.md#resume-an-installation) with your helper before approving any more changes. |
+| My home opens but Photos won’t start | [Check your home and backup first](household.md#add-photos). Keep your original photos where they are. |
+
+When asking for help, share the version and the last step you saw.
+Leave out codes, passwords, addresses and personal files.
+
 ## The installer cannot download an archive
 
-Check that the installer was obtained through the approved channel and
+For helpers using a script or an offline kit, check that the installer was obtained through the approved channel and
 matches the expected version and digest. Use the generated release
 launcher. A source template has no archive pin. If GitHub returns 403 or
 404, verify the permanent tag and intended access on a trusted workstation.

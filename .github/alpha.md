@@ -1,7 +1,17 @@
 # Oikela v@VERSION@
 
-Download Setup: [Windows](https://github.com/baldbandit01/oikela/releases/download/v@VERSION@/Oikela-Setup.exe) · [Linux AMD64](https://github.com/baldbandit01/oikela/releases/download/v@VERSION@/oikela-setup-linux-amd64). Compare the executable SHA-256 with the reviewed run before opening it.
+## What changed
 
-Experimental alpha for technical evaluation on disposable Proxmox infrastructure with synthetic data. Use the fictional preview first. Choose Exact version and enter v@VERSION@ to reproduce this build. Experimental follows the newest published alpha. Stable has no release yet. See the linked commit for changes. No production use, automatic experimental updates or migration guarantees.
+@CHANGES@
 
-Verify the release digest and use the matching standalone setup program or existing workstation selector. Keep GitHub credentials off the host. Retain the staged kit, independent backups, credentials and enrollment directory. Resume interrupted enrollment from that directory. Repair a stopped service only with the verified matching @VERSION@ binary and trusted digest. Physical enrollment, real service recovery and household usability still require qualification.
+## Before you start
+
+Use a test server and made-up accounts and files. Keep your original setup computer and your existing backups. You’ll need a prepared Proxmox server and someone who can help you check the download. This alpha won’t automatically upgrade an existing home. Don’t move your real photos or rely on it for recovery.
+
+## Try it
+
+1. Download [Windows Setup](https://github.com/baldbandit01/oikela/releases/download/v@VERSION@/Oikela-Setup.exe) or [Linux Setup](https://github.com/baldbandit01/oikela/releases/download/v@VERSION@/oikela-setup-linux-amd64) for a 64-bit Intel or AMD computer.
+2. Follow the [download guide](https://github.com/baldbandit01/oikela/blob/v@VERSION@/docs/prerelease.md) to check the file. Choose **3** for **Exact version**, enter **v@VERSION@** and press Enter for **No** at the private download question.
+3. Try signing in and finding your first backup. You can leave Photos for later. If you lose your connection, keep the setup folders and [resume safely](https://github.com/baldbandit01/oikela/blob/v@VERSION@/docs/prerelease-details.md#resume-an-installation).
+
+Tell the person who invited you which step was confusing, what you expected, your operating system and **v@VERSION@**. Leave out passwords, codes, addresses and personal files.

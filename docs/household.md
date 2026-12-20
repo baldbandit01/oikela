@@ -1,14 +1,12 @@
-# Operate a household
+# Set up and use your home
 
-This guide describes the development candidate after [controller
-enrollment](install-controller.md). Check [implementation status](status.md)
-for the profiles exercised and their limits. To explore the interface without
-a real household, [run the local preview](operator-preview.md).
+Start here when [Setup](prerelease.md) shows a browser address and a code.
+Use sample files while you try Oikela. You can finish without adding any apps.
 
-The binding [Lake Test](decisions/adr-lake-test.md) requires setup and ordinary
-phone administration without the original installation computer. The tunnel
-instructions below describe the current legacy candidate, which has not yet
-met that requirement; they are not the intended consumer access experience.
+Keep the computer you started with and leave Setup open. If you close it,
+your home can keep running while you lose the connection you need to
+manage it. [Reconnect from the original computer](troubleshooting.md#claim-or-setup-was-interrupted)
+before starting over.
 
 ## Finish household setup
 
@@ -25,16 +23,10 @@ household management. The controller's **Account** area manages controller
 access and recovery. An independently verified recovery sign-in is useful
 when the ordinary household identity service is unavailable.
 
-In this candidate, **Manage Home**, **Set up Photos** and the owner sign-in
-callback use the original workstation's loopback connection. Keep the
-installer tunnel open for management. Closing the installer or shutting down
-that workstation leaves the household services and resident backup scheduler
-running, but removes this browser path. The same link on another device
-addresses that device itself; household sign-in does not establish a route to
-the controller. [Reopen the verified connection](troubleshooting.md#claim-or-setup-was-interrupted)
-to resume management. Keep the independent SSH/console and local recovery
-instructions available separately. A durable management address is still an
-implementation and trust decision; onboarding completion does not prove it.
+Use **Manage Home** and **Set up Photos** on the computer you started
+with. Copying the address to your phone won’t open the same connection.
+Keep your recovery instructions and a separate way to reach your server.
+If you can’t get back in, [follow the recovery steps](troubleshooting.md#claim-or-setup-was-interrupted).
 
 - To change the controller recovery password, use **Account** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
 - Use **Account → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.

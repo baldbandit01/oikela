@@ -20,37 +20,32 @@ never pay for hosting. [Our commitments](docs/product-constitution.md)
 and [product specification](docs/product-specification.md) explain why backup,
 recovery and the freedom to leave belong in the design from day one.
 
-## What you can try today
+## [Download Experimental Alpha](https://github.com/baldbandit01/oikela/releases)
 
-**Oikela is in alpha.** The controller implements guided setup, owner sign-in,
-backup checks and optional Photos. [Results and limits](docs/status.md) describe
-which parts have run together on disposable systems. We still need to prove
-recovery after losing the setup computer, everyday phone administration and
-the full journey with household members.
+**Trying Oikela for the first time?** [Start with the short guide](docs/prerelease.md).
+It shows you which Windows or Linux file to download, how to check it,
+and what to do if setup stops. You don’t need a GitHub account.
 
-- **Explore the interface.** The [developer preview](docs/operator-preview.md)
-  runs fictional scenarios in a browser. You need a Linux x86-64 checkout,
-  [build tools and network access for setup](docs/contributing.md#set-up-and-build),
-  and a free loopback port. No server or household credentials are needed.
-- **Evaluate an installation.** Start with the [verified download steps](docs/prerelease.md)
-  on Windows or Linux AMD64. Choose **Experimental** or an exact alpha.
-  There is no stable release. Enrollment needs a prepared disposable Proxmox
-  site, synthetic data, independent access and the original setup computer.
-  Keep real household data out of this experiment.
+You can try signing in, checking a backup and adding Photos on a prepared
+test server. Keep your setup computer available. Use made-up accounts and
+sample files. Keep your real photos and backups where they are.
+
+If you’re helping someone set up a test home, see the
+[technical download guide](docs/prerelease-details.md) and
+[server instructions](docs/install-controller.md). To explore the screens
+with fictional data, try the [developer preview](docs/operator-preview.md).
 
 ## Find your guide
 
 | If you want to… | Start here |
 | --- | --- |
-| Download and set up a development candidate | [Download and setup](docs/prerelease.md), [site preparation](docs/install-controller.md) and [Operate a household](docs/household.md) |
+| Try Oikela on a test server | [Download and setup](docs/prerelease.md), [site preparation](docs/install-controller.md) and [Operate a household](docs/household.md) |
 | Build, test, or contribute changes | [Build and test](docs/contributing.md) and [contribute](CONTRIBUTING.md) |
 | Evaluate the design, security boundaries, or qualification evidence | [Documentation index](docs/README.md) |
 | Understand release packaging or the distribution transition | [Release maintainer guide](docs/releases.md) |
 
 Track current priorities in [GitHub Issues](https://github.com/baldbandit01/oikela/issues).
-GitHub Releases is the distribution channel. See the
-[qualification limits and staging options](docs/releases.md#distribution-transition)
-before attempting a download or upgrade.
+GitHub Releases is the distribution channel. Read the release notes before changing an existing installation.
 
 See the [changelog](CHANGELOG.md) for user-visible changes and the
 [security guide](SECURITY.md) for private reporting.
