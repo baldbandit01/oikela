@@ -6,12 +6,14 @@ import (
 )
 
 // Isolated #93 experiment. The caller supplies reviewed byte costs and
-// one physical row per known pool, combining all loads on that pool.
+// reviewed pool identities. Repeated views of one planned allocation
+// may share a pool. Growth and reserve are totals for the whole pool.
 // Logical limits still constrain fit but cannot prove independence (#61).
 type libraryEstimate struct {
 	selected, count, perItemIndex, derivatives, staging, churn, recovery uint64
 }
 type capacityLimit struct {
+	pool, allocation      string
 	label                 string
 	free, reserve         uint64
 	dailyGrowth           *uint64
@@ -27,9 +29,13 @@ type capacityFinding struct {
 // Report only limiting resource categories, never inventory paths or members.
 // Use subtraction so large inventories cannot wrap into a passing decision.
 func assessLibrary(e libraryEstimate, limits []capacityLimit, leadDays uint64) capacityFinding {
+	limits, problem := combinePhysicalLimits(limits)
+	if problem != "" {
+		return capacityFinding{unknown: problem}
+	}
 	var result capacityFinding
 	var live, backup, restore bool
-	var primaryPool, separateBackup, sharedBackup bool
+	var primaryPool, separateBackup, sharedBackup, recoveryPool bool
 	for _, limit := range limits {
 		live = live || limit.live
 		backup = backup || limit.backup
@@ -40,6 +46,7 @@ func assessLibrary(e libraryEstimate, limits []capacityLimit, leadDays uint64) c
 		}
 		if limit.physical {
 			primaryPool = primaryPool || limit.live
+			recoveryPool = recoveryPool || limit.restore
 			separateBackup = separateBackup || (limit.backup && !limit.live)
 			sharedBackup = sharedBackup || (limit.backup && limit.live)
 		}
@@ -74,7 +81,7 @@ func assessLibrary(e libraryEstimate, limits []capacityLimit, leadDays uint64) c
 		result.unknown = "missing capacity evidence"
 	} else if sharedBackup && !separateBackup {
 		result.blocked = "backup shares primary pool"
-	} else if (!primaryPool || !separateBackup) && result.unknown == "" {
+	} else if (!primaryPool || !separateBackup || !recoveryPool) && result.unknown == "" {
 		result.unknown = "unconfirmed physical backing"
 	}
 	return result
@@ -87,9 +94,9 @@ func TestLibraryCapacityEvidence(t *testing.T) {
 	limits := []capacityLimit{
 		{label: "provisioned guest", free: HomeDiskGiB << 30, fresh: true, live: true, dailyGrowth: &growth},
 		{label: "usable filesystem", free: 140 * gb, fresh: true, live: true, dailyGrowth: &growth},
-		{label: "physical backing", physical: true, free: 150 * gb, reserve: 10 * gb, fresh: true, live: true, dailyGrowth: &growth},
+		{label: "physical backing", pool: "primary", physical: true, free: 150 * gb, reserve: 10 * gb, fresh: true, live: true, dailyGrowth: &growth},
 		{label: "backup destination", free: 120 * gb, fresh: true, backup: true, dailyGrowth: &growth},
-		{label: "recovery space", free: 130 * gb, fresh: true, restore: true, dailyGrowth: &growth},
+		{label: "recovery space", pool: "replacement", physical: true, free: 130 * gb, fresh: true, restore: true, dailyGrowth: &growth},
 	}
 	check := func(want capacityFinding) {
 		t.Helper()
@@ -109,6 +116,7 @@ func TestLibraryCapacityEvidence(t *testing.T) {
 	estimate = full
 	limits[0].free = 160 * gb
 	check(capacityFinding{unknown: "unconfirmed physical backing"})
+	limits[3].pool = "external"
 	limits[3].physical = true
 	check(capacityFinding{})
 	if got := assessLibrary(estimate, limits[:4], 7); got.unknown == "" {
@@ -136,7 +144,7 @@ func TestLibraryCapacityEvidence(t *testing.T) {
 	limits[2].free = 300 * gb
 	check(capacityFinding{blocked: "backup shares primary pool"})
 	// A supplemental same-pool copy may coexist with an independent one.
-	limits = append(limits, capacityLimit{label: "external disk", physical: true, free: 150 * gb, fresh: true, backup: true, dailyGrowth: &growth})
+	limits = append(limits, capacityLimit{label: "external disk", pool: "external", physical: true, free: 150 * gb, fresh: true, backup: true, dailyGrowth: &growth})
 	check(capacityFinding{})
 	estimate.count = math.MaxUint64
 	check(capacityFinding{blocked: "provisioned guest"})
