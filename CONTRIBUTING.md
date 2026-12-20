@@ -32,7 +32,7 @@ Keep technical details in a linked reference and progress reports in Issues.
 
 Review the final diff against current main, including agent-written source and evidence. Resolve findings. Run full repository verification and all applicable integration, regression, platform, security, recovery and documentation checks. Revalidate after head or base changes. Reuse evidence only for matching revisions, scope and environment. Link exact results, including required external evidence. Explain genuine non-applicability. Any missing, skipped, pending, cancelled or failed required check blocks integration. Never weaken checks to pass.
 
-Honor repository protections and independent review requirements. Eligible assigned agents may merge A/B work autonomously. For C/D satisfy the applicable decisions first. Never impersonate a reviewer. Squash by default, preserving attribution and sign-offs. Retain separate commits when independently valuable. Verify main and linked Issues, then remove the task branch when safe.
+Honor repository protections and [independent review requirements](docs/decisions/adr-authorized-development.md#independent-review-of-assigned-work). Eligible assigned agents may merge A/B work autonomously. For C/D satisfy the applicable decisions first. Never impersonate a reviewer. Squash by default, preserving attribution and sign-offs. Retain separate commits when independently valuable. Verify main and linked Issues, then remove the task branch when safe.
 
 ## Contributions and sign-off
 
