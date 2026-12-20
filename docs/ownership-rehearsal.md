@@ -139,3 +139,7 @@ identify the export after reboot. The tests do not qualify a missing mount
 before capture, a nested mount, root squashing, quota exhaustion, ownership
 mapping on restore, or physical separation. A core capture cannot substitute
 for a verified Photos backup. See [the storage qualification](https://github.com/baldbandit01/oikela/issues/33).
+
+The [Photos pause experiment](engineering/photos-pause.md) measures
+authenticated reads and writes under controlled transfer rates and
+separates the effect of file count from simulated dump size.

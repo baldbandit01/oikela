@@ -1,5 +1,7 @@
 """Synthetic guest. No Docker daemon, household or external network."""
 import hashlib
+import json
+import random
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
@@ -32,6 +34,7 @@ case "$*" in
   "stop -t 20 "*)
     test "$4" = "$(cat container)"
     echo exited >state
+    if test -e measure; then touch stopped; fi
     if test -e ambiguous; then exit 1; fi;;
   "start "*)
     test "$2" = "$(cat container)"
@@ -41,6 +44,7 @@ case "$*" in
   *"pg_dump -U postgres"*)
     if test -e broken; then exit 1; fi
     if test -e stall; then touch paused; while test -e stall; do sleep 0.1; done; fi
+    if test -e measure; then touch dump-start; fi
     if test -f photos.sample; then cat photos.sample; else echo PGDMP; fi;;
   *"pg_dump -U zitadel"*)
     if test -f identity.sample; then cat identity.sample; else echo PGDMP; fi;;
@@ -48,7 +52,8 @@ case "$*" in
     while [[ $1 != pg_restore ]]; do shift; done
     if test -x ./pg_restore; then exec "$@"; fi
     test "$*" = "pg_restore --exit-on-error --file=/dev/null"
-    grep -q PGDMP;;
+    grep -q PGDMP
+    if test -e measure && ! test -e dump-end; then touch dump-end; fi;;
   *) exit 2;;
 esac
 """
@@ -118,6 +123,17 @@ class CaptureContinuity(unittest.TestCase):
             def log_message(self, *args):
                 pass
 
+            def do_POST(self):
+                if self.headers.get("Authorization") != "Bearer synthetic":
+                    self.send_error(401)
+                    return
+                if self.path != "/new" or (home / "state").read_text().strip() != "running":
+                    self.send_error(503)
+                    return
+                (home / "library/new").write_bytes(b"modified")
+                self.send_response(204)
+                self.end_headers()
+
             def do_GET(self):
                 if self.headers.get("Authorization") != "Bearer synthetic":
                     self.send_error(401)
@@ -139,11 +155,11 @@ class CaptureContinuity(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-        def read(path, auth=True):
+        def read(path, auth=True, method="GET"):
             client = HTTPConnection(*server.server_address, timeout=2)
             try:
                 headers = {"Authorization": "Bearer synthetic"} if auth else {}
-                client.request("GET", path, headers=headers)
+                client.request(method, path, headers=headers)
                 response = client.getresponse()
                 return response.status, response.read()
             finally:
@@ -582,3 +598,123 @@ exec /usr/bin/tar "$@" >/dev/full
         self.assertEqual(core["identity/routes.yaml"], b"new config")
         self.assertNotIn("photos.dump", core)
         self.assertNotIn("immich", (self.home / "events").read_text())
+
+    # #66 and #96. The direct sink drains the real guest pipe. Staging
+    # changes the experiment only and must never be counted as protection.
+    def timed_capture(self, read, mode, limit, rate):
+        self.write("library/new", "original")
+        for name in ("stopped", "dump-start", "dump-end"):
+            (self.home / name).unlink(missing_ok=True)
+        staged = mode == "staged"
+        slow = mode != "normal"
+
+        def drain(source, paced, target=None):
+            count = 0
+            digest = hashlib.sha256()
+            start = time.monotonic()
+            while block := source.read(256 * 1024):
+                count += len(block)
+                if count > limit:
+                    raise BufferError("transfer budget exceeded")
+                if target is not None:
+                    target.write(block)
+                digest.update(block)
+                if paced:
+                    remaining = start + count / rate - time.monotonic()
+                    if remaining > 0:
+                        time.sleep(remaining)
+            return count, digest.digest()
+
+        with tempfile.TemporaryFile(dir=self.root) as spool, self.start() as worker:
+            try:
+                self.wait_for(lambda: read("/new")[0] == 503)
+                unavailable = time.monotonic()
+                self.assertEqual(read("/new", method="POST")[0], 503)
+                self.assertEqual(read("/core"), (200, b"original"))
+                count, digest = drain(worker.stdout, slow and not staged, spool if staged else None)
+                self.assertEqual(worker.wait(timeout=12), 0)
+                self.assertEqual(read("/new"), (200, b"original"))
+                first_read = time.monotonic()
+                self.assertEqual(read("/new", method="POST")[0], 204)
+                self.assertEqual(read("/new"), (200, b"modified"))
+                ready = time.monotonic()
+                unix_ready = time.time_ns()
+                if staged:
+                    spool.flush()
+                    os.fsync(spool.fileno())
+                    spool.seek(0)
+                    self.assertEqual(drain(spool, True), (count, digest))
+                    self.assertEqual(read("/new"), (200, b"modified"))
+                end = time.monotonic()
+                stopped, dump_start, dump_end = [
+                    (self.home / name).stat().st_mtime_ns
+                    for name in ("stopped", "dump-start", "dump-end")]
+                self.assertLessEqual(stopped, dump_start)
+                self.assertLessEqual(dump_start, dump_end)
+                return dict(mode=mode, size=count, pause=ready-unavailable,
+                            read=first_read-unavailable, elapsed=end-unavailable,
+                            stop_to_read=(unix_ready-stopped)/1e9-(ready-first_read),
+                            dump=(dump_end-dump_start)/1e9)
+            finally:
+                worker.stdout.close()
+                worker.wait(timeout=12)
+
+    def test_timed_capture_recovery(self):
+        read = self.member_fixture()
+        self.write("measure")
+        self.write("library/payload").write_bytes(random.Random(66).randbytes(2 << 20))
+        self.assertEqual(read("/new", False, "POST")[0], 401)
+        with self.assertRaises(BufferError):
+            self.timed_capture(read, "staged", 65536, 32 << 20)
+        self.assertEqual(read("/new"), (200, b"original"))
+        self.assertFalse((self.home / ".backup-resume").exists())
+        self.assertFalse(list(self.root.glob("oikela-capture.*")))
+        sizes = set()
+        for mode in ("normal", "slow", "staged"):
+            row = self.timed_capture(read, mode, 3 << 20, 32 << 20)
+            self.assertLessEqual(row["read"], row["pause"])
+            if mode == "staged":
+                self.assertGreaterEqual(row["elapsed"] - row["pause"], 2/32)
+            if mode == "slow":
+                self.assertGreaterEqual(row["pause"], 2/32)
+            sizes.add(row["size"])
+        self.assertEqual(len(sizes), 1)
+
+    @unittest.skipUnless(os.getenv("OIKELA_TEST_PAUSE_TRIAL") == "1",
+                         "opt-in local transfer comparison")
+    def test_transfer_trials(self):
+        read = self.member_fixture()
+        self.write("measure")
+        modes = ("normal", "slow", "staged")
+        for mib, files, dump_mib in [(16, 1, 0), (64, 1, 0), (256, 1, 0),
+                                     (16, 1, 32), (16, 4096, 0)]:
+            rng = random.Random(66)
+            paths = []
+            for i in range(files):
+                path = self.home / "library" / f"payload-{i}"
+                paths.append(path)
+                with path.open("wb") as out:
+                    left = (mib << 20) // files
+                    while left:
+                        chunk = min(left, 1 << 20)
+                        out.write(rng.randbytes(chunk))
+                        left -= chunk
+            with (self.home / "photos.sample").open("wb") as out:
+                out.write(b"PGDMP\n")
+                for _ in range(dump_mib):
+                    out.write(rng.randbytes(1 << 20))
+            for run in range(30):
+                sizes = set()
+                for offset in range(3):
+                    mode = modes[(run+offset) % 3]
+                    case = dict(mib=mib, files=files, dump_mib=dump_mib, run=run, mode=mode)
+                    try:
+                        row = self.timed_capture(read, mode, (mib+dump_mib+5) << 20, 128 << 20)
+                        sizes.add(row["size"])
+                        self.assertEqual(len(sizes), 1)
+                    except Exception:
+                        print(json.dumps(dict(case, failed=True)), flush=True)
+                        raise
+                    print(json.dumps({**case, **row}), flush=True)
+            for path in paths:
+                path.unlink()
