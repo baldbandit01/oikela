@@ -146,7 +146,7 @@ func launchIdentityDrill(t *testing.T, master, activation string, dump []byte) *
 
 // Only identity data and client registrations are real in this core archive.
 // Never run a binary, service unit or Compose file from the recovery point.
-func (d *identityDrill) capture(client *backup.Client, master, token, verifier string, clients household.Clients) backup.Receipt {
+func (d *identityDrill) capture(client *backup.Client, master, token, verifier string, clients household.Clients, link identityLink) backup.Receipt {
 	t := d.t
 	t.Helper()
 	dump := d.compose(nil, "exec", "-T", "database", "pg_dump", "-U", "zitadel", "-d", "zitadel", "-Fc", "--no-owner", "--no-privileges")
@@ -164,8 +164,12 @@ func (d *identityDrill) capture(client *backup.Client, master, token, verifier s
 		"controller/" + householdIdentityFile: registration,
 		"controller/recovery.sha256":          []byte(verifier),
 	}
-	for _, name := range []string{"guest/identity/compose.yaml", "guest/identity/routes.yaml", "guest/identity/ca.pem", "guest/identity/tls.pem", "guest/identity/tls.key", "guest/oikela-home-portal/operation", "guest/oikela-home-portal/config.json", "guest/oikela-home-portal/oikela", "guest/oikela-home-portal.service", "controller/" + providerStateFile, "controller/" + providerSecretsFile, "controller/" + oidcSettingsFile, "controller/" + householdCertificateFile, "controller/" + dnsCredentialsFile} {
+	for _, name := range []string{"guest/identity/compose.yaml", "guest/identity/routes.yaml", "guest/identity/ca.pem", "guest/identity/tls.pem", "guest/identity/tls.key", "guest/oikela-home-portal/operation", "guest/oikela-home-portal/config.json", "guest/oikela-home-portal/oikela", "guest/oikela-home-portal.service", "controller/" + providerStateFile, "controller/" + providerSecretsFile, "controller/" + householdCertificateFile, "controller/" + dnsCredentialsFile} {
 		entries[name] = []byte("fixture")
+	}
+	entries["controller/"+oidcSettingsFile], err = json.Marshal(link)
+	if err != nil {
+		t.Fatal(err)
 	}
 	receipt, err := client.Capture(t.Context(), id, "", func(dst io.Writer) error {
 		ar := tar.NewWriter(dst)
@@ -249,7 +253,7 @@ func TestReplacementOwnerSignIn(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = writer.Close() })
-		receipt := src.capture(&writer, master, token, verifier, clients)
+		receipt := src.capture(&writer, master, token, verifier, clients, identityLink{Issuer: drillIssuer, ClientID: clients.ControllerID, Subject: clients.Owner})
 		src.stop()
 		dest := filepath.Join(t.TempDir(), "replacement")
 		if err := RecoverHouseholdArchive(ctx, binding, receipt, dest, filepath.Dir(bin), 64<<20); err != nil {

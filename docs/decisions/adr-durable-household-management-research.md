@@ -290,3 +290,32 @@ availability without sending server identifiers or offering start and stop
 actions to an endpoint that cannot handle them. The original connection
 is still required for those actions. This remains a gap for households
 that lost their only installer device.
+
+### Private controller sign-in across a restored issuer (#23, #70)
+
+The installer uses a native client with no secret. The research HTTPS
+controller uses a confidential client. Integrated owner setup must retain
+the saved client credential when building the controller link. A correct
+password alone cannot establish the owner's session.
+
+For the isolated Linux Compose fixture with the identity images and
+pinned Kopia binary already available, run from the repository root:
+
+```sh
+OIKELA_TEST_IDENTITY_RESTORE=1 go test -tags oikela_management_research \
+  -count=1 -timeout=6m ./internal/resident \
+  -run '^Test(ManagementResearchPrivateExchange|ReplacementOwnerSignIn)$'
+```
+
+The private test registers an HTTPS callback with disposable ZITADEL.
+It checks that omitting the client secret fails at token exchange before
+any owner link or session is issued. The owner can retry with the chosen
+password. The test retires setup, captures the database and controller link
+with Kopia, stops the original issuer, restores into a new directory and
+uses the restored registration to check a fresh owner sign-in.
+
+The fixture supplies the setup session and loads the recovered link into
+an isolated controller. A loopback transport stands in for the guest proxy.
+This test covers the signed identity exchange and recovery of the client
+credential. The full setup handler, guest certificate trust, clean-device
+routing and live replacement acceptance remain separate checks.

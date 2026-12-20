@@ -107,7 +107,7 @@ func (p *providerControl) confirmCoreOwner(w http.ResponseWriter, r *http.Reques
 	if err != nil || addr.Addr().String() != state.Address {
 		return household.ErrLogin
 	}
-	link := identityLink{Issuer: "https://auth." + state.Domain, ClientID: state.Clients.ControllerID, Subject: state.Clients.Owner}
+	link := state.controllerLink()
 	linking := current.Subject == ""
 	if !linking && current != link {
 		return household.ErrLogin
@@ -200,4 +200,10 @@ func (a *identityAccess) finishOwnerLogin(w http.ResponseWriter, r *http.Request
 		return household.ErrLogin
 	}
 	return a.completeIdentity(w, r, r.Host, "", nil, authorize, flow, cb.Query().Get("code"), false)
+}
+
+// Native setup uses an empty secret. A private HTTPS registration uses
+// the saved confidential client for both activation and subsequent sign-ins.
+func (state householdIdentity) controllerLink() identityLink {
+	return identityLink{Issuer: "https://auth." + state.Domain, ClientID: state.Clients.ControllerID, ClientSecret: state.Clients.ControllerSecret, Subject: state.Clients.Owner}
 }

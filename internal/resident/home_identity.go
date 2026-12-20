@@ -277,7 +277,7 @@ func (p *providerControl) serveHomeOwner(w http.ResponseWriter, r *http.Request,
 			http.Error(w, "Invalid owner activation request", http.StatusForbidden)
 			return
 		}
-		link = identityLink{Issuer: "https://auth." + state.Domain, ClientID: state.Clients.ControllerID, ClientSecret: state.Clients.ControllerSecret, Subject: state.Clients.Owner}
+		link = state.controllerLink()
 		if err := access.start(w, r, host, link, true); err == nil {
 			return
 		} else {
