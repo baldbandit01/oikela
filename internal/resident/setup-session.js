@@ -36,22 +36,36 @@
       options.method = "POST";
       options.body = new URLSearchParams({action: "continue", csrf: csrf.value});
     }
+    // A missing reply cannot tell us whether the server accepted continuation.
+    // Bound the response body as well as the request, then resume read-only checks.
+    const controller = new AbortController();
+    options.signal = controller.signal;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error("session check timed out"));
+      }, 15000);
+    });
     try {
-      const response = await fetch("/auth/session-status", options);
+      const response = await Promise.race([fetch("/auth/session-status", options), timeout]);
       if (extend && response.status === 403) {
         show("This page is out of date. Resume setup to check your saved steps. Unsaved changes may need to be entered again.", false, true);
         return;
       }
       if (!response.ok && response.status !== 401) throw new Error();
-      const status = await response.json();
+      const status = await Promise.race([response.json(), timeout]);
       if (request !== sequence) return;
       const minutes = Math.ceil(status.RemainingSeconds / 60);
       if (!Number.isFinite(minutes)) throw new Error();
       if (response.status === 401 || minutes <= 0) {
         show("Your session ended. Saved steps and running tasks are safe. Unsaved changes may need to be entered again.", false, true);
       } else if (minutes > 5) {
-        if (extend) show("You’re still signed in. Your form is open and hasn’t been submitted.", false, false);
-        else notice.hidden = true;
+        if (extend || document.activeElement === button || document.activeElement === message) {
+          show("You’re still signed in. Your form is open and hasn’t been submitted.", false, false);
+        } else {
+          notice.hidden = button.hidden = true;
+        }
       } else {
         const time = minutes === 1 ? "about a minute" : "about " + minutes + " minutes";
         const action = status.CanContinue && csrf;
@@ -61,10 +75,11 @@
         show("Your session ends in " + time + ". " + advice, action, false);
       }
     } catch {
-      if (request === sequence && (extend || !notice.hidden)) {
-        show("We couldn’t confirm your session. Check the connection before continuing.", Boolean(csrf && !button.hidden), false);
+      if (request === sequence) {
+        show("We couldn’t confirm your session. Check your connection and leave this form open. We’ll check again automatically.", Boolean(csrf && !button.hidden), false);
       }
     } finally {
+      clearTimeout(timer);
       if (extend) button.disabled = false;
     }
   }
