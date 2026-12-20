@@ -285,6 +285,13 @@ Connect.
 | Workflow and contracts | Recovery sign-in resumes at `/setup`, which derives the next screen from current state. Read-only discovery and explicit authorization precede identity writes. An existing compatible network stays under the owner's control. The connection review shows observed address hints with their limits. The saved connection opens read-only readiness checks for the owner-managed network. New connections require a passing check before separately reviewed workload planning. |
 | Presentation | Claim accepts a single paste and explains how to keep and use the setup recovery password. Connect leads with permission, discovered hardware and existing network choices. Workload numbers, optional installation storage and exact grants are in details. Single eligible networks and eligible carried-over choices reduce required decisions. Results explain what Oikela checked, what the network owner confirmed and what remains to be tested. |
 
+Temporary Proxmox access ends five minutes after discovery. Oikela can
+still save one late host, ordinary network and disk, or staging selection
+from that screen if it matches the options previously shown. It discards
+temporary credentials and requires fresh discovery and permission review.
+A restart keeps saved preferences and discards the open form's options.
+Unsaved edits, managed network approvals and credentials must be entered again.
+
 The prepared-site path is exercised locally from browser-shaped HTTP forms
 through automatic credential creation, verification and state reopen. The
 fixture provides Proxmox API responses over local TLS. It checks that no
