@@ -24,6 +24,7 @@ func recoverWithInput(ctx context.Context, args []string, inputFile io.Reader) e
 	digest := flags.String("sha256", "", "archive SHA-256 from the independent receipt")
 	cache := flags.String("tool-cache", "", "optional private cache for the verified Kopia executable")
 	mounted := flags.String("mounted-destination", "", "current mount path of the independently held backup drive")
+	scratch := flags.String("archive-scratch", "", "existing private directory for the temporary archive, optionally on another drive")
 	limit := flags.Int64("max-bytes", 0, "reviewed maximum archive size")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -65,5 +66,5 @@ func recoverWithInput(ctx context.Context, args []string, inputFile io.Reader) e
 	if err != nil {
 		return err
 	}
-	return resident.RecoverHouseholdArchive(ctx, binding, backup.Receipt{SnapshotID: *id, SHA256: *digest}, *dest, *cache, *limit)
+	return resident.RecoverHouseholdArchiveWithScratch(ctx, binding, backup.Receipt{SnapshotID: *id, SHA256: *digest}, *dest, *cache, *scratch, *limit)
 }

@@ -600,8 +600,16 @@ oikela recover-household \
 ```
 
 The private JSON binding uses `URL`, `Fingerprint`, `Username`, `Hostname`,
-and `Password`. Supply an existing private parent directory with enough space for
-both the downloaded archive and the extracted contents. The command uses a
+and `Password`. Supply an existing private parent directory for the output.
+By default it must hold the temporary archive and extracted tree together.
+If only the extracted files fit, add `--archive-scratch /private/directory`
+on a separate trusted drive with room for the full download. Use an existing
+directory owned by the recovery user with permissions `0700`. Confirm the
+drive is mounted and separate before starting. Two paths can share storage.
+Never stage on the original media or the only backup. The archive contains
+sensitive data. Use encrypted storage that supports unlinking open files.
+
+The command uses a
 fresh repository client, accepts only the pinned TLS certificate and delegated
 account, and verifies the exact archive before extraction. The command normally
 fetches the pinned Kopia tool. An operator can pre-position the verified
@@ -610,6 +618,23 @@ and pass `--tool-cache`. Oikela checks the binary's compiled-in digest in both
 cases. Backup contents include private provider and application data and should
 be handled as credentials. The command stages material privately and publishes
 only to a new directory. Backed-up provider records remain inert.
+
+The receipt has no size inventory. `--max-bytes` limits the download and
+does not reserve free space. After matching the receipt, recovery scans
+the archive before extraction. It estimates file data rounded up per
+allocation unit and counts files and directories, including implicit
+parents, when the target reports an inode pool. A shortage stops extraction.
+The command checks the archive digest again as it extracts. Only the
+temporary archive goes to the optional drive. Its directory entry is removed
+before writing, and closing the file releases its space on local Linux
+filesystems. A retry downloads the full archive again.
+
+Allow additional target capacity for repository tools, caches, directory
+metadata, concurrent writes and quotas. The file index also uses memory
+proportional to the number and length of distinct paths. Measure database
+replay, index rebuild and normal working space separately before starting
+applications. None of these costs can be inferred from the receipt.
+Moving the archive cannot solve a shortage for the extracted files alone.
 
 If you interrupt recovery, wait for the command to exit and check the
 requested output path. Oikela checks for cancellation between archive reads

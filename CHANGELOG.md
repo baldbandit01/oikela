@@ -4,6 +4,9 @@
 
 ### For households
 
+- Recovery can use a separate drive for the temporary backup copy. It
+  checks the destination for space and file limits before unpacking.
+
 - Stopping recovery while Oikela unpacks or checks your backup now
   stops the operation before it publishes the recovery folder, provided
   the interruption arrives before the final rename check.

@@ -3,7 +3,9 @@ package resident
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -50,6 +52,7 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 	const path = "guest/library/large.jpg"
 	payload := strings.Repeat("x", 256<<10)
 	data := fixtureProfileArchive(t, "abcdef0123456789abcdef01", verifier, "", string(coreWithPhotosArchive)+"\n", false, map[string]string{path: payload})
+	digest := fmt.Sprintf("%x", sha256.Sum256(data))
 	for _, tc := range []struct {
 		name string
 		pass int
@@ -63,7 +66,7 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			src := &interruptedArchive{Reader: bytes.NewReader(data), interruptPass: tc.pass, lastBlock: tc.last, interrupt: cancel}
-			err := publishRecovery(ctx, src, t.TempDir(), dest)
+			err := publishRecovery(ctx, src, t.TempDir(), dest, digest)
 			if src.interrupt != nil {
 				t.Fatal("interruption point not exercised")
 			}
@@ -76,14 +79,14 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 			if _, err := os.Lstat(dest); !os.IsNotExist(err) {
 				t.Fatal("published interrupted output")
 			}
-			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); err != nil {
+			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest, digest); err != nil {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(filepath.Join(dest, path))
 			if err != nil || string(got) != payload {
 				t.Fatal("retry lost original")
 			}
-			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); !errors.Is(err, os.ErrExist) {
+			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest, digest); !errors.Is(err, os.ErrExist) {
 				t.Fatalf("repeat publication: %v", err)
 			}
 		})

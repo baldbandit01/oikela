@@ -212,7 +212,17 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 		t.Helper()
 		root := t.TempDir()
 		destination := filepath.Join(root, "replacement")
-		err := RecoverHouseholdArchive(ctx, binding, receipt, destination, filepath.Dir(binary), maxBytes)
+		archiveDir := t.TempDir()
+		if err := os.Chmod(archiveDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		err := RecoverHouseholdArchiveWithScratch(ctx, binding, receipt, destination, filepath.Dir(binary), archiveDir, maxBytes)
+		if entries, readErr := os.ReadDir(archiveDir); readErr != nil || len(entries) != 0 {
+			t.Fatal("scratch contains private archive material")
+		}
+		if entries, readErr := os.ReadDir(root); readErr != nil || len(entries) > 0 && (len(entries) != 1 || entries[0].Name() != "replacement") {
+			t.Fatal("staging material retained on target")
+		}
 		if want == "" {
 			if err != nil {
 				t.Fatal(err)
