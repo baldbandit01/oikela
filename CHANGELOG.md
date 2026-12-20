@@ -11,6 +11,8 @@
 
 ### Other changes
 
+- Rehearse a data-only Photos exit with synthetic originals, captions and albums. Check the copy offline without granting access or changing the source.
+
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 
 - Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.

@@ -114,3 +114,49 @@ when several people are unavailable. Neither option implies access to
 personal content. Factor recovery, transfer rights, independent history
 custody and review of conflicting restores remain decisions under #62 and
 #63. This rehearsal adopts no role policy or persisted format.
+
+## Data-only exit from Photos
+
+For [#45](https://github.com/baldbandit01/oikela/issues/45), keep the
+data-only question separate from continued use of the application. A private
+copy can still be readable after the household stops running Oikela. It
+doesn't let anyone sign in to Photos.
+
+Run the Linux fixture with the PostgreSQL setting above and Python 3.10+
+with its standard SQLite module. Check that the test ran without a skip.
+
+```sh
+go test -race -count=1 -v ./internal/resident -run '^TestPhotosDataExit$'
+```
+
+The [source fixture](../internal/resident/photo_exit_linux_test.go) uses
+invented PostgreSQL tables and three generated PNGs. The owner has two
+originals with the same filename. A third photo belongs to another person
+and appears in a shared album. The test selects the owner's rows, copies
+their originals, checks the catalog again and stops PostgreSQL.
+
+A [separate Python process](../internal/resident/testdata/read_photo_exit.py)
+reads a private local folder and builds a new SQLite file. The test models
+review by matching the catalog and disclosure to a previously saved digest.
+That check cannot authenticate a person or prove anyone read the disclosure.
+The reader accepts only these fixtures. Keep the copy private because anyone
+who can read it can keep the images.
+
+| Question | Expected result |
+|---|---|
+| What survives? | Both originals retain their bytes despite matching names. Captions retain quotes, line breaks and accents. Three album entries refer to the two images. |
+| What stays behind? | The borrowed image, accounts, permissions, private tokens and links. Owner and former sharing labels are descriptive only. The model omits edits and album sharing rules. |
+| What stops import? | Missing review, changed disclosure, conflicting ownership, active sharing or a damaged second image. No partial destination remains. A corrected retry succeeds. A second import leaves the existing file unchanged. |
+| Can the copy stand alone? | Move the transfer folder aside, open SQLite read-only in a fresh process and decode both returned PNGs in Go. Compare external digests and all album entries, then recheck all three source originals. |
+
+This is a same-author experiment. It provides no independent-builder evidence
+for #132, native Immich export, supported migration path, encryption or human
+review. The data model covers photos with album entries only. No live
+permissions are granted or revoked.
+
+For continuing use after detachment, first establish an owner-controlled
+sign-in path on a disposable copy. With the old controller and issuer
+unavailable, check fresh owner administration, member access to the intended
+library only, denial for a removed member and recovery without Oikela.
+Retain the source throughout. These checks remain open under #42, #43 and
+#45. A readable export alone cannot justify detachment or source retirement.
