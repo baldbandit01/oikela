@@ -148,3 +148,65 @@ Keep full verification. Compare a stable file layout against this tar
 baseline before relying on a small edit or deletion to bound transfer.
 These observations cover a single deterministic file distribution and
 operation order. They do not predict household recovery times.
+
+## Comparing individual files with the archive
+
+Run both sequences from the repository root. Use the same Kopia binary and
+space allowance as above. Check that neither test skipped.
+
+```sh
+OIKELA_TEST_DISK_COST=1 OIKELA_TEST_FILE_COST=1 \
+  go test -count=1 -timeout=8m -v ./internal/resident \
+  -run '^Test(DiskCaptureCost|FileCaptureCost)$'
+```
+
+The two fixtures generate identical payloads in separate temporary directories
+and use independent loopback repositories. Before each capture, read the
+stable source and record each filename and SHA-256 digest outside Kopia. This
+extra read warms the OS cache and is excluded from the measured intervals.
+The archive path checks each entry on readback and checks the full archive
+digest again from a fresh client. The file experiment asks Kopia to hash
+every file, then restores the returned root object to a new directory using
+a fresh client. It checks all restored filenames and contents against the
+independent inventory. File capture timing excludes that separate restore.
+Compare bytes and coverage across layouts. The timing intervals cover
+different work.
+
+After deletion, overwrite a remaining file with different bytes and restore
+its modification time. Confirm the size and time stayed equal. For this
+one edit also try the default directory snapshot before forcing all hashes.
+Only this control may report a rejected stale result. The recovered inventory
+must then match the precise previous inventory. Missing, duplicate, extra or
+incorrect entries fail verification. The experiment covers flat regular
+files with no concurrent writes. It does not check owner, mode, timestamps,
+database consistency, application access or the guest pause.
+
+### Paired run on the same 140 MB workload
+
+Encrypted bytes sent over loopback for capture, including connection and
+inventory traffic, rounded to the nearest 0.001 MB. The archive column
+includes its built-in readback. The files column uses full hashing.
+Fresh recovery traffic is separate in both cases.
+
+| Change | Archive sent (MB) | Files sent (MB) | Archive object growth (MB) | Files object growth (MB) |
+| --- | ---: | ---: | ---: | ---: |
+| Seed | 140.982 | 140.556 | 140.686 | 140.141 |
+| Unchanged | 0.028 | 0.094 | 0.005 | 0.004 |
+| Ten small edits | 21.270 | 0.955 | 21.202 | 0.726 |
+| One large file edited | 7.983 | 8.206 | 7.943 | 7.963 |
+| Rename | 2.153 | 0.254 | 2.127 | 0.025 |
+| Delete | 74.039 | 0.252 | 73.875 | 0.025 |
+| Same size and time | 2.153 | 0.322 | 2.127 | 0.099 |
+
+All seven archive checks and seven forced file checks matched. In the
+additional default file snapshot, the newly restored inventory matched
+the previous contents exactly. The edited file was stale. The fixture
+rejected that result. Repeating with full hashing recovered the changed
+file. Never infer protection from a successful snapshot command alone.
+
+Individual files reduced the cost of scattered edits, rename and deletion.
+One contiguous edit of 1% of the bytes still grew the repository by about
+5.7% of the original source in both layouts. Both fresh recoveries still
+downloaded about 141 MB per point. These results support further trials
+with a consistent file view and independent verification. No format,
+retention or verification policy changes follow from this comparison.

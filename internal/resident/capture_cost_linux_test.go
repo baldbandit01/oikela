@@ -191,6 +191,17 @@ func TestDiskCaptureCost(t *testing.T) {
 	if os.Getenv("OIKELA_TEST_DISK_COST") != "1" {
 		t.Skip("opt-in disk and fresh recovery measurement")
 	}
+	measureDiskCapture(t, false)
+}
+
+func TestFileCaptureCost(t *testing.T) {
+	if os.Getenv("OIKELA_TEST_FILE_COST") != "1" {
+		t.Skip("opt-in direct file comparison")
+	}
+	measureDiskCapture(t, true)
+}
+
+func measureDiskCapture(t *testing.T, files bool) {
 	root := t.TempDir()
 	var space unix.Statfs_t
 	if err := unix.Statfs(root, &space); err != nil {
@@ -203,7 +214,8 @@ func TestDiskCaptureCost(t *testing.T) {
 	defer cancel()
 	binary, binding, _, _ := disposableRepository(t, ctx, root)
 	counts := countTestTraffic(t, &binding)
-	client, err := backup.NewClient(binary, t.TempDir(), binding)
+	writer := t.TempDir()
+	client, err := backup.NewClient(binary, writer, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,8 +238,29 @@ func TestDiskCaptureCost(t *testing.T) {
 		replace(i, small)
 	}
 	replace(999, large)
-	for pass, label := range []string{"seed", "unchanged", "one-percent-files", "one-percent-bytes", "rename", "delete"} {
+	phases := []string{"seed", "unchanged", "one-percent-files", "one-percent-bytes", "rename", "delete"}
+	if files {
+		phases = append(phases, "same-time-default", "same-time-forced")
+	} else {
+		phases = append(phases, "same-time-tar")
+	}
+	for pass, label := range phases {
+		var prior mediaManifest
 		switch label {
+		case "same-time-default", "same-time-tar":
+			prior = diskManifest(t, library)
+			info, err := os.Stat(path(3))
+			if err != nil {
+				t.Fatal(err)
+			}
+			replace(3, small)
+			if err := os.Chtimes(path(3), info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+			updated, err := os.Stat(path(3))
+			if err != nil || updated.Size() != info.Size() || !updated.ModTime().Equal(info.ModTime()) {
+				t.Fatal("could not reproduce equal metadata")
+			}
 		case "one-percent-files":
 			for i := 0; i < 10; i++ {
 				replace(100*i, small)
@@ -254,6 +287,11 @@ func TestDiskCaptureCost(t *testing.T) {
 		}
 		// Each subtest releases its cold client's cache before the next edit.
 		ok := t.Run(label, func(t *testing.T) {
+			expected := diskManifest(t, library)
+			if files {
+				measureFileSnapshot(t, ctx, binary, binding, root, writer, library, label, counts, expected, prior)
+				return
+			}
 			before := repositoryObjectBytes(t, root)
 			up, down := counts.up.Load(), counts.down.Load()
 			var source, verified int64
@@ -292,8 +330,13 @@ func TestDiskCaptureCost(t *testing.T) {
 				}
 				return w.Close()
 			}, func(r io.Reader) error {
-				var err error
-				verified, err = io.Copy(io.Discard, r)
+				var count trafficBytes
+				input := io.TeeReader(r, &count)
+				if err := checkTarManifest(input, expected); err != nil {
+					return err
+				}
+				_, err := io.Copy(io.Discard, input)
+				verified = count.Load()
 				return err
 			})
 			if err != nil {
@@ -301,7 +344,7 @@ func TestDiskCaptureCost(t *testing.T) {
 			}
 			elapsed := time.Since(start)
 			want := int64(total)
-			if label == "delete" {
+			if label == "delete" || label == "same-time-tar" {
 				want -= small
 			}
 			if source != want || verified <= source {
