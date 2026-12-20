@@ -1,0 +1,28 @@
+{
+  "profile": "declines-admin",
+  "apps": "photos",
+  "mode": "drill",
+  "handoff": "2024-01-31",
+  "baseline": true,
+  "setup": "assisted",
+  "withdrawn": false,
+  "limits": {
+    "declared": "2024-01-30",
+    "effort_minutes": 60,
+    "repeat_prompts": 3,
+    "lost_minutes": 45
+  },
+  "periods": [
+    {"start": "2024-01-31", "end": "2024-02-29", "use": "observed", "protection": "checked", "help_known": true},
+    {"start": "2024-02-29", "end": "2024-03-31", "use": "observed", "protection": "silent-lapse", "help_known": true}
+  ],
+  "events": [
+    {"date": "2024-02-28", "actor": "owner", "work": "physical", "trigger": "capacity",
+     "outcome": "checked", "effort_minutes": 12, "repeat_prompts": 2, "lost_minutes": 0, "cost_minor": 5000, "exposure_minutes": 0},
+    {"date": "2024-03-01", "actor": "engineer", "work": "rescue", "trigger": "backup",
+     "outcome": "failed", "effort_minutes": 8, "repeat_prompts": 2, "lost_minutes": 15, "cost_minor": 0, "exposure_minutes": 120},
+    {"date": "2024-03-02", "actor": "owner", "work": "inspection", "trigger": "backup",
+     "outcome": "checked", "effort_minutes": 3, "repeat_prompts": 0, "lost_minutes": 0, "cost_minor": 0, "exposure_minutes": 0}
+  ],
+  "final": {"clean-device": "checked", "new-backup": "failed"}
+}

@@ -104,3 +104,68 @@ Photos. Distinguish elapsed experience from drills, and report both profiles
 without averaging away a failure. This does not replace the [Lake Test](decisions/adr-lake-test.md),
 [minimum ownership journey](household-ownership-qualification.md), physical
 loss, succession, accessibility, scale or independent exit evidence.
+
+## Check a redacted record locally
+
+Use the [offline reviewer](../engineering/six_month.py) to find missing
+evidence and keep failures visible. It does not collect observations or
+award a pass. Try the [invented exercise](engineering/six-month-drill.json)
+from the repository root.
+
+```sh
+python3 -B engineering/six_month.py < docs/engineering/six-month-drill.json
+```
+
+The exercise records 15 minutes of owner effort, 8 minutes of engineering
+help, 4 repeated prompts and a silent protection lapse. The later inspection
+doesn't erase the earlier failure. The drill contributes zero observed days.
+These numbers and limits are examples only.
+
+### Preparing a record
+
+Use one input per household and mode. Keep real files and reports private,
+outside the repository. No names, addresses, account IDs, free text or raw
+logs belong here. The checker takes only the fields in the example. Keep
+the approved study plan, consent, independent evidence, actual devices,
+versions, changes and reasons for judgments separately. No new participant
+check-ins are needed to run this tool.
+
+- Use `unfamiliar` or `declines-admin` for the owner profile and `core` or
+  `photos` for app coverage. Keep `independent`, `managed` and `drill` records
+  separate. Record setup as `unassisted`, `assisted` or `unknown`. Mark
+  `baseline` true only if the separate comparison is available. Preserve
+  withdrawals and never restart the record after a failure.
+- Use local calendar dates. This proposed convention starts each month on
+  the handoff day, or the last day of a shorter month. January 31 leads
+  to February 28 or 29, then March 31. Periods include the start and
+  exclude the end. Split periods at any change of evidence. A day counts
+  only after it ends on the review computer. Check its date and time zone.
+  The limits date must precede handoff at this precision. Supply `null` for
+  absent limits. The checker cannot authenticate when a decision was made.
+- Periods must not overlap. Use `observed`, `inactive` or `unknown` for use
+  and `checked`, `silent-lapse` or `unknown` for protection. Mark
+  `help_known` only when outside assistance is accounted for. A confirmed
+  silent lapse is an observed failure even if the household was inactive.
+- Use one event per action. Keep the first failure and subsequent repair.
+  Use the [listed categories](../engineering/six_month.py) for actors,
+  work and triggers. Record outcomes as `checked`, `failed`,
+  `false-assurance`, `abandoned` or `unknown`. A required technical chore
+  or rescue counts regardless of who did it. Attribute effort to each
+  person, but count each repeat prompt, expense, minute of lost service
+  or exposure only once. Split overlapping intervals before entry. Use
+  one currency in minor units. Use `null` for an unknown count.
+- For the final checks use `checked`, `failed` or `unknown`. Only mark a
+  check verified with independent evidence. The checklist covers clean
+  device, retained access, latest defensible point, known change, loss
+  window, exclusions, revocation, usable service, original, metadata and
+  renewed backup. Record timing and the tested version separately.
+
+### Reading the result
+
+Read failures, gaps, triggers without checked outcomes and monthly coverage
+together. Unknown counts leave lower bounds. Known totals above a declared
+limit remain failures. Incomplete periods and missing final checks stay
+visible. Review missing trigger coverage against the profile and report
+drills separately. A managed observation cannot qualify independent use.
+A successful command means the input was readable. Even a complete record
+needs a human verifier to check the underlying evidence and any omissions.
