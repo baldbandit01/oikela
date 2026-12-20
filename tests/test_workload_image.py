@@ -2,6 +2,7 @@ import hashlib
 import gzip
 import importlib.util
 import io
+import json
 import tempfile
 import unittest
 from subprocess import CalledProcessError
@@ -99,3 +100,65 @@ class ImageTest(unittest.TestCase):
             self.assertEqual(exact.call_count, 3)
             self.assertTrue(all(call.args == ("qemu", review["target"]["image_url"])
                                 for call in exact.call_args_list))
+
+    def test_dated_vm_must_be_unique_and_confirmed(self):
+        build = "20261123-2671"
+        name = f"debian-13-genericcloud-amd64-{build}.qcow2"
+        digest = "a" * 128
+        alias = digest + "  debian-13-genericcloud-amd64.qcow2\n"
+        dated = digest + " *" + name + "\n"
+        for latest, manifest in [
+            (alias + alias + dated, dated),
+            (alias.replace(digest, "bad") + dated, dated),
+            (alias.replace(digest, "b" * 128) + dated, dated),
+            (dated + dated, dated),
+            (dated + dated.replace(build, "20261123-2672"), dated),
+            (dated, dated.replace(digest, "b" * 128)),
+            (dated, dated + dated),
+            (dated, dated + dated.strip() + " extra"),
+            (dated.replace("amd64", "arm64"), dated),
+        ]:
+            responses = {image.DEBIAN + "latest/SHA512SUMS": latest,
+                         image.DEBIAN + build + "/SHA512SUMS": manifest}
+            with (self.subTest(latest=latest, manifest=manifest),
+                  patch.object(image, "metadata", responses.__getitem__),
+                  self.assertRaises(ValueError)):
+                image.resolve("qemu")
+        responses = {image.DEBIAN + "latest/SHA512SUMS": alias + dated,
+                     image.DEBIAN + build + "/SHA512SUMS": dated}
+        with patch.object(image, "metadata", responses.__getitem__):
+            self.assertEqual(image.resolve("qemu"), {
+                "image_url": image.DEBIAN + build + "/" + name, "image_checksum": digest})
+
+    def test_interrupted_stream_then_offline_resume(self):
+        data = b"complete image"
+        digest = hashlib.sha512(data).hexdigest()
+        volume = "staging:import/image"
+        review = {"approval_sha256": "approved", "image_volume": volume,
+                  "target": {"node": "fixture", "image_storage": "staging", "kind": "qemu",
+                             "image_checksum": digest, "image_url": "https://fixture.invalid/dated/image"}}
+
+        class Interrupted(io.BytesIO):
+            def read(self, size):
+                if self.tell():
+                    raise InterruptedError
+                return super().read(2)
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "image"
+            with (patch.object(image, "exact_checksum", return_value=digest),
+                  patch.object(image, "open_url", side_effect=[Interrupted(data), io.BytesIO(data)])):
+                with self.assertRaises(InterruptedError):
+                    image.stage(review, target)
+                self.assertEqual(list(target.parent.iterdir()), [])
+                image.stage(review, target)
+            args = ["stage", "--binary", "fixture", "--plan", "plan", "--approve", "approved",
+                    "--resume-staged"]
+            results = [json.dumps(review), '{"active":1,"content":"import"}', str(target)]
+            with (patch("sys.argv", args), patch.object(image, "open_url", side_effect=AssertionError),
+                  patch.object(image.subprocess, "check_output", side_effect=results * 2)):
+                image.main()
+                target.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    image.main()
+                self.assertEqual(target.read_bytes(), b"changed")

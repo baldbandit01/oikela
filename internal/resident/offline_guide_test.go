@@ -1,0 +1,116 @@
+package resident
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"oikela/internal/backup"
+)
+
+func TestOfflineGuideAfterInterruption(t *testing.T) {
+	for _, photos := range []bool{false, true} {
+		name, want := "core", "Photos were excluded"
+		if photos {
+			name, want = "library", "Photos library were included"
+		}
+		t.Run(name, func(t *testing.T) {
+			clean := t.TempDir()
+			saved := filepath.Join(clean, "guide.txt")
+			const secretDetail = "private fixture details"
+			point := backup.Receipt{SnapshotID: strings.Repeat("a", 32), SHA256: strings.Repeat("b", 64)}
+			if !t.Run("save", func(t *testing.T) {
+				p, access := syntheticHome(t, photos)
+				start := friday
+				clock := func() time.Time { return start.Add(2 * time.Hour) }
+				capture := func(_ context.Context, _ providerJob, _ homeBackupOperation, id, _, _ string, _ householdArchiveProfile) (backup.Receipt, error) {
+					return point, p.recordWindow(id, captureWindow{start, start.Add(time.Hour)})
+				}
+				if err := p.scheduleBackup(access, true, clock, capture); err != nil {
+					t.Fatal(err)
+				}
+				p.jobs.Wait()
+				p = restartHome(t, p)
+				// The installation changes after verification. Never infer older coverage
+				// from the installed apps or an unsuccessful later attempt.
+				if photos {
+					p.state.HomePhotos = nil
+				} else {
+					p.state.HomePhotos = &homePhotosOperation{Status: "ready"}
+				}
+				if err := p.scheduleBackup(access, true, clock, func(context.Context, providerJob, homeBackupOperation, string, string, string, householdArchiveProfile) (backup.Receipt, error) {
+					return backup.Receipt{SnapshotID: "unfinished"}, errors.New(secretDetail)
+				}); err != nil {
+					t.Fatal(err)
+				}
+				p.jobs.Wait()
+				p = restartHome(t, p)
+				page, _ := protectionViews(t, p, access)
+				if !strings.Contains(page, "recovery-receipt?format=copy") || !strings.Contains(page, "recovery-receipt?format=guide") {
+					t.Fatal("missing offline guide")
+				}
+				out := httptest.NewRecorder()
+				p.serveRecoveryReceipt(out, httptest.NewRequest("GET", "/home/protection/recovery-receipt?format=guide", nil))
+				if out.Code != 200 {
+					t.Fatal(out.Code)
+				}
+				if err := os.WriteFile(saved, out.Body.Bytes(), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}) {
+				return
+			}
+			// Only the saved text crosses this boundary. No provider state is left.
+			data, err := os.ReadFile(saved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			guide, raw, found := strings.Cut(string(data), "Recovery receipt (JSON)\n")
+			var got backup.Receipt
+			if !found || json.Unmarshal([]byte(raw), &got) != nil || got != point || strings.Contains(string(data), secretDetail) || strings.Contains(raw, "unfinished") {
+				t.Fatal("wrong point or private data")
+			}
+			for _, part := range []string{want, "12:00:00 UTC", "13:00:00 UTC", "14:00:00 UTC", "later attempt was unfinished", "cannot reach the backup", "lack credentials", "condition is unknown", "Stop before reinstalling", "newer files separately", "review removals", "fresh backup"} {
+				if !strings.Contains(guide, part) {
+					t.Errorf("missing %q", part)
+				}
+			}
+		})
+	}
+}
+
+func TestOfflineGuideFirstReceiptAndDrive(t *testing.T) {
+	p, _ := syntheticHome(t, true)
+	p.state.HomeBackup.Mount = &backup.MountedDestination{Path: "/mnt/fixture"}
+	p.state.HomeBackup.Fingerprint = "private-fixture"
+	p.state.HomeBackup.Username = "private-fixture"
+	out := httptest.NewRecorder()
+	p.serveRecoveryReceipt(out, httptest.NewRequest("GET", "/home/protection/recovery-receipt?format=guide", nil))
+	body := out.Body.String()
+	if out.Code != 200 || !strings.Contains(body, "Photos were excluded") || !strings.Contains(body, "backup drive") || !strings.Contains(body, p.state.HomeBackup.ID) || strings.Contains(body, "private-fixture") || strings.Contains(body, "backup server address") {
+		t.Fatal("initial receipt must describe the actual point and drive without service credentials")
+	}
+}
+
+func TestOfflineGuideOnWelcome(t *testing.T) {
+	var page strings.Builder
+	model := struct {
+		Header                      homeHeader
+		Backup                      welcomeBackup
+		Home                        homeIntent
+		HomeURL, PhotosURL, Warning string
+		CoreOnly                    bool
+	}{CoreOnly: true}
+	if err := setupCheckpoint.ExecuteTemplate(&page, "home-welcome", model); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page.String(), "/home/protection/recovery-receipt?format=copy") || !strings.Contains(page.String(), "/home/protection/recovery-receipt?format=guide") || !strings.Contains(page.String(), "on another device") {
+		t.Fatal("missing day-one instructions")
+	}
+}

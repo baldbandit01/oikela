@@ -58,7 +58,10 @@ func (h householdProtection) Coverage() string {
 	return "Captured between " + h.Window.Start.UTC().Format(format) + " and " + h.Window.End.UTC().Format(format) + "."
 }
 
-type backupAttempt struct{ id string }
+type backupAttempt struct {
+	id      string
+	profile householdArchiveProfile
+}
 
 // Called with p.mu held. A failed rename or directory sync leaves the
 // on-disk outcome uncertain. Keep the last selected receipt in memory until
@@ -85,6 +88,7 @@ func (p *providerControl) finishBackup(attempt *backupAttempt, r backup.Receipt,
 	p.running = false
 	if err == nil {
 		*h = *verifiedProtection(r, h.Pending, now)
+		h.VerifiedProfile = attempt.profile
 	} else {
 		h.Status, h.Detail, h.NextAt = "interrupted", err.Error(), now.Add(householdBackupRetry)
 		if errors.Is(err, errInvalidHouseholdArchive) {

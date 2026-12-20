@@ -208,11 +208,12 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	if err := os.RemoveAll(source); err != nil {
 		t.Fatal(err)
 	}
+	cache, receipt := retainedRecoveryCopy(t, lab, receipt)
 	attempt := func(binding backup.Binding, receipt backup.Receipt, maxBytes int64, want string) string {
 		t.Helper()
 		root := t.TempDir()
 		destination := filepath.Join(root, "replacement")
-		err := RecoverHouseholdArchive(ctx, binding, receipt, destination, filepath.Dir(binary), maxBytes)
+		err := RecoverHouseholdArchive(ctx, binding, receipt, destination, cache, maxBytes)
 		if want == "" {
 			if err != nil {
 				t.Fatal(err)

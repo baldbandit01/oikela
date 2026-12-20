@@ -1,6 +1,7 @@
 package resident
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,9 +17,10 @@ const householdBackupRetry = 30 * time.Minute
 
 type householdProtection struct {
 	Window, Pending    captureWindow
-	Control            photoControl `json:"-"`
-	ServiceDetail      string       `json:"-"`
-	IncludesPhotos     bool         `json:"-"`
+	VerifiedProfile    householdArchiveProfile `json:",omitempty"`
+	Control            photoControl            `json:"-"`
+	ServiceDetail      string                  `json:"-"`
+	IncludesPhotos     bool                    `json:"-"`
 	CaptureID          string
 	Status, Detail     string
 	Receipt            backup.Receipt
@@ -116,6 +118,7 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 	if p.state.HomePhotos != nil && p.state.HomePhotos.Status == "ready" {
 		profile = coreWithPhotosArchive
 	}
+	attempt.profile = profile
 	p.jobs.Add(1)
 	go func() {
 		defer p.jobs.Done()
@@ -214,6 +217,7 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		http.NotFound(w, r)
 		return
 	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="oikela-recovery-receipt.json"`)
@@ -233,6 +237,41 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 	if destination := view.State.HomeBackup; destination != nil && destination.Mount != nil {
 		result.MountedDestination = destination.Mount.Path
 		result.RepositoryID = destination.ID
+	}
+	if format := r.URL.Query().Get("format"); format == "guide" || format == "copy" {
+		var profile householdArchiveProfile
+		incomplete := false
+		if h := view.State.HomeProtection; h != nil {
+			incomplete = h.Status == "running" || h.Status == "interrupted"
+			if h.Receipt == receipt && !h.VerifiedAt.IsZero() {
+				profile = h.VerifiedProfile
+			}
+		}
+		// Match older records by exact receipt. Today's installed apps cannot
+		// tell us what was in a previous backup.
+		if receipt == op.Receipt {
+			profile = op.Plan.archiveProfile()
+		} else if photos := view.State.HomePhotos; photos != nil && photos.Receipt == receipt {
+			profile = coreWithPhotosArchive
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="Oikela-recovery-guide.txt"`)
+		var guide bytes.Buffer
+		writeOfflineGuide(&guide, profile, window, verifiedAt, incomplete, result.RepositoryID != "")
+		receiptJSON, err := json.Marshal(result)
+		if err != nil {
+			w.Header().Del("Content-Disposition")
+			http.Error(w, "Could not prepare your receipt.", http.StatusInternalServerError)
+			return
+		}
+		receiptJSON = append(receiptJSON, '\n')
+		guide.Write(receiptJSON)
+		if format == "copy" {
+			p.saveOfflineCopy(w, guide.Bytes(), receiptJSON)
+		} else {
+			_, _ = w.Write(guide.Bytes())
+		}
+		return
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }

@@ -174,6 +174,10 @@ func downloadPoint(t *testing.T, p *providerControl, access *identityAccess, h *
 // the guest producer is replaced. Stage SQL on the test goroutine so a
 // failed fixture command can stop the test without killing the worker.
 func (db fixturePG) capture(t *testing.T, p *providerControl, access *identityAccess, client backup.Client, library string, wantSuccess bool) backup.Receipt {
+	return db.captureAt(t, p, access, client, library, wantSuccess, sourcePlacement())
+}
+
+func (db fixturePG) captureAt(t *testing.T, p *providerControl, access *identityAccess, client backup.Client, library string, wantSuccess bool, placement fixturePlacement) backup.Receipt {
 	t.Helper()
 	start := time.Now().UTC()
 	catalog := db.load(t, 0)
@@ -191,7 +195,10 @@ func (db fixturePG) capture(t *testing.T, p *providerControl, access *identityAc
 	for _, name := range []string{"compose.yaml", "compose.access.yaml", "photos-config.json", ".env", ".photos-admin.json", "oauth-ca.pem", "identity/compose.yaml", "identity/.env", "identity/routes.yaml", "identity/ca.pem", "identity/tls.pem", "identity/tls.key", "login-client.pat", "oikela-home-portal/operation", "oikela-home-portal/config.json", "oikela-home-portal/oikela", "oikela-home-portal.service"} {
 		entries["guest/"+name] = []byte("inert fixture")
 	}
-	for _, name := range []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile} {
+	for name, data := range placement.records(t) {
+		entries[name] = data
+	}
+	for _, name := range []string{householdCertificateFile, dnsCredentialsFile} {
 		entries["controller/"+name] = []byte("inert fixture")
 	}
 	end := time.Now().UTC()
@@ -294,6 +301,8 @@ func TestRestoredMemberAccess(t *testing.T) {
 		return p, access
 	}
 	resident, access := controller()
+	// Held separately before loss, without a last-minute export.
+	expectedHome := sourcePlacement().home
 	call, stop := recoveryPostgres(t, ctx, pg, filepath.Join(source, "db"))
 	db := fixturePG(call)
 	db("createdb", "photos")
@@ -423,25 +432,54 @@ func TestRestoredMemberAccess(t *testing.T) {
 		t.Fatal("source still answering")
 	}
 
-	restore := func(receipt backup.Receipt) (fixturePG, string, func()) {
+	// Model loss of the release publisher separately from loss of the
+	// original site. The local Kopia server uses its own subprocess.
+	lossAt := time.Now()
+	previousTransport := http.DefaultTransport
+	defer func() { http.DefaultTransport = previousTransport }()
+	var downloads atomic.Int32
+	http.DefaultTransport = releaseTransport(func(req *http.Request) (*http.Response, error) {
+		downloads.Add(1)
+		return nil, fmt.Errorf("publisher unavailable")
+	})
+	missing := filepath.Join(t.TempDir(), "unpublished")
+	if err := RecoverHouseholdArchive(ctx, binding, point, missing, t.TempDir(), 8<<20); err == nil || downloads.Load() != 1 {
+		t.Fatal("expected a blocked publisher request with no retained tool", err)
+	}
+	if _, err := os.Lstat(missing); !os.IsNotExist(err) {
+		t.Fatal("failed restore published output")
+	}
+
+	restore := func(receipt backup.Receipt) (fixturePG, string, fixturePlacement, func()) {
 		t.Helper()
 		root := t.TempDir()
 		dir := filepath.Join(root, "recovered")
 		if err := RecoverHouseholdArchive(ctx, binding, receipt, dir, filepath.Dir(binary), 8<<20); err != nil {
 			t.Fatal(err)
 		}
+		if downloads.Load() != 1 {
+			t.Fatal("retained recovery needed an unexpected HTTP request")
+		}
 		password, err := os.ReadFile(filepath.Join(dir, "controller/recovery.sha256"))
 		if err != nil || !matchesRecoveryPassword(string(password), fixturePassphrase) {
 			t.Fatal("independent recovery failed")
+		}
+		site, err := inspectPlacement(filepath.Join(dir, "controller"), expectedHome)
+		if err != nil {
+			t.Fatal(err)
 		}
 		query, shutdown := recoveryPostgres(t, ctx, pg, filepath.Join(root, "db"))
 		for _, name := range []string{"photos", "identity"} {
 			query("createdb", name)
 			query("pg_restore", "--exit-on-error", "-d", name, filepath.Join(dir, "guest", name+".dump"))
 		}
-		return query, filepath.Join(dir, "guest/library"), shutdown
+		return query, filepath.Join(dir, "guest/library"), site, shutdown
 	}
-	replacement, media, shutdown := restore(point)
+	replacement, media, recovered, shutdown := restore(point)
+	rebound, err := recovered.rebind(replacementGrant())
+	if err != nil {
+		t.Fatal(err)
+	}
 	after := servePhotoFixture(t, media)
 	state := replacement.load(t, checkpoint)
 	if state.Revision != checkpoint || state.Active || state.Shared || state.Caption != "first" {
@@ -450,6 +488,7 @@ func TestRestoredMemberAccess(t *testing.T) {
 	after.state.Store(state)
 	after.request(t, "/login", "owner", 204)
 	denied(after)
+	t.Logf("synthetic loss through owner read and denial checks including missing-tool attempt: %s", time.Since(lossAt))
 	// No metadata sidecars, captions, permissions or links accompany this copy.
 	exported := filepath.Join(t.TempDir(), "export.png")
 	if err := os.WriteFile(exported, after.request(t, "/original", "owner", 200), 0600); err != nil {
@@ -474,10 +513,13 @@ func TestRestoredMemberAccess(t *testing.T) {
 	after.state.Store(replacement.load(t, checkpoint))
 	denied(after)
 	next, nextAccess := controller()
-	fresh := replacement.capture(t, next, nextAccess, writer(t.TempDir()), media, true)
+	fresh := replacement.captureAt(t, next, nextAccess, writer(t.TempDir()), media, true, rebound)
 	after.server.Close()
 	shutdown()
-	check, finalMedia, done := restore(fresh)
+	check, finalMedia, verified, done := restore(fresh)
+	if verified.grant.Target != rebound.grant.Target || verified.grant.Audit != rebound.grant.Audit || verified.grant.Workload != rebound.grant.Workload {
+		t.Fatal("replacement point did not preserve fresh placement and grants")
+	}
 	if got := check.load(t, checkpoint); got.Caption != change || got.Revision != checkpoint || got.Active || got.Shared {
 		t.Fatal("fresh point failed readback")
 	}
@@ -488,7 +530,10 @@ func TestRestoredMemberAccess(t *testing.T) {
 	done()
 
 	// Supplemental older-point drill with independent history missing.
-	stale, staleMedia, finish := restore(old)
+	stale, staleMedia, historical, finish := restore(old)
+	if historical.grant.Target != sourcePlacement().grant.Target {
+		t.Fatal("prior point changed")
+	}
 	defer finish()
 	if prior := stale.load(t, 1); !prior.Active || !prior.Shared {
 		t.Fatal("older point did not contain active access")

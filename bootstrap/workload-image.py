@@ -82,8 +82,18 @@ def lxc_catalog():
 
 
 def manifest(text):
-    return [(digest, name.lstrip("*")) for digest, name in
-            re.findall(r"(?m)^([a-f0-9]{128})\s+([^\s]+)\s*$", text)]
+    entries = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        name = fields[1].removeprefix("*")
+        if name != "debian-13-genericcloud-amd64.qcow2" and not re.fullmatch(VM_NAME, name):
+            continue
+        if len(fields) != 2 or not re.fullmatch(r"[a-f0-9]{128}", fields[0]):
+            raise ValueError("invalid Debian candidate checksum")
+        entries.append((fields[0], name))
+    return entries
 
 
 def exact_checksum(kind, url):
@@ -104,18 +114,26 @@ def resolve(kind):
     if kind == "qemu":
         latest = manifest(metadata(DEBIAN + "latest/SHA512SUMS"))
         dated = [(digest, name) for digest, name in latest if re.fullmatch(VM_NAME, name)]
-        if not dated:
-            alias = [digest for digest, name in latest if name == "debian-13-genericcloud-amd64.qcow2"]
+        alias = [digest for digest, name in latest if name == "debian-13-genericcloud-amd64.qcow2"]
+        if dated:
+            if len(dated) != 1 or (alias and alias != [dated[0][0]]):
+                raise ValueError("ambiguous or conflicting Debian candidates")
+            digest, name = dated[0]
+            url = DEBIAN + re.fullmatch(VM_NAME, name)[1] + "/" + name
+            if exact_checksum(kind, url) != digest:
+                raise ValueError("dated publisher manifest could not confirm the candidate")
+        else:
             if len(alias) != 1:
                 raise ValueError("missing unique latest Debian image checksum")
             builds = sorted(set(re.findall(r'href="([0-9]{8}-[0-9]+)/"', metadata(DEBIAN))),
                             key=lambda value: tuple(map(int, value.split("-"))), reverse=True)
             for build in builds[:10]:
+                filename = f"debian-13-genericcloud-amd64-{build}.qcow2"
                 dated = [(digest, name) for digest, name in manifest(metadata(DEBIAN + build + "/SHA512SUMS"))
-                         if digest == alias[0] and re.fullmatch(VM_NAME, name)
-                         and re.fullmatch(VM_NAME, name)[1] == build]
-                if dated:
+                         if name == filename]
+                if len(dated) == 1 and dated[0][0] == alias[0]:
                     break
+                dated = []
         if len(dated) != 1:
             raise ValueError("expected exactly one dated Debian cloud image")
         digest, name = dated[0]
