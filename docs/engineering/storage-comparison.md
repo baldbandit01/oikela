@@ -31,11 +31,15 @@ one.
 
 ## Evidence behind the choice
 
-The [capture interruption fixture](../ownership-rehearsal.md#photos-storage-interruption)
-exercises a transient directory switch and full output device. With the
-writer stalled, another core request cannot acquire the shared capture
-lock. A later explicit core request works after the failure clears. This
-leaves the fresh core backup requirement open even with separate guests.
+The current [capture interruption fixture](../../tests/test_capture_continuity.py)
+swaps the Photos library directory while capture is paused, then checks
+that Photos stays stopped. Separate cases show a fresh core capture after
+the failed Photos capture has exited. The full-output-device case in the
+preserved research history is absent from current main and was not rerun
+for this change. These tests do not establish that a fresh core point can
+be captured while an earlier Photos writer remains stalled. That
+concurrent protection requirement stays open under #92 even with separate
+guests.
 
 Run `go test -count=1 -v ./internal/resident -run '^TestDisposableRetentionBoundary$'`
 on Linux with the [disposable Kopia prerequisite](../ownership-rehearsal.md).
