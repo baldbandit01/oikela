@@ -292,7 +292,18 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 		}
 	}
 	const fresh = "fixture independent recovery 41"
-	check(previousDevice, "/proxmox", nil, http.StatusOK)
+	checkManagement := func(client *http.Client) {
+		t.Helper()
+		res := send(client, http.MethodGet, app.URL+"/proxmox", nil, "")
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusOK ||
+			!strings.Contains(string(body), `<h1 class="setup-title">Proxmox</h1>`) {
+			t.Fatalf("authenticated Proxmox management page unavailable: status %d, read: %v", res.StatusCode, err)
+		}
+	}
+	check(previousDevice, "/auth/session-status", nil, http.StatusOK)
+	checkManagement(previousDevice)
 	check(browser, "/auth/password", url.Values{"csrf": {"test-csrf"}, "current": {recovery},
 		"password": {fresh}, "confirm": {fresh}}, http.StatusSeeOther)
 	check(previousDevice, "/auth/session-status", nil, http.StatusUnauthorized)
@@ -313,7 +324,8 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 	clean := newBrowser()
 	check(clean, "/auth/local", url.Values{"csrf": {"restart-csrf"}, "password": {recovery}}, http.StatusUnauthorized)
 	check(clean, "/auth/local", url.Values{"csrf": {"restart-csrf"}, "password": {fresh}}, http.StatusSeeOther)
-	check(clean, "/proxmox", nil, http.StatusOK)
+	check(clean, "/auth/session-status", nil, http.StatusOK)
+	checkManagement(clean)
 
 	audit, err := os.ReadFile(filepath.Join(dir, "administrator-access.jsonl"))
 	if err != nil || !strings.Contains(string(audit), `"method":"OIDC"`) || !strings.Contains(string(audit), `"method":"local recovery"`) ||
