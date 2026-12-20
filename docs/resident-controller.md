@@ -618,6 +618,16 @@ cases. Backup contents include private provider and application data and should
 be handled as credentials. The command stages material privately and publishes
 only to a new directory. Backed-up provider records remain inert.
 
+If you interrupt recovery, wait for the command to exit and check the
+requested output path. Oikela checks for cancellation between archive reads
+and before the final atomic rename. A filesystem operation in progress can
+take time to finish. If the directory is absent, retry from the beginning
+with the same verified receipt. If the directory exists, preserve it and
+check the outcome before retrying. Publication may have finished just as
+you interrupted the command. A retry cannot replace an existing directory.
+A power loss or forced kill can leave private staging files in the parent
+directory. Keep them protected and never use them as a completed restore.
+
 ### Reproduce on isolated development infrastructure
 
 Use the verified Kopia version pinned in `internal/backup/kopia.go`. For real
