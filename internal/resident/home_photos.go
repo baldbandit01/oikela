@@ -251,6 +251,13 @@ mv -T "$stage" photos-ready
 	return nil
 }
 
+type homePhotosPage struct {
+	Header                   homeHeader
+	Operation                *homePhotosOperation
+	CSRF, Review, URL, Error string
+	OwnerSession, ReadOnly   bool
+}
+
 func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Request, host, csrf, method string, access *identityAccess) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
@@ -265,16 +272,11 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		http.NotFound(w, r)
 		return
 	}
-	model := struct {
-		Header                   homeHeader
-		Operation                *homePhotosOperation
-		CSRF, Review, URL, Error string
-		OwnerSession             bool
-	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
+	model := homePhotosPage{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if method != "OIDC" || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
+		if method != "OIDC" || r.Header.Get("Origin") != controllerOrigin(host) || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
 			http.Error(w, "Invalid Photos setup request", http.StatusForbidden)
 			return
 		}
