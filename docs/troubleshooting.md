@@ -60,6 +60,18 @@ optional application failed, confirm the core home and protection status
 before retrying it from its own operation view. See
 [Photos setup](household.md#add-photos).
 
+## Photos setup paused during a secure connection check
+
+Open your usual home page and check that you can sign in. If both work,
+return to **Photos** and choose **Resume Photos setup**. Check protection
+after setup. Your last backup might cover only the home you had before
+adding Photos.
+
+If your home or sign-in is unavailable, leave Photos paused. Open Oikela
+on your setup computer and choose **Use recovery instead** if needed.
+Keep the recovery receipt you already saved. If you see a certificate
+warning, stop and ask for help before entering a password.
+
 ## Backup or away access cannot be verified
 
 Check the last verified backup and its receipt, then verify that the

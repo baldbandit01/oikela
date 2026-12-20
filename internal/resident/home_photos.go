@@ -150,6 +150,14 @@ func (p *providerControl) installOptionalPhotos(ctx context.Context, job provide
 	return binding.EnsureIPv4(ctx, "photos."+home.Domain, net.ParseIP(identity.Address))
 }
 
+func photosCertificateError(err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 75 {
+		return errors.New("Photos setup paused. Oikela couldn’t confirm that your home and sign-in are back online. Check your home before trying again. If you can’t sign in, use recovery on your setup computer.")
+	}
+	return errors.New("Photos setup paused because Oikela couldn’t confirm a secure connection. Check that you can open your home and sign in, then resume Photos setup.")
+}
+
 func (p *providerControl) preparePhotosCertificate(ctx context.Context, job providerJob, current household.Certificate) (household.Certificate, error) {
 	var staged household.Certificate
 	if err := readPrivateJSON(p.dir, nextHomeCertificateFile, &staged); err != nil {
@@ -164,7 +172,7 @@ func (p *providerControl) preparePhotosCertificate(ctx context.Context, job prov
 		}
 	}
 	if err := p.rotateHouseholdCertificate(ctx, job, current, true); err != nil {
-		return household.Certificate{}, fmt.Errorf("could not add the reviewed Photos address to the household certificate: %w", err)
+		return household.Certificate{}, photosCertificateError(err)
 	}
 	var next household.Certificate
 	if err := readPrivateJSON(p.dir, householdCertificateFile, &next); err != nil || !next.SystemTrust || !next.PhotosName || next.Domain != current.Domain {

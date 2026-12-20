@@ -4,6 +4,10 @@
 
 ### For households
 
+- When adding Photos changes your home’s certificate, Oikela checks
+  both your home page and sign-in service before continuing. If it can’t
+  confirm recovery after a failed change, it tells you what to check.
+
 - A Photos backup now reads from the library folder it opened at the
   start of the backup, even if another folder briefly takes its place.
 
