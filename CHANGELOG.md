@@ -4,6 +4,10 @@
 
 ### For households
 
+- If setup stops while connecting to Proxmox, new installations remember the
+  approved server and its certificate settings for recovery, even when your
+  saved setup preferences change.
+
 - Setup checks storage again before sending the installer and creating the
   virtual machine. It stops if a location goes offline, runs short of space
   or no longer allows the files you selected.

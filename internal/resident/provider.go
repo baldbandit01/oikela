@@ -59,6 +59,7 @@ func (job providerJob) HostFingerprint() string {
 type providerState struct {
 	Enrollment           []string
 	EnrollmentPending    bool
+	PendingSite          *proxmox.EnrollmentPreferences `json:",omitempty"`
 	EnrollmentError      string
 	Job                  *providerJob
 	SiteReadiness        *siteReadiness       `json:",omitempty"`
@@ -221,6 +222,7 @@ func openProvider(dir string) (*providerControl, error) {
 	}
 	if p.credentials != nil && p.state.EnrollmentPending {
 		p.state.EnrollmentPending = false
+		p.state.PendingSite = nil
 		if err := p.save(); err != nil {
 			cancel()
 			return nil, err
@@ -681,6 +683,7 @@ func (p *providerControl) enroll(ctx context.Context, form url.Values) error {
 		}
 		p.draft = nil
 		p.state.EnrollmentPending = true
+		p.state.PendingSite = &proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: draft.providerCA}
 		p.state.Enrollment = []string{"Approved Proxmox identity enrollment for " + target.Node,
 			"Planned users oikela-audit-" + draft.ID[:12] + "@pve and oikela-work-" + draft.ID[:12] + "@pve"}
 
@@ -726,6 +729,7 @@ func (p *providerControl) completeEnrollment(ctx context.Context, credentials *p
 	p.draft = nil
 	p.credentials = credentials
 	p.state.EnrollmentPending = false
+	p.state.PendingSite = nil
 	p.state.EnrollmentError = ""
 	p.state.Enrollment = append(p.state.Enrollment, "Verified both identities and selected "+target.ImageStorage)
 	return p.save()

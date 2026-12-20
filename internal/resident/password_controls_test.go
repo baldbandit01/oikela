@@ -49,6 +49,9 @@ func TestReplacementTokenControls(t *testing.T) {
 		if err := providerPage.Execute(&page, map[string]any{"Provider": view, "Guided": guided, "CSRF": "fixture", "Nav": adminNav{}}); err != nil {
 			t.Fatal(err)
 		}
+		if !strings.Contains(page.String(), `name="recovery_scope" value="`+view.Recovery.ReviewScope()+`"`) {
+			t.Fatal("missing recovery scope")
+		}
 		checkPasswordControl(t, page.String(), "audit-value", "read-only token")
 		checkPasswordControl(t, page.String(), "workload-value", "workload token")
 		if strings.Contains(page.String(), "reveal-on-focus") {

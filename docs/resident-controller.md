@@ -66,6 +66,16 @@ with the same propagation, and enter the two full credentials into the
 recovery form. Oikela requires the recorded scope and verifies the effective
 grants before saving. Revoke the original unused tokens after verification.
 
+New automatic enrollments save the approved connection and public CA
+certificate, if supplied, before creating accounts. Recovery checks the
+confirmed permissions against that record. Changing or losing setup
+preferences does not change the recovery server. The pending record clears
+after credentials are saved. Older journals without this record still use
+saved preferences. Check the displayed server before entering tokens.
+If the connection or its certificate settings change after the form opens,
+reload and check the server again. Incomplete permissions still require
+administrator reconciliation.
+
 For an existing controller VM with an already verified SSH host key:
 
 ```sh

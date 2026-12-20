@@ -53,9 +53,21 @@ func TestRecoveryUsesOnlyJournaledProviderScope(t *testing.T) {
 		strings.Count(assign, "pveum acl modify") != 8 || strings.Contains(assign, "$") {
 		t.Fatal("recovery instructions did not include the exact token and ACL commands")
 	}
-	if err := p.recoverEnrollment(context.Background(), url.Values{"audit_id": {work + "!controller-recovery"}, "audit_value": {"sample-secret"}}); err == nil ||
+	if err := p.recoverEnrollment(context.Background(), url.Values{"recovery_scope": {plan.ReviewScope()}, "audit_id": {work + "!controller-recovery"}, "audit_value": {"sample-secret"}}); err == nil ||
 		strings.Contains(err.Error(), "sample-secret") {
 		t.Fatal("accepted another token ID or leaked its secret")
+	}
+	// Older controllers used preferences. Even a change to just the CA
+	// after rendering must require fresh review before using either token.
+	changed, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: []byte("changed")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), changed); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.recoverEnrollment(t.Context(), url.Values{"recovery_scope": {plan.ReviewScope()}}); err == nil || !strings.Contains(err.Error(), "Review the server") {
+		t.Fatal("stale trust accepted")
 	}
 	index := len(p.state.Enrollment) - 2
 	p.state.Enrollment[index] = strings.Replace(p.state.Enrollment[index], "/srdev", "/srprod", 1)
