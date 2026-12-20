@@ -11,6 +11,9 @@
 
 ### Other changes
 
+- Rehearse losing the VM start response during installation. The synthetic
+  coordinator verifies the original task and guest without starting it twice.
+
 - Test that a delayed creation response and a stale retry preserve the
   second device’s progress in the synthetic enrollment coordinator.
 

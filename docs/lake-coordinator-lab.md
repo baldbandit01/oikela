@@ -13,7 +13,7 @@ pinned Go toolchain and module cache on the development path, run
    response, create task, start, host key capture and guest verification.
    A second request with independent fixture authority discovers the same
    operation and phase. A helper without that authority is denied.
-3. In the missing-response case, the first worker exits. A fresh reader checks
+3. In the lost create response case, the first worker exits. A fresh reader checks
    the observed task and stopped VM before starting it once. A foreign resource
    blocks continuation. The old callback must refresh and a second retry must
    leave the running guest alone. Expect one upload, create and start per run.
@@ -24,10 +24,20 @@ pinned Go toolchain and module cache on the development path, run
    for a refresh. Check that the journal stays byte-for-byte identical, the
    retry makes no provider request or image download, and both clients see
    the same revision after refreshing.
+5. In the twelfth case the provider accepts the start and the initiating
+   device disappears before receiving its task ID. Leave the checkpoint at
+   start intent if the caller lacks authority, the operation has zero or
+   multiple start receipts, the task belongs to another VM, task status is
+   unavailable or the running guest no longer matches the plan. After
+   reliable evidence returns, verify the task and running guest against
+   the approved operation before recording the independently supplied host
+   key. A stale callback or retry must cause no further provider requests.
 
 This tests the native provisioning sequence with an in-memory provider, empty
-image fixture, supplied host key and temporary server files. Only the missing-response
-case stops the original worker before reconciliation. The TLS clients use
+image fixture, supplied host key and temporary server files. The fake provider
+supplies the association between operation and task. A real provider needs
+independent evidence of that association. A running VM alone is insufficient.
+Both lost-response cases stop the provisioning call before reconciliation. The TLS clients use
 prepared trust and a synthetic bearer principal. All provider requests must use the original
 fixture grant. The test does not issue real grants or exercise a user-facing
 refresh prompt. No phone, actual provider discovery, SSH login,
