@@ -4,6 +4,7 @@
 
 ### For households
 
+- If your Proxmox connection expires while choosing where your home will run, Oikela keeps your saved choices and asks you to sign in again before checking the hardware.
 - You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
 - If you retry Photos setup, Oikela keeps your working sign-in connection. It stops if it can’t find your existing photos where it expects them.
 - If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.
