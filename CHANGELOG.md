@@ -4,6 +4,8 @@
 
 ### For households
 
+- Save a private copy of your backup tool with your recovery guide and receipt in case downloads become unavailable. If the tool can't be verified, the text guide explains what is missing.
+
 - Save a recovery guide with your receipt and open it offline if your
   home computer won’t start. It explains what to preserve and which
   files the checked backup may be missing.

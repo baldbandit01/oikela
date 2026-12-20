@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"oikela/internal/backup"
 )
 
 // The existing JSON receipt follows the guide in the same response.
@@ -57,7 +59,20 @@ cannot reach the backup, stop. Its condition is unknown. Your data may
 still be safe. Ask your backup provider or a trusted technician for help.
 Keep passwords private. Never send them with this guide.
 
-4. Recover separately
+4. Keep your recovery tools
+If you saved a ZIP, keep all its files together. The tools folder holds
+your copy of Kopia for Linux AMD64. If you saved only this text file,
+keep a separate copy of the tool. You also need the matching Oikela
+software. This guide and the ZIP contain no home files or passwords.
+
+For a technician
+Use a trusted matching Oikela build. On a private Linux filesystem,
+give only the owner read, write and execute access to tools/kopia-`+backup.Version+`
+(mode 0700). Pass the absolute tools folder to recover-household with
+--tool-cache. Oikela verifies the executable before use. If verification
+fails, stop. Do not run an unchecked program.
+
+5. Recover separately
 Ask for the saved backup to be checked against the receipt below before
 restoring anything. Use a clean, separate system disk with the originals
 preserved. This version needs technical help to rebuild a working home.

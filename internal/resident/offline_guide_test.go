@@ -52,7 +52,7 @@ func TestOfflineGuideAfterInterruption(t *testing.T) {
 				p.jobs.Wait()
 				p = restartHome(t, p)
 				page, _ := protectionViews(t, p, access)
-				if !strings.Contains(page, "recovery-receipt?format=guide") {
+				if !strings.Contains(page, "recovery-receipt?format=copy") || !strings.Contains(page, "recovery-receipt?format=guide") {
 					t.Fatal("missing offline guide")
 				}
 				out := httptest.NewRecorder()
@@ -109,7 +109,7 @@ func TestOfflineGuideOnWelcome(t *testing.T) {
 	if err := setupCheckpoint.ExecuteTemplate(&page, "home-welcome", model); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(page.String(), "/home/protection/recovery-receipt?format=guide") || !strings.Contains(page.String(), "on another device") {
+	if !strings.Contains(page.String(), "/home/protection/recovery-receipt?format=copy") || !strings.Contains(page.String(), "/home/protection/recovery-receipt?format=guide") || !strings.Contains(page.String(), "on another device") {
 		t.Fatal("missing day-one instructions")
 	}
 }

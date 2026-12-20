@@ -33,10 +33,20 @@ request a fresh backup when none is running. If the latest attempt was
 interrupted, read its activity details and confirm which older verified
 copy is still available before making changes to the destination.
 
-Select **Save recovery guide and receipt** on the Welcome screen and again
-in **Household protection** after each verified backup.
-Keep the text file on another device. Open it there while your home is
-still available. The instructions and receipt should be readable without
+Select **Save the guide, receipt and backup tool** on the Welcome screen
+or in **Household protection**. Keep the ZIP on another device alongside
+the matching Oikela software. Open **Read me first.txt** there while your
+home is still available. Check for a tools folder and the separate receipt.
+
+If you receive **Oikela-guide-only.txt**, the backup tool could not be
+verified or was missing. Keep any previous ZIP. Try again after a successful
+backup check. The tool is a private copy of the verified Linux AMD64 Kopia
+executable already on your controller. It can help a technician retrieve
+your backup if the tool publisher goes offline. You still need Oikela,
+the backup destination, separate credentials and help rebuilding your home.
+
+After each verified backup, choose **Save just the guide and receipt**.
+Save a fresh ZIP when the tool version in your guide changes. The instructions and receipt should be readable without
 signing in. Keep earlier versions. **Download recovery receipt** saves just
 the JSON for recovery tools. The receipt
 identifies the snapshot, its archive checksum, and the verification time.

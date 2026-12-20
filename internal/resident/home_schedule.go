@@ -1,6 +1,7 @@
 package resident
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -220,7 +221,7 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		result.MountedDestination = destination.Mount.Path
 		result.RepositoryID = destination.ID
 	}
-	if r.URL.Query().Get("format") == "guide" {
+	if format := r.URL.Query().Get("format"); format == "guide" || format == "copy" {
 		var profile householdArchiveProfile
 		incomplete := false
 		if h := view.State.HomeProtection; h != nil {
@@ -238,7 +239,22 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="Oikela-recovery-guide.txt"`)
-		writeOfflineGuide(w, profile, window, verifiedAt, incomplete, result.RepositoryID != "")
+		var guide bytes.Buffer
+		writeOfflineGuide(&guide, profile, window, verifiedAt, incomplete, result.RepositoryID != "")
+		receiptJSON, err := json.Marshal(result)
+		if err != nil {
+			w.Header().Del("Content-Disposition")
+			http.Error(w, "Could not prepare your receipt.", http.StatusInternalServerError)
+			return
+		}
+		receiptJSON = append(receiptJSON, '\n')
+		guide.Write(receiptJSON)
+		if format == "copy" {
+			p.saveOfflineCopy(w, guide.Bytes(), receiptJSON)
+		} else {
+			_, _ = w.Write(guide.Bytes())
+		}
+		return
 	}
 	_ = json.NewEncoder(w).Encode(result)
 }

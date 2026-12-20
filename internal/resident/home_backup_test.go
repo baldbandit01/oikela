@@ -136,6 +136,11 @@ func TestRecoveryReceiptRequiresSessionAndKeepsLastVerifiedPoint(t *testing.T) {
 	if w := send(http.MethodGet, nil); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), latest.SnapshotID) {
 		t.Fatalf("unexpected anonymous recovery response: %d", w.Code)
 	}
+	query = "?format=copy"
+	if w := send(http.MethodGet, nil); w.Code != http.StatusUnauthorized || strings.Contains(w.Body.String(), latest.SnapshotID) {
+		t.Fatal("anonymous recovery download")
+	}
+	query = ""
 	signIn := httptest.NewRecorder()
 	if err := identity.signIn(signIn, "local recovery"); err != nil {
 		t.Fatal(err)
