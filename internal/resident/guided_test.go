@@ -411,6 +411,8 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		hostHTML := send("GET", "/setup", nil).Body.String()
 		if hostResult.Ready || hostResult.Input.Reserved || hostResult.Input.OwnerChecked ||
 			!strings.Contains(hostHTML, "This address belongs to Proxmox") ||
+			!strings.Contains(hostHTML, "reconfirm private management and console recovery for a corrected address") ||
+			strings.Contains(hostHTML, "Owner confirmed") ||
 			strings.Contains(hostHTML, `name="reserved" value="yes" checked`) ||
 			strings.Contains(hostHTML, `name="owner_checked" value="yes" checked`) {
 			t.Fatal("local bridge address passed validation or retained either confirmation")

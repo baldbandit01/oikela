@@ -187,6 +187,12 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 	if !addressOK {
 		result.Input.Reserved = false
 		result.Input.OwnerChecked = false
+		for i := range result.Checks {
+			if result.Checks[i].Name == "Firewall and recovery" && result.Checks[i].Status == "Owner confirmed" {
+				result.Checks[i].Status = "Owner review"
+				result.Checks[i].Detail = "The address check did not pass. Ask your network owner to reconfirm private management and console recovery for a corrected address."
+			}
+		}
 	}
 	result.Ready = storageOK && networkOK && result.Firewall != "" && result.Input.OwnerChecked && addressOK
 	return result
