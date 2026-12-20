@@ -79,7 +79,11 @@ func handlerWithProvider(c *Controller, provider *providerControl, host, verifie
 }
 
 func handlerWithIdentity(c *Controller, provider *providerControl, identity *identityAccess, host, verifier, csrf, brand string, css []byte) http.Handler {
+	demo := newDemoAccess(provider, identity, host, csrf)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if demo != nil && demo(w, r) {
+			return
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		if provider != nil && packagedVersion.MatchString(provider.version) {
 			w.Header().Set("X-Oikela-Version", provider.version)

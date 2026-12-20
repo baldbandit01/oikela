@@ -340,6 +340,12 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 		return fmt.Errorf("the household capture was interrupted. Check service access separately before retrying")
 	}
 	records := []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile}
+	if demoPhotos {
+		const peopleFile = "photos-member.json"
+		if _, err := os.Lstat(filepath.Join(p.dir, peopleFile)); !os.IsNotExist(err) {
+			records = append(records, peopleFile)
+		}
+	}
 	var certificate household.Certificate
 	if err := readPrivateJSON(p.dir, householdCertificateFile, &certificate); err != nil {
 		return err

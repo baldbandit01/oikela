@@ -142,13 +142,29 @@ var loginRequestID = regexp.MustCompile(`^V2_[0-9]{1,24}$`)
 // Authorize completes only a locally initiated code flow. Neither the
 // password nor service authorization travels on any redirect.
 func (l *SetupLogin) Authorize(ctx context.Context, address, clientID, callback string) (*url.URL, error) {
+	return l.authorize(ctx, address, clientID, callback, "", "")
+}
+
+func (l *SetupLogin) authorize(ctx context.Context, address, clientID, callback, state, challenge string) (*url.URL, error) {
 	auth, err := url.Parse(address)
 	if err != nil || !sameIssuerEndpoint(l.issuer, address) || auth.Path != "/oauth/v2/authorize" || l.id == "" || clientID == "" {
 		return nil, ErrLogin
 	}
 	q := auth.Query()
-	if q.Get("client_id") != clientID || q.Get("redirect_uri") != callback || q.Get("response_type") != "code" || q.Get("state") == "" || q.Get("nonce") == "" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
+	if q.Get("client_id") != clientID || q.Get("redirect_uri") != callback || q.Get("response_type") != "code" || q.Get("state") == "" || (state == "" && q.Get("nonce") == "") || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
 		return nil, ErrLogin
+	}
+	if state != "" {
+		// The Photos client owns its code exchange. Require the exact locally generated
+		// state and PKCE challenge and only its registered login callback.
+		if challenge == "" || q.Get("state") != state || q.Get("code_challenge") != challenge || q.Get("scope") != "openid email profile" || len(q) != 7 || auth.Fragment != "" {
+			return nil, ErrLogin
+		}
+		for _, values := range q {
+			if len(values) != 1 {
+				return nil, ErrLogin
+			}
+		}
 	}
 	loc, err := redirect(ctx, l.client, address)
 	if err != nil || !sameIssuerEndpoint(l.issuer, loc.String()) || loc.Path != "/ui/v2/login/login" {

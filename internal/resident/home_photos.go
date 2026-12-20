@@ -360,6 +360,9 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 	if showBlocked() {
 		return
 	}
+	if demoPhotos && demoAvailable(view.State.HomePhotos) {
+		model.URL = "/home/photos/open"
+	}
 	if !model.OwnerSession {
 		model.Header = homeHeader{}
 		model.Operation = nil

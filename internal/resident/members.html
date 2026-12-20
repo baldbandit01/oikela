@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Owner}}People{{else}}Shared with me{{end}} · Oikela</title>
+<link rel="stylesheet" href="/brand/css/tokens.css"><link rel="stylesheet" href="/direction-d.css"></head>
+<body class="direction-d"><main class="dd-main dd-setup"><section class="dd-panel">
+{{if .Owner}}
+<a href="/home">Home</a><h1>People</h1>
+{{if .Code}}
+<h2>Your invitation is ready</h2><p>Copy this code now. It works once for 30 minutes. Anyone with the code and access to this home can join.</p>
+<label class="dd-field">Invitation code<textarea id="code" readonly rows="3">{{.Code}}</textarea></label>
+<button type="button" id="copy" class="dd-button">Copy code</button>
+<p>For this test, open a private window, go to <a href="/join" id="join">Join this home</a> and paste the code there. Keep this window for managing access.</p>
+<button type="button" class="dd-button dd-secondary" id="address">Copy join address</button>
+<p role="status"></p><p><a href="/home/people">Check invitation status</a></p>
+{{else if or (not .State) (eq .State "removed")}}
+{{if .State}}<p role="status">Test member removed. Your photo is still yours. {{if eq .Protection "running"}}A backup is running. <a href="/home/people">Check progress</a>{{else if eq .Protection "verified"}}A new backup was verified after removal.{{else}}This change still needs a verified backup. <a href="/home/protection">Check backup</a>{{end}}</p>{{end}}
+<h2>Invite a test member</h2>
+<p>Oikela will make a sample landscape and share only that photo. The member can view and save it. They can’t manage your home, open your other photos or recover your account.</p>
+<p>This trial creates a separate sign-in and a private album. No email will be sent. The computer hosting Photos can read the sample.</p>
+{{else}}
+<h2>Test member</h2>
+{{if eq .State "pending"}}<p>Waiting for them to join. Lost the code? Cancel this invitation and create another.</p>
+{{else if eq .State "expired"}}<p>This invitation expired. Cancel it before inviting again.</p>
+{{else if eq .State "active"}}<p>Joined · Can view the Hills sample. Removing access closes this member’s session and stops future access. Copies already saved stay with them. Both accounts and your original stay intact.</p>
+{{else}}<p>Access is paused. Finish removing the sample share before inviting again.</p>{{end}}
+{{end}}
+{{else}}
+{{if .Viewing}}<h1>Shared with you</h1><figure><img src="/join/photo" width="320" alt="Sun over blue hills"><figcaption>Hills · Shared by the homeowner</figcaption></figure>
+<form method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="dd-button" name="action" value="leave">Sign out</button></form>
+{{else if eq .State "pending"}}<h1>Join this home</h1><p>Choose your own password to view the sample photo. You’ll use it for your next visit. The owner can end access at any time.</p>
+{{else if eq .State "active"}}<h1>Welcome back</h1><p>Sign in with your member password to see what’s shared with you.</p>
+{{else}}<h1>No active invitation</h1><p>Ask the homeowner to invite you from People.</p>{{end}}
+{{end}}
+{{if .Error}}<p role="alert" class="dd-alert">{{.Error}}</p>{{end}}
+{{if and (not .Viewing) (not .Code) (or .Owner (eq .State "pending") (eq .State "active"))}}
+<form method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if .Owner}}<input type="hidden" name="revision" value="{{.Revision}}"><p>Confirm this access change with your everyday owner password.</p>
+{{else if eq .State "pending"}}<label class="dd-field">Invitation code<input name="code" required autocomplete="off" spellcheck="false"></label>{{end}}
+<label class="dd-field">{{if .Owner}}Owner password{{else if eq .State "pending"}}Choose a member password{{else}}Member password{{end}}
+<input id="pw" name="password" required maxlength="128" type="password" autocomplete="{{if and (not .Owner) (eq .State "pending")}}new-password{{else}}current-password{{end}}"></label>
+<div class="dd-actions"><button type="button" id="show" class="dd-button dd-secondary" aria-controls="pw">Show password</button>
+{{if .Owner}}{{if or (not .State) (eq .State "removed")}}<button class="dd-button" name="action" value="invite">Create invitation</button>
+{{else}}<button class="dd-button" name="action" value="remove">{{if eq .State "active"}}Remove member{{else if or (eq .State "pending") (eq .State "expired")}}Cancel invitation{{else}}Finish removal{{end}}</button>{{end}}
+{{else if eq .State "pending"}}<button class="dd-button" name="action" value="accept">Join and view photo</button>{{else}}<button class="dd-button" name="action" value="signin">Sign in</button>{{end}}</div><p role="status"></p></form>
+{{end}}
+<script nonce="{{.Nonce}}">
+const el=id=>document.getElementById(id), statusText=text=>document.querySelector('[role=status]').textContent=text;
+if(el('join')){el('join').textContent=el('join').href;for(const id of ['copy','address'])el(id).onclick=async()=>{try{await navigator.clipboard.writeText(id==='copy'?el('code').value:el('join').href);statusText('Copied.')}catch{statusText('Select the text and copy it manually.')}}}
+if(el('pw')){const pw=el('pw'),show=el('show');show.onclick=()=>{pw.type=pw.type==='password'?'text':'password';show.textContent=pw.type==='password'?'Show password':'Hide password'};pw.form.onsubmit=()=>{pw.type='password';statusText('Checking access…')}}
+window.onpageshow=e=>{if(e.persisted)location.replace(location.pathname)};
+</script></section></main></body></html>
