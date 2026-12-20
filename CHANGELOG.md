@@ -4,6 +4,10 @@
 
 ### For households
 
+- “Backup current” refers to your last checked copy. If Photos stays off
+  after a backup, Household protection guides you through restarting it
+  and keeps your previous recovery receipt available.
+
 - Photos and Access away from home now show the same backup warnings
   as Welcome and link to the details.
 

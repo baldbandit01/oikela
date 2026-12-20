@@ -15,6 +15,21 @@ Keep the recovery material you already have. If the check date is in
 the future, confirm the home clock before trusting the displayed dates.
 An archive check alone cannot confirm that a restored app works.
 
+## If Photos stays off after a backup
+
+**Backup current** describes the last checked copy. Photos can still be
+offline. Open **Household protection** as the owner. If Photos is paused
+for a backup, wait for the backup to finish and reload the page.
+
+If Photos stays off and you want it back on, choose **Confirm stop** when
+offered. This keeps Photos off for everyone until you choose **Start Photos**.
+If someone stopped Photos on purpose, check with them first. If the controls
+change, reload and check the current status before acting.
+
+Open a photo after restarting. Then return to **Household protection** and
+choose **Back up now**. Keep your earlier receipt until a new verified copy
+includes Photos. Restarting Photos alone does not update your backup.
+
 ## Choose and verify protection
 
 Choose a backup location that covers the failure you care about.

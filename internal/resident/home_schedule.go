@@ -173,28 +173,35 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		protection.Control = control
 	}
-	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
+	// A verified receipt describes an earlier capture. It cannot tell us
+	// whether the guest is currently able to take another combined backup.
+	var photosPaused bool
+	switch protection.Control.Status {
+	case "offline", "busy", "stopped", "pending":
+		photosPaused = true
+	}
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && !photosPaused {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	scope, uncertain := view.State.receiptDescription(point)
 	now := time.Now()
 	header := view.completedHeader(view.welcomeBackup(now))
 	if message != "" || protection.Status != "verified" ||
-		protection.Control.Status == "unknown" || protection.Control.Status == "stopped" {
+		protection.Control.Status == "unknown" || photosPaused {
 		header.Status = "attention"
 	}
 	if view.SaveFailed {
 		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
 	}
 	model := struct {
-		SaveFailed, Uncertain, HasReceipt, FutureCheck bool
-		Point                                          *householdProtection
-		Scope                                          string
-		Header                                         homeHeader
-		Protection                                     *householdProtection
-		CSRF, Error, Verified, Next                    string
+		SaveFailed, Uncertain, HasReceipt, FutureCheck, PhotosPaused bool
+		Point                                                        *householdProtection
+		Scope                                                        string
+		Header                                                       homeHeader
+		Protection                                                   *householdProtection
+		CSRF, Error, Verified, Next                                  string
 	}{
-		SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
+		PhotosPaused: photosPaused, SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
 		Point: point, Scope: scope, Uncertain: uncertain, HasReceipt: point.hasReceipt(), FutureCheck: point.VerifiedAt.After(now),
 		Verified: point.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
 	}

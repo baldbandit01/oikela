@@ -64,7 +64,7 @@ func TestWelcomeReceiptAndCoverage(t *testing.T) {
 				t.Fatalf("missing %q", word)
 			}
 		}
-		if strings.Contains(html, "Protected &amp; ready") == attention || strings.Contains(html, "private-snapshot") || strings.Contains(html, "private-digest") {
+		if strings.Contains(html, "Backup current") == attention || strings.Contains(html, "private-snapshot") || strings.Contains(html, "private-digest") {
 			t.Fatal("misleading protection status or private receipt details")
 		}
 	}
@@ -150,7 +150,7 @@ func TestWelcomeAndGuideUseSameVerifiedScope(t *testing.T) {
 			w := httptest.NewRecorder()
 			p.serveRecoveryReceipt(w, httptest.NewRequest("GET", "/home/protection/recovery-receipt?format=guide", nil))
 			page, _ := protectionViews(t, p, access)
-			if !strings.Contains(page, tc.web) || strings.Contains(page, "Protected &amp; ready") == tc.attention {
+			if !strings.Contains(page, tc.web) || strings.Contains(page, "Backup current") == tc.attention {
 				t.Errorf("protection page should report %q, attention %v", tc.web, tc.attention)
 			}
 			if summary.Attention != tc.attention || !strings.Contains(summary.Scope, tc.web) || w.Code != 200 || !strings.Contains(w.Body.String(), tc.guide) {
@@ -173,7 +173,7 @@ func TestProtectionSeparatesPendingAndSelectedCopy(t *testing.T) {
 		h.Status = status
 		page, data := protectionViews(t, p, access)
 		if !strings.Contains(page, "excludes Photos") || !strings.Contains(data, op.Receipt.SnapshotID) ||
-			strings.Contains(page, "Protected &amp; ready") || strings.Contains(page, "1 Jan 0001") {
+			strings.Contains(page, "Backup current") || strings.Contains(page, "1 Jan 0001") {
 			t.Errorf("%s did not describe prior receipt", status)
 		}
 	}
@@ -185,7 +185,7 @@ func TestProtectionSeparatesPendingAndSelectedCopy(t *testing.T) {
 	h.VerifiedAt = now.Add(time.Hour)
 	h.NextAt = now.Add(2 * time.Hour)
 	future, _ := protectionViews(t, p, access)
-	if !strings.Contains(future, "dated in the future") || strings.Contains(future, "Protected &amp; ready") || strings.Contains(future, "Next scheduled attempt") {
+	if !strings.Contains(future, "dated in the future") || strings.Contains(future, "Backup current") || strings.Contains(future, "Next scheduled attempt") {
 		t.Error("future verification presented as current")
 	}
 	h.VerifiedAt = now
@@ -193,7 +193,7 @@ func TestProtectionSeparatesPendingAndSelectedCopy(t *testing.T) {
 	page := httptest.NewRecorder()
 	p.serveProtection(page, httptest.NewRequest("GET", "/home/protection", nil), "localhost", "fixture", access)
 	body := page.Body.String()
-	if !strings.Contains(body, "receipt is incomplete") || strings.Contains(body, "Protected &amp; ready") ||
+	if !strings.Contains(body, "receipt is incomplete") || strings.Contains(body, "Backup current") ||
 		strings.Contains(body, "Download recovery receipt") || strings.Contains(body, "Most recent verified backup") {
 		t.Error("missing receipt offered protection or a broken download")
 	}
@@ -231,7 +231,7 @@ func TestProtectionHeaderAcrossHomePages(t *testing.T) {
 				w := httptest.NewRecorder()
 				handler.ServeHTTP(w, req)
 				body := w.Body.String()
-				if strings.Contains(body, "Protected &amp; ready") != tc.ready || !strings.Contains(body, "Private fixture") ||
+				if strings.Contains(body, "Protected &amp; ready") || strings.Contains(body, "Backup current") != tc.ready || !strings.Contains(body, "Private fixture") ||
 					(!tc.ready && !strings.Contains(body, "Check protection")) {
 					t.Errorf("%s inconsistent protection status (HTTP %d)", path, w.Code)
 				}

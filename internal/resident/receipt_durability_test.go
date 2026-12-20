@@ -95,7 +95,7 @@ func TestReceiptSelectionRequiresDurableProgress(t *testing.T) {
 					t.Fatal("failed write must warn while preserving receipt access")
 				}
 				page, raw := screen.Body.String(), download.Body.String()
-				if !strings.Contains(page, "couldn’t save") || strings.Contains(page, "Protected &amp; ready") || strings.Contains(page, "Back up now") || !strings.Contains(raw, old.Receipt.SnapshotID) || strings.Contains(raw, candidate.SnapshotID) {
+				if !strings.Contains(page, "couldn’t save") || strings.Contains(page, "Backup current") || strings.Contains(page, "Back up now") || !strings.Contains(raw, old.Receipt.SnapshotID) || strings.Contains(raw, candidate.SnapshotID) {
 					t.Fatal("page or download did not preserve the last durable receipt")
 				}
 			}
