@@ -266,3 +266,7 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
 .dd-adopt-fields { display: grid; gap: .75rem; }
 .dd-network-modes:not(:has(input[value="adopt"]:checked)) .dd-adopt-fields,
 .dd-network-modes:has(input[value="adopt"]:checked) + .dd-independent-fields { display: none; }
+
+.dd-session:not([hidden]) { display: grid; gap: .75rem; justify-items: start; }
+.dd-session [hidden] { display: none; }
+.dd-session a { color: inherit; }

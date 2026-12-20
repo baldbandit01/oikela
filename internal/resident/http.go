@@ -244,13 +244,26 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			}
 			return
 		}
-		if r.URL.Path == "/auth/session-status" && r.Method == http.MethodGet {
-			remaining := identity.sessionRemaining(r)
+		if r.URL.Path == "/auth/session-status" {
+			switch r.Method {
+			case http.MethodGet:
+			case http.MethodPost:
+				r.Body = http.MaxBytesReader(w, r.Body, 1024)
+				if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || r.PostForm.Get("action") != "continue" || !equal(r.PostForm.Get("csrf"), csrf) {
+					http.Error(w, "Invalid session request", http.StatusForbidden)
+					return
+				}
+			default:
+				w.Header().Set("Allow", "GET, POST")
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			status := identity.setupSessionStatus(r, r.Method == http.MethodPost)
 			w.Header().Set("Content-Type", "application/json")
-			if remaining == 0 {
+			if status.RemainingSeconds == 0 {
 				w.WriteHeader(http.StatusUnauthorized)
 			}
-			_ = json.NewEncoder(w).Encode(struct{ RemainingSeconds int64 }{int64(remaining / time.Second)})
+			_ = json.NewEncoder(w).Encode(status)
 			return
 		}
 		method := identity.session(r)

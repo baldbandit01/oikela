@@ -41,6 +41,8 @@ Ship Go product binaries and decision logic. Python is for development, fixtures
 
 Verify task-specific behavior as well as regression checks. Cover least privilege, interruptions, retry, cleanup and independent recovery where the change affects them. Distinguish historical results from current runs. Summarize evidence in the PR. Keep raw lab records private. Follow [qualification guidance](controller-enrollment-lab.md) for live environments. Verify target identity, scope and cleanup before using real infrastructure. A previous run confers no access.
 
+For setup session continuation, stall **Keep working** before response headers and during body parsing. After 15 seconds of active page time, confirm a connection warning and an enabled retry without losing unsaved edits. Restore connectivity and confirm automatic checks only read status, expiry wins over a late success, and no continuation POST is replayed. Repeat on a narrow screen and with keyboard focus on the form.
+
 For distribution changes also run `bash tests/cloud-development.sh qualify`
 from a clean committed checkout as an ordinary Linux AMD64 user. It needs
 Python 3.11+, file, flock and free loopback port 18794. The [release
