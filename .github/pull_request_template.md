@@ -9,3 +9,4 @@ For shipped changes, add a new household changelog bullet. Link every affected g
 
 ## Evidence
 Identify head and base. Link checks and reproduction steps. Explain gaps, exclusions and outstanding decisions.
+Link the independent findings for these revisions, how blockers were resolved and where any separate follow-up is tracked. Distinguish AI review from formal approval.
