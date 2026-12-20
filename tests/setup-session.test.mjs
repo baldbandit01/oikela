@@ -9,7 +9,9 @@ function fixture(pathname = "/setup", hasForm = true) {
   const pending = [];
   const events = {};
   let notice;
+  const document = {activeElement: null, querySelector: () => main, createElement: () => element()};
   const element = () => Object.assign(new EventTarget(), {
+    focus() { document.activeElement = this; },
     setAttribute(name, value) { this[name] = value; },
     append(...elements) { this.children = elements; },
   });
@@ -22,7 +24,7 @@ function fixture(pathname = "/setup", hasForm = true) {
   };
   runInNewContext(script, {
     URLSearchParams,
-    document: {querySelector: () => main, createElement: element},
+    document,
     location: {pathname},
     window: {addEventListener(name, handler) { events[name] = handler; }},
     setInterval(fn, delay) { assert.equal(delay, 30000); events.poll = fn; },
@@ -40,7 +42,7 @@ function fixture(pathname = "/setup", hasForm = true) {
     },
   });
   const [message, button, resume] = notice?.children ?? [];
-  return {notice, message, button, resume, pending, events};
+  return {document, notice, message, button, resume, pending, events};
 }
 
 test("explicit continuation ignores an older poll and never submits setup fields", async () => {
@@ -94,7 +96,7 @@ test("a disconnected controller allows retry, a stale page requires resuming", a
   pending.shift().reject(new Error("offline"));
   await flush();
   assert.match(message.textContent, /connection/);
-  assert.equal(button.disabled, false);
+  assert.equal(button["aria-disabled"], "false");
   button.dispatchEvent(new Event("click"));
   await pending.shift().reply(0, false, 403);
   assert.match(message.textContent, /out of date/);
@@ -109,4 +111,51 @@ test("no extension without a form or on recovery check and Welcome", async () =>
   for (const path of ["/setup/recovery-check", "/setup/welcome"]) {
     assert.equal(fixture(path).pending.length, 0);
   }
+});
+
+test("keeping the session moves keyboard focus to a persistent response", async () => {
+  const {document, notice, message, button, pending, events} = fixture();
+  await pending.shift().reply(180, true);
+  button.focus();
+  button.dispatchEvent(new Event("click"));
+  assert.equal(button["aria-disabled"], "true");
+  assert.ok(!button.disabled);
+  await pending.shift().reply(2700);
+  assert.equal(document.activeElement, message);
+  assert.equal(message.tabIndex, -1);
+  events.poll();
+  await pending.shift().reply(2600);
+  assert.ok(!notice.hidden);
+  document.activeElement = {};
+  events.poll();
+  await pending.shift().reply(2500);
+  assert.ok(notice.hidden);
+});
+
+test("expiry redirects focus only if the continuation control disappears under it", async () => {
+  for (const moveAway of [true, false]) {
+    const {document, button, resume, message, pending} = fixture();
+    const field = {};
+    document.activeElement = field;
+    await pending.shift().reply(120, true);
+    assert.equal(document.activeElement, field);
+    button.focus();
+    button.dispatchEvent(new Event("click"));
+    if (moveAway) document.activeElement = field;
+    await pending.shift().reply(0, false, 403);
+    assert.equal(document.activeElement, moveAway ? field : resume);
+    assert.ok(message.id);
+    assert.equal(resume["aria-describedby"], message.id);
+  }
+});
+
+test("a different tab extending the session cannot hide the focused control", async () => {
+  const {document, button, message, notice, events, pending} = fixture();
+  await pending.shift().reply(90, true);
+  button.focus();
+  events.poll();
+  await pending.shift().reply(2700);
+  assert.equal(document.activeElement, message);
+  assert.ok(!notice.hidden);
+  assert.match(message.textContent, /signed in/);
 });

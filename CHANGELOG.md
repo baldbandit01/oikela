@@ -4,6 +4,10 @@
 
 ### For households
 
+- Setup points you to the error after a failed submission. If you use
+  **Keep working** with a keyboard, focus follows the result or the link
+  to resume. Form controls have clearer outlines in both color themes.
+
 - Use **Show** to check what you typed when resuming setup, connecting
   Proxmox, choosing backup storage or changing your recovery password.
   Each field has its own control.

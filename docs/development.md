@@ -32,3 +32,40 @@ from a clean committed checkout as an ordinary Linux AMD64 user. It needs
 Python 3.11+, file, flock and free loopback port 18794. The [release
 guide](releases.md#qualification-and-promotion-gates) describes the isolated
 fixtures, executable checks and remaining native tests.
+
+## Setup feedback and focus checks
+
+Run these checks alongside the development suite. Node is only needed for
+the test fixtures.
+
+```sh
+node --test tests/*.test.mjs
+go test -count=1 ./internal/resident -run TestSetupErrorFocus
+```
+
+The Go test renders setup responses with and without errors. The Node
+fixtures exercise focus changes with a simulated document, delayed replies
+and session expiry. Contrast checks compare declared colors for selected
+surfaces. They do not measure rendered layouts or assistive technology.
+
+For [#52](https://github.com/baldbandit01/oikela/issues/52), keep the
+following device checks separate from a household's uncoached first attempt.
+Use synthetic information. Record the build, device, browser, input method,
+assistive technology, viewport, zoom, theme, result and any help given.
+
+- Start at Claim. Confirm that a clean page leaves focus alone. Submit an
+  invalid code. Check that focus returns to the field and that its label,
+  instructions and error are announced. Try correcting it by keyboard.
+- On the connection, storage, owner and recovery forms, cause a server
+  error. Check that it is visible and announced once. Tab through the next
+  controls and back. Confirm that **Show** and **Hide** are distinguishable
+  for each password, and that errors never reveal a secret.
+- Wait for the session warning while typing. Confirm that input retains
+  focus. Activate **Keep working** and test success, a lost connection,
+  expiry and a late reply after returning to the form. Check the next Tab
+  stop. Repeat after extending the session in another tab.
+- Repeat at 320 CSS pixels and with enlarged text, light and dark themes,
+  and forced colors. Check that the five stages, focus outlines and long
+  warnings remain visible without clipping, overlap or horizontal scrolling.
+  Repeat with the supported screen readers and native devices. Leave
+  unobserved cases open.

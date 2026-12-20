@@ -27,7 +27,7 @@
       <p><a class="button" href="/setup/resume">Return to setup</a></p>
       {{if .Provider.SetupLabel}}<p class="setup-step">Setup · {{.Provider.SetupLabel}}</p>{{end}}
     {{end}}
-    {{if .Provider.Error}}<p class="{{if $.Guided}}dd-alert{{end}}" role="alert">{{.Provider.Error}}</p>{{end}}
+    {{if .Provider.Error}}<p class="{{if $.Guided}}dd-alert{{end}}" role="alert" tabindex="-1" autofocus>{{.Provider.Error}}</p>{{end}}
     {{if .Provider.Target}}
       {{with .Provider.Target}}
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">

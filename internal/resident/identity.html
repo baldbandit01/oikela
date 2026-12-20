@@ -22,7 +22,7 @@
         <h1 id="resume-title">{{if eq .Mode "owner-retry"}}Continue setting up your account{{else if eq .Mode "local-recovery"}}Recover access to your home{{else}}Resume your setup{{end}}</h1>
         <p>{{if eq .Mode "owner-retry"}}If you already chose your permanent password, keep it. Start the sign-in again and use that password.{{else if eq .Mode "local-recovery"}}Use the independent recovery password you saved when your home was prepared.{{else}}Enter the recovery password you saved when you claimed this installation.{{end}}</p>
       </div>
-      {{if .Message}}<p class="dd-alert" role="alert">{{.Message}}</p>{{end}}
+      {{if .Message}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Message}}</p>{{end}}
       {{if eq .Mode "owner-retry"}}<div class="dd-actions"><a class="dd-button" href="/setup/owner">Continue account setup</a></div>{{else}}
       <form class="dd-form" method="post" action="/auth/local">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -65,7 +65,7 @@
       </div>
       <h2 class="account-heading">Set up single sign-on</h2>
       <p>Use your identity provider for everyday sign-in. Keep your recovery password for local access.</p>
-      {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+      {{if .Message}}<p class="claim-error" role="alert" tabindex="-1" autofocus>{{.Message}}</p>{{end}}
       <details class="setup-details">
         <summary>Information for your identity provider</summary>
         <p>Register this callback URL with the application at your identity provider.</p>
@@ -92,7 +92,7 @@
     {{else if eq .Mode "password" "home-password"}}
       <h1 id="identity-title">Change recovery password</h1>
       <p>Use at least 16 characters. Changing the password signs you out of all Oikela sessions.</p>
-      {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+      {{if .Message}}<p class="claim-error" role="alert" tabindex="-1" autofocus>{{.Message}}</p>{{end}}
       <form method="post" action="/auth/password">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
         <div class="dd-password">
@@ -111,7 +111,7 @@
       </form>
     {{else}}
       <h1 id="identity-title">Sign in to Oikela</h1>
-      {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
+      {{if .Message}}<p class="claim-error" role="alert" tabindex="-1" autofocus>{{.Message}}</p>{{end}}
       <div class="setup-actions"><a class="claim-action" href="/auth/oidc">Sign in with your identity provider</a><a href="/auth/local">Use recovery password</a></div>
     {{end}}
   </section>

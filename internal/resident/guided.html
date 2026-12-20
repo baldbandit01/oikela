@@ -20,7 +20,7 @@
       <p>Your hardware connection is saved. You keep control of your network and firewall.</p>
       </div>
       {{if .Error}}
-        <p class="dd-alert" role="alert">{{.Error}}</p>
+        <p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>
       {{end}}
       {{if .GuestVerified}}
         <p>Oikela verified that it can reach the environment it will use to prepare your digital home.</p>
@@ -256,7 +256,7 @@
           <h1>Name your digital home &amp; give it an address</h1>
           <p>Choose a name your family will recognize, who will own your home, and how your family will reach it.</p>
         </div>
-        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         {{if .Saved}}<p class="dd-info" role="status">Your choices are saved. {{if and .DNS (eq .DNS.Phase "verified")}}Oikela verified your delegated DNS authority.{{else}}Domain authority still needs to be established.{{end}} Permanent owner access is pending.</p>{{end}}
         <form action="/setup/home" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -381,7 +381,7 @@
         <h1>Where your information lives &amp; how it’s protected</h1>
         <p>Choose where your information lives and connect a backup destination before Oikela prepares your home.</p>
       </div>
-      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{if .Storage.ID}}
       <div class="dd-option"><h2>Storage for your home</h2>
         <p>{{.Storage.FreeSpace}} · {{.Storage.ID}}</p>
@@ -497,7 +497,7 @@
   <main class="dd-main dd-setup">
     {{template "dd-steps" "Prepare"}}
     <section class="dd-panel">
-      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{if .Warning}}<p class="dd-alert" role="alert">{{.Warning}}</p>{{end}}
       {{if not .Operation}}
       <div class="dd-intro">
@@ -562,7 +562,7 @@
     <div class="dd-columns">
       <section class="dd-panel">
         <div class="dd-intro"><h1>Activate your owner account</h1><p>Sign in to {{.Home}} with the details below. You’ll choose your permanent password during sign-in.</p></div>
-        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         <dl class="dd-secret">
           <div><dt>Owner sign-in name</dt><dd>{{.Username}}</dd></div>
           <div><dt>One-time activation password</dt><dd><input aria-label="One-time activation password" type="password" value="{{.Activation}}" readonly autocomplete="off"></dd></div>
@@ -610,7 +610,7 @@
           {{else if .Trial}}<h1>Check your recovery password</h1><p>Enter the recovery password from your saved copy. This confirms you can get back in even if household sign-in stops working.</p>
           {{else}}<h1>Set up independent recovery</h1><p>Choose a password different from your everyday owner password. It lets you reach the controller if household sign-in fails.</p>{{end}}
         </div>
-        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         {{if .Confirmed}}<div class="dd-actions"><a class="dd-button" href="/setup/prepare">Return to preparation</a></div>
         {{else}}<form class="dd-form" method="post" action="{{if .Trial}}/setup/recovery-check{{else}}/setup/recovery{{end}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -700,7 +700,7 @@
   <main class="dd-main dd-setup">
     <section class="dd-panel">
       <div class="dd-intro"><h1>Household protection</h1><p>Daily backup of sign-in and home settings{{if .Protection.IncludesPhotos}} and Photos{{end}}.</p></div>
-      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{if .Protection.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
       {{if and (not .SaveFailed) (eq .Protection.Status "interrupted")}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else}}Retry when ready.{{end}}</p>{{end}}
       {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time.{{end}}</p>{{end}}
@@ -754,7 +754,7 @@
   <main class="dd-main dd-setup">
     <section class="dd-panel">
       <div class="dd-intro"><h1>Photos</h1>{{if .OwnerSession}}<p>Private photo library for {{.Header.Name}}</p>{{else}}<p>Sign in to review Photos or check its progress. Signing in alone won’t install anything.</p>{{end}}</div>
-      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{with .Operation}}
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
         {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
@@ -815,7 +815,7 @@
   <main class="dd-main dd-setup">
     <section class="dd-panel">
       <div class="dd-intro"><h1>Access away from home</h1><p>Only devices you enroll can reach your private home through the relay. You still sign in with your household account.</p></div>
-      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{with .Operation}}
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
         {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
@@ -868,7 +868,7 @@
           <h1>{{if .New}}Choose your owner password{{else}}Confirm your owner access{{end}}</h1>
           <p>{{if .New}}Use this password to sign in to {{.Header.Name}} every day. Next you’ll choose a separate recovery password in case sign-in fails. If you already chose an owner password before setup paused, use it again.{{else}}Enter the owner password you chose to continue where you left off.{{end}}</p>
         </div>
-        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         <form class="dd-form" method="post" action="/setup/owner">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <label class="dd-field">Owner sign-in name <input name="username" readonly autocomplete="username" value="{{.Username}}"></label>
@@ -926,7 +926,7 @@
       {{else}}
         <div class="dd-intro"><h1>Sign in to {{if eq .Destination "/home/access"}}manage access{{else if eq .Destination "/setup/welcome"}}return to Welcome{{else}}open your home{{end}}</h1>
           <p>Use your everyday owner password to continue.</p></div>
-        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         <form action="{{.Destination}}" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           {{template "photos-password" .}}

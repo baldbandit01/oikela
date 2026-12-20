@@ -51,7 +51,8 @@
 }
 .direction-d *, .direction-d *::before, .direction-d *::after { box-sizing: border-box; }
 .direction-d :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; }
-.direction-d :focus-visible { outline: 2px solid var(--oikela-focus); outline-offset: 3px; }
+:where(.direction-d a:not(.dd-button)) { color: var(--oikela-link); }
+.direction-d :focus-visible { outline: var(--oikela-focus-width) solid var(--oikela-focus); outline-offset: var(--oikela-focus-gap); }
 .dd-header { border-block-end: 1px solid var(--dd-line); }
 .dd-header-inner, .dd-main {
   inline-size: 100%;
@@ -83,6 +84,7 @@
   background: var(--dd-warm); color: var(--dd-muted);
   font: 500 .75rem/1.2 var(--oikela-body); letter-spacing: .02em;
 }
+.dd-steps li span:last-child { overflow-wrap: anywhere; }
 .dd-steps li span:first-child {
   display: grid; place-items: center; inline-size: 1.25rem; block-size: 1.25rem;
   flex: none; border-radius: 50%; background: var(--dd-card);
@@ -117,12 +119,13 @@
 }
 .dd-badge { letter-spacing: .02em; }
 .dd-badge::before { content: ""; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: #2e7d6b; }
-.dd-form, .dd-field { display: grid; gap: 1.5rem; margin: 0; }
+.dd-form, .dd-field { min-inline-size: 0; display: grid; gap: 1.5rem; margin: 0; }
 .dd-field { gap: .625rem; }
 .dd-panel :is(input:not([type=checkbox],[type=radio],[type=hidden]), select, textarea) {
   inline-size: 100%;
+  min-inline-size: 0;
   padding: .75rem 1rem;
-  border: 1px solid var(--dd-line);
+  border: var(--oikela-border) solid var(--oikela-muted);
   border-radius: var(--dd-radius);
   background: var(--dd-page);
   color: var(--dd-ink);
@@ -141,7 +144,7 @@
   font: var(--dd-label); text-align: center; text-decoration: none; cursor: pointer;
 }
 .dd-button:hover { background: #315357; color: #fcfbf8; }
-.dd-button.dd-secondary { border-color: var(--dd-line); background: var(--dd-page); color: var(--dd-lagoon); }
+.dd-button.dd-secondary { border-color: var(--oikela-muted); background: var(--dd-page); color: var(--dd-lagoon); }
 .dd-context ul { display: grid; gap: .875rem; list-style: none; padding: 0; }
 .dd-context li { display: flex; align-items: start; gap: .75rem; }
 .dd-icon { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--dd-teal); }
@@ -178,7 +181,7 @@
 .dd-panel label:not(.dd-choice) { display: grid; gap: .375rem; }
 .dd-panel .dd-choice { display: flex; align-items: start; gap: .625rem; font: var(--dd-label); line-height: 1.55; }
 .dd-panel input:is([type=checkbox],[type=radio]) { flex: none; accent-color: var(--dd-action); }
-.dd-panel fieldset { display: grid; gap: .75rem; margin: 0; padding: 1rem; border: 1px solid var(--dd-line); border-radius: var(--dd-radius); }
+.dd-panel fieldset { min-inline-size: 0; display: grid; gap: .75rem; margin: 0; padding: 1rem; border: 1px solid var(--dd-line); border-radius: var(--dd-radius); }
 .dd-panel pre { max-inline-size: 100%; overflow: auto; padding: 1rem; background: var(--dd-warm); border-radius: var(--dd-radius); }
 .dd-panel :is(code, dd, p) { overflow-wrap: anywhere; }
 .dd-panel ul.dd-checks { list-style: none; padding: 0; }
@@ -196,6 +199,8 @@
 .dd-result-status { margin-inline-start: .5rem; color: var(--dd-attention); }
 .dd-result-status:is([data-status="Checked"], [data-status="Owner confirmed"]) { color: var(--dd-good); }
 .direction-d .dd-alert {
+  overflow-wrap: anywhere;
+  scroll-margin-block: 1rem;
   padding: 1rem;
   border: 1px solid #cc8d7870;
   border-radius: var(--dd-radius);
@@ -279,7 +284,7 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
   min-block-size: 3rem;
   min-inline-size: 4.5rem;
   padding: .5rem;
-  border: 1px solid var(--dd-line);
+  border: var(--oikela-border) solid var(--oikela-muted);
   border-radius: var(--dd-radius);
   background: var(--dd-page);
   color: var(--dd-lagoon);
@@ -288,6 +293,7 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
 }
 .dd-password button[aria-pressed=true] { background: var(--dd-context); }
 @media (max-width: 24rem) {
+  .dd-steps ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dd-password { grid-template-columns: minmax(0, 1fr); }
   .dd-password button { justify-self: start; }
 }
@@ -295,3 +301,5 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
 .dd-session:not([hidden]) { display: grid; gap: .75rem; justify-items: start; }
 .dd-session [hidden] { display: none; }
 .dd-session a { color: inherit; }
+.dd-session [aria-disabled=true] { cursor: progress; }
+.dd-session [role=status] { min-inline-size: 0; }
