@@ -185,3 +185,60 @@ func TestMountedSetupRefusesUnavailableDestination(t *testing.T) {
 		t.Fatal("changed the underlying directory")
 	}
 }
+
+// Run genuine Kopia commands against a private temporary directory. Only the
+// full filesystem report is synthetic. No loop device or actual disk filling.
+func TestFullDriveReconcilesCommittedCapture(t *testing.T) {
+	binary := os.Getenv("OIKELA_TEST_KOPIA")
+	if binary == "" {
+		t.Skip("requires the pinned Kopia fixture")
+	}
+	if !digestMatches(binary, binaryDigest) {
+		t.Fatal("unexpected Kopia fixture")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, err := NewClient(binary, t.TempDir(), Binding{Password: "synthetic-local-repository"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.repository, err = os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.InitializeMounted(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const id = "0123456789abcdef01234567"
+	const series = "fedcba9876543210fedcba98"
+	const archive = "household fixture"
+	produced, verified, checks := 0, 0, 0
+	produce := func(w io.Writer) error { produced++; _, err := io.WriteString(w, archive); return err }
+	verify := func(r io.Reader) error {
+		verified++
+		b, err := io.ReadAll(r)
+		if err == nil && string(b) != archive {
+			t.Error("unexpected household data")
+		}
+		return err
+	}
+	full := func(f *os.File) error {
+		checks++
+		if f != c.repository {
+			t.Error("checked a different filesystem")
+		}
+		return checkWriteCapacity(unix.Statfs_t{Bsize: 4096, Blocks: 100, Bfree: 5, Bavail: 0})
+	}
+	if receipt, err := c.capture(ctx, id, series, produce, verify, full); err != ErrDestinationFull || receipt != (Receipt{}) || checks != 1 || produced != 0 || verified != 0 {
+		t.Fatalf("full drive did not stop new capture: %v", err)
+	}
+	first, err := c.Capture(ctx, id, series, produce, verify)
+	if err != nil || first.SnapshotID == "" || produced != 1 || verified != 1 {
+		t.Fatalf("retry: %v", err)
+	}
+	again, err := c.capture(ctx, id, series, produce, verify, full)
+	if err != nil || again != first || checks != 1 || produced != 1 || verified != 2 {
+		t.Fatalf("reconciliation: %v", err)
+	}
+}

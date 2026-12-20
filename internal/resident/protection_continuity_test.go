@@ -245,3 +245,45 @@ func TestStalledBackupPreservesReceipt(t *testing.T) {
 		t.Fatal("stalled operation obscured prior receipt or allowed overlap")
 	}
 }
+
+func TestFullDrivePreservesReceiptAcrossRestart(t *testing.T) {
+	p, access := syntheticHome(t, false)
+	now := friday
+	run := func(result backup.Receipt, failure error) string {
+		t.Helper()
+		var attempt string
+		err := p.scheduleBackup(access, true, func() time.Time { return now }, func(ctx context.Context, _ providerJob, _ homeBackupOperation, id, _, _ string, _ householdArchiveProfile) (backup.Receipt, error) {
+			attempt = id
+			if failure == nil {
+				if err := p.recordWindow(id, captureWindow{now, now}); err != nil {
+					return backup.Receipt{}, err
+				}
+			}
+			return result, failure
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.jobs.Wait()
+		return attempt
+	}
+	id := run(backup.Receipt{}, backup.ErrDestinationFull)
+	p = restartHome(t, p)
+	h := p.state.HomeProtection
+	if id == "" || h.Status != "interrupted" || h.CaptureID != id || !h.NextAt.Equal(now.Add(householdBackupRetry)) || h.Receipt != p.state.HomePreparation.Receipt {
+		t.Fatal("lost the original receipt or pending retry")
+	}
+	page, receipt := protectionViews(t, p, access)
+	if strings.Count(page, backup.ErrDestinationFull.Error()) != 1 || !strings.Contains(receipt, "initial") || !strings.Contains(page, "Back up now") {
+		t.Fatal("missing drive warning, recovery receipt or retry")
+	}
+	now = now.Add(householdBackupRetry)
+	next := backup.Receipt{SnapshotID: "replacement", SHA256: strings.Repeat("d", 64)}
+	if run(next, nil) != id || p.state.HomeProtection.Receipt != next {
+		t.Fatal("retry lost its identity or failed to advance receipt")
+	}
+	page, _ = protectionViews(t, p, access)
+	if strings.Contains(page, backup.ErrDestinationFull.Error()) {
+		t.Fatal("stale warning after success")
+	}
+}

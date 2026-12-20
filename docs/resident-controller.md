@@ -399,6 +399,14 @@ writes and the size of the household can still prevent a later backup.
 An operator can free space on the same drive and retry. Setup never deletes
 existing backups to make room.
 
+For a household capture, Oikela looks for the pending operation in Kopia
+first. A committed snapshot can still be read back when the drive reports
+no space for new writes. Before starting a new archive, Oikela checks the
+open repository’s filesystem. A full drive stops the capture before the
+guest streaming step. Household protection keeps the last verified receipt
+and offers a retry on the same operation. Remote Kopia services do not
+expose a local filesystem capacity reading to this check.
+
 Each attached storage choice includes a digest of the observed path, source,
 device number, filesystem type and mount root. A change to those fields or
 a duplicate path requires a new selection. These fields can be reused and

@@ -152,14 +152,31 @@ func mountStats(fd int) (unix.Statfs_t, error) {
 // A known shortage can block creation. Positive free space cannot establish
 // that the first household backup fits, or that the physical pool is separate.
 func checkSetupCapacity(stats unix.Statfs_t) error {
+	if err := checkWriteCapacity(stats); err != nil {
+		return err
+	}
+	// A new folder needs a second entry for the ownership marker.
+	if stats.Files > 0 && stats.Ffree == 1 {
+		return fmt.Errorf("This backup drive doesn’t have room for setup. Free up space and try again.")
+	}
+	return nil
+}
+
+func checkCaptureSpace(repo *os.File) error {
+	stats, err := mountStats(int(repo.Fd()))
+	if err != nil {
+		return err
+	}
+	return checkWriteCapacity(stats)
+}
+
+func checkWriteCapacity(stats unix.Statfs_t) error {
 	if stats.Blocks == 0 || stats.Bsize <= 0 || stats.Bfree > stats.Blocks || stats.Bavail > stats.Bfree {
 		return fmt.Errorf("Oikela couldn’t confirm available space. Check this drive and try again.")
 	}
-	// Use blocks available to the caller, excluding reserved blocks. Creating
-	// the directory and ownership marker also needs two filesystem entries.
-	// Some filesystems do not report inode counts.
-	if stats.Bavail == 0 || (stats.Files > 0 && stats.Ffree < 2) {
-		return fmt.Errorf("This backup drive doesn’t have room for setup. Free up space and try again.")
+	// Use blocks available to the caller. Some filesystems omit inode counts.
+	if stats.Bavail == 0 || (stats.Files > 0 && stats.Ffree == 0) {
+		return ErrDestinationFull
 	}
 	return nil
 }
