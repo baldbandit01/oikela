@@ -90,6 +90,8 @@ network, guest type, storage or credential model.
 
 ### Responsibility and trust boundaries
 
+See the [defensive evidence review](defensive-evidence.md) for synthetic denial checks and remaining recovery gaps.
+
 | Boundary | Responsibility and constraints |
 |---|---|
 | Operator / bootstrap host | Establish initial trust, verify release and seed, review scoped allocation, prove independent console/SSH recovery. Private operator key stays with operator. Host-side provider enrollment and staging are privileged operations separate from normal controller operation. |
