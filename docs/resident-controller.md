@@ -522,6 +522,22 @@ factor alongside TOTP. Verify lost-phone and messaging-outage recovery before
 enabling it. For administrator sign-in, prefer an authenticator app or
 security key, with the independently recoverable Oikela local login retained.
 
+## Authorizing Photos after setup
+
+Open Photos from Welcome on your trusted controller connection. If your
+session ended, sign in with your everyday owner password to check progress.
+Signing in alone does not install Photos. Review the installation and confirm
+with your owner password to start it. Keep the page open until the controller
+confirms installation has started. Then you can leave and return to Photos.
+
+The controller uses the recorded household issuer and checks the signed owner
+identity again before requesting a Photos client. Only an explicit installation
+or retry asks for the extra permission. This step does not require the browser
+to reach the identity provider. Opening the installed Photos app still requires
+a device with trusted private access to the app and household sign-in. When
+prompted, sign in to Photos and return to **Verify and protect Photos**. Wait
+for verification before treating the library as protected.
+
 ## Retrying Photos setup
 
 When the response to an optional Photos installation is lost, retry the

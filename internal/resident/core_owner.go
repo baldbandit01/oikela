@@ -145,7 +145,7 @@ func (p *providerControl) confirmCoreOwner(w http.ResponseWriter, r *http.Reques
 	}
 	// Validate the controller identity before starting the portal. Preserve
 	// the new owner cookie even if the next step needs a retry.
-	if err := a.finishCoreLogin(w, r, link, linking, login); err != nil {
+	if err := a.finishOwnerLogin(w, r, link, linking, login, "", nil); err != nil {
 		return err
 	}
 	switch op.Phase {
@@ -162,14 +162,23 @@ func (p *providerControl) confirmCoreOwner(w http.ResponseWriter, r *http.Reques
 
 // The authorization request and callback both stay on this stack. The
 // controller still verifies the signed ID token and the original local session.
-func (a *identityAccess) finishCoreLogin(w http.ResponseWriter, r *http.Request, link identityLink, linking bool, login *household.SetupLogin) error {
+func (a *identityAccess) finishOwnerLogin(w http.ResponseWriter, r *http.Request, link identityLink, linking bool, login *household.SetupLogin, review string, authorize func(string, string, identityLink) error) error {
 	_, _, client, err := a.oidcProvider(r.Context(), link, r.Host)
 	if err != nil {
 		return err
 	}
-	cookie, err := r.Cookie("oikela_session")
-	if err != nil {
-		return err
+	// Initial setup always needs the original session. After setup only a
+	// sign-in without management scope can start from a signed-out browser.
+	var session string
+	if authorize == nil || review != "" {
+		cookie, err := r.Cookie("oikela_session")
+		if err != nil {
+			return household.ErrLogin
+		}
+		session = cookie.Value
+	}
+	if review != "" {
+		client.Scopes = append(client.Scopes, "urn:zitadel:iam:org:project:id:zitadel:aud")
 	}
 	state, err := secret()
 	if err != nil {
@@ -179,14 +188,14 @@ func (a *identityAccess) finishCoreLogin(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return err
 	}
-	flow := identityFlow{linkSession: cookie.Value, link: link, linking: linking, nonce: nonce, verifier: oauth2.GenerateVerifier()}
+	flow := identityFlow{linkSession: session, photosReview: review, link: link, linking: linking, nonce: nonce, verifier: oauth2.GenerateVerifier()}
 	address := client.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(flow.verifier), oauth2.SetAuthURLParam("prompt", "login"))
 	cb, err := login.Authorize(r.Context(), address, link.ClientID, client.RedirectURL)
 	if err != nil {
 		return err
 	}
-	if a.session(r) == "" {
+	if authorize == nil && a.session(r) == "" {
 		return household.ErrLogin
 	}
-	return a.completeIdentity(w, r, r.Host, "", nil, nil, flow, cb.Query().Get("code"), false)
+	return a.completeIdentity(w, r, r.Host, "", nil, authorize, flow, cb.Query().Get("code"), false)
 }

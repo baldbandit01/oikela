@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Sign in and authorize Photos inside Oikela after setup. Check progress or resume an interrupted installation from the same page.
+
 - Retry owner lookups briefly while the sign-in service starts. Password submissions run only once.
 
 - Choose an owner password inside Oikela during core setup. Sign-in checks run automatically, and the signed-in owner can enter the home through the setup connection after recovery and backup verification.

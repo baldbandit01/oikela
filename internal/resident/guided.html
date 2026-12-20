@@ -689,14 +689,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {{if and .Operation (eq .Operation.Status "running")}}<meta http-equiv="refresh" content="5">{{end}}
   <title>Photos · Oikela</title>
+  <script src="/photos-progress.js" defer></script>
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
 </head>
 <body class="direction-d">
-  {{template "dd-home-header" .Header}}
+  {{if .OwnerSession}}{{template "dd-home-header" .Header}}{{end}}
   <main class="dd-main dd-setup">
     <section class="dd-panel">
-      <div class="dd-intro"><h1>Photos</h1><p>Add a private photo library to {{.Header.Name}}.</p></div>
+      <div class="dd-intro"><h1>Photos</h1>{{if .OwnerSession}}<p>Private photo library for {{.Header.Name}}</p>{{else}}<p>Sign in to review Photos or check its progress. Signing in alone won’t install anything.</p>{{end}}</div>
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
       {{with .Operation}}
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
@@ -705,27 +706,36 @@
       {{if and .Operation (eq .Operation.Status "ready")}}
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="{{.URL}}">Open Photos</a></div>
       {{else if and .Operation (eq .Operation.Status "running")}}
-        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>
-      {{else if not .OwnerSession}}
-        <p>Sign in as the household owner to manage Photos.</p>
-        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="/auth/oidc">Sign in as owner</a></div>
+        <p>You can leave this page. Return to Photos to check progress.</p>
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a href="/home/photos">Check progress</a></div>
       {{else}}
-        <form method="post" action="/home/photos">
+        <form class="dd-form" method="post" action="/home/photos" data-photos="{{if not .OwnerSession}}Signing in…{{else if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}Starting the protection check…{{else}}Checking your authorization. Installation hasn’t started yet…{{end}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="review" value="{{.Review}}">
-          {{if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}
+          {{if not .OwnerSession}}
+            {{template "photos-password" .}}
+            <div class="dd-actions"><a href="/auth/local">Use recovery instead</a><button class="dd-button" name="action" value="signin">Sign in to review Photos</button></div>
+          {{else if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}
             <p><a href="{{.URL}}" target="_blank" rel="noopener">Open Photos in a new tab</a> and use your household sign-in. Return to this page to verify your access and check its backup.</p>
             <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="protect">Verify and protect Photos</button></div>
           {{else}}
             <p>Oikela will install Photos on your household hardware and connect it to your owner account. Your home stays available during setup.</p>
+            <p>Confirm with your everyday owner password to give Photos access to household sign-in. Keep this page open until installation starts.</p>
+            {{template "photos-password" .}}
             <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="install">{{if .Operation}}Resume Photos setup{{else}}Authorize Photos installation{{end}}</button></div>
           {{end}}
+          <p role="status" aria-live="polite"></p>
         </form>
       {{end}}
     </section>
   </main>
 </body>
 </html>
+{{end}}
+
+{{define "photos-password"}}
+<label class="dd-field">Owner password <input id="photos-password" name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+<div><button type="button" hidden data-reveal aria-controls="photos-password">Show password</button></div>
 {{end}}
 
 {{define "home-remote"}}
