@@ -36,11 +36,38 @@ An item key is unique within a member. A changed kind under the same key
 is a conflict. A reservation never counts as a stored original. A stored
 item remains unprotected in this exercise because there is no backup proof.
 
+## Comparing turns after a storage reservation
+
+The [queue exercise](../../tests/test_upload_turns.py) assumes storage has
+already been reserved. One window admits eight equal units of work. Compare
+a strict limit of two units per person per window in arrival order with
+a queue that gives each active person one unit before cycling back.
+A unit represents a scheduling opportunity. It does not release disk space.
+
+Run `python3 -B -m unittest discover -s tests -p 'test_upload*.py'`
+to include both experiments.
+
+| Same offered work | Fixed limit | Rotating queue |
+| --- | --- | --- |
+| Burst above, varying the heavy uploader's position | 7 or 8 people in the first window | 8 people in every first window |
+| One person with 12 small photos | 2 in the first window | 8 in the first window |
+| One 12-unit video first, then seven small photos, all resumable | 6 photos finished in the first window, video complete in the sixth | 7 photos finished in the first window, video complete in the third |
+
+All 43 burst orderings vary the position of a single large batch relative
+to the other people. Retries do not add queue positions. In the model a
+video is incomplete until its last unit finishes. If a video must be
+submitted whole, neither an eight-unit window nor a two-unit cap can admit
+a 12-unit request. Splitting work requires a supported resume path and a
+way to keep partial content private. No such capability is assumed for
+real phones.
+
 ## What remains unresolved
 
 - **Fairness.** One person arriving first can take all ten slots and
-  leave 19 people waiting. Test per-person limits against a rotating queue
-  before choosing a policy. Include a large item that cannot fit in one turn.
+  leave 19 people waiting. Favor testing rotating turns on a
+  resumable path. A large upload that claims all the storage before the
+  queue runs can still exclude others. Compare storage allocation as
+  well as scheduling before choosing any policy.
 - **Interrupted work.** Closing and reopening the record preserves held
   costs. An unknown outcome keeps its allocation. A confirmed failure
   releases it. Eight concurrent retries of one queued request after space
