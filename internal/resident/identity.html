@@ -40,7 +40,7 @@
   </div>
 </main>
 {{else}}
-{{if or (eq .Mode "settings") (eq .Mode "linked") (eq .Mode "password")}}
+{{if or (eq .Mode "settings") (eq .Mode "linked" "home-linked") (eq .Mode "password" "home-password")}}
 {{template "navigation" .Nav}}
 {{else}}
 <header class="claim-header">
@@ -74,7 +74,7 @@
         <p><label>Application client secret (if supplied) <input name="client_secret" type="password" autocomplete="off"></label></p>
         <div class="setup-actions"><button class="claim-action">Link my sign-in</button><a href="/proxmox">Continue to Proxmox</a></div>
       </form>
-    {{else if eq .Mode "linked"}}
+    {{else if eq .Mode "linked" "home-linked"}}
       <h1 id="identity-title">Administrator account</h1>
       <div class="setup-actions">
         <a href="/auth/password">Change recovery password</a>
@@ -83,8 +83,9 @@
       </div>
       <h2 class="account-heading">Single sign-on is linked</h2>
       <p>Your local recovery password remains available if the identity provider is offline.</p>
-      <a class="claim-action" href="/proxmox">Continue to Proxmox</a>
-    {{else if eq .Mode "password"}}
+      {{if eq .Mode "home-linked"}}<a class="claim-action" href="/home/access">Back to Manage access</a><a href="/proxmox">Proxmox settings</a>
+      {{else}}<a class="claim-action" href="/proxmox">Continue to Proxmox</a>{{end}}
+    {{else if eq .Mode "password" "home-password"}}
       <h1 id="identity-title">Change recovery password</h1>
       <p>Use at least 16 characters. Changing the password signs you out of all Oikela sessions.</p>
       {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
@@ -93,7 +94,7 @@
         <p><label>Current recovery password <input name="current" type="password" autocomplete="current-password" required></label></p>
         <p><label>New recovery password <input name="password" type="password" autocomplete="new-password" required></label></p>
         <p><label>Confirm new recovery password <input name="confirm" type="password" autocomplete="new-password" required></label></p>
-        <div class="setup-actions"><button class="claim-action">Save password</button><a href="/auth/settings">Cancel</a></div>
+        <div class="setup-actions"><button class="claim-action">Save password</button><a href="{{if eq .Mode "home-password"}}/home/access{{else}}/auth/settings{{end}}">Cancel</a></div>
       </form>
     {{else}}
       <h1 id="identity-title">Sign in to Oikela</h1>

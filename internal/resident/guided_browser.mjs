@@ -52,8 +52,8 @@ try {
 
   await title('Connect Oikela to your home hardware');
   await capture('direction-d-connect-authorize.png');
-  await page.getByLabel('Proxmox administrator (including realm)').fill('root@pam');
-  await page.getByLabel('Administrator password').fill('fixture-password');
+  await page.getByLabel('Proxmox administrator').fill('root@pam');
+  await page.getByLabel('Existing Proxmox password').fill('fixture-password');
   await page.getByRole('button', { name: 'Check connection', exact: true }).click();
   await title('Choose a network for your home');
   await capture('direction-d-connect-network.png');
@@ -69,6 +69,7 @@ try {
   await page.getByRole('button', { name: 'Approve connection permissions' }).click();
 
   await title('Hardware connection saved');
+  await page.getByText('Advanced network settings · Check a reserved address', { exact: true }).click();
   await page.getByRole('radio', { name: 'Adopt my existing address plan' }).check();
   await page.getByRole('textbox', { name: 'Network plan', exact: true }).fill('192.0.2.20/24 192.0.2.1 192.0.2.100-192.0.2.200');
   await page.getByText('The network owner set aside the imported address', { exact: false }).click();

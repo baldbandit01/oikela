@@ -44,6 +44,31 @@ func (e registryHTTPError) Error() string {
 	return fmt.Sprintf("household identity operation %s returned HTTP %d", e.path, e.status)
 }
 
+// Discovery can respond before the restored user service is ready.
+// Only retry explicitly read-only operations. Never replay a password,
+// session, registration or authorization request.
+func identityRequest(client *http.Client, req *http.Request, readOnly bool) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		res, err := client.Do(req)
+		if err != nil || !readOnly || res.StatusCode != http.StatusServiceUnavailable || attempt == 4 || (req.Body != nil && req.GetBody == nil) {
+			return res, err
+		}
+		res.Body.Close()
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After((250 * time.Millisecond) << attempt):
+		}
+		req = req.Clone(req.Context())
+		if req.GetBody != nil {
+			req.Body, err = req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+}
+
 func (r Registry) call(ctx context.Context, method, path string, input, output any) error {
 	var body io.Reader
 	if input != nil {
@@ -62,7 +87,7 @@ func (r Registry) call(ctx context.Context, method, path string, input, output a
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	response, err := r.Client.Do(req)
+	response, err := identityRequest(r.Client, req, method == http.MethodPost && path == "/users/_search")
 	if err != nil {
 		return fmt.Errorf("the household identity management connection failed")
 	}

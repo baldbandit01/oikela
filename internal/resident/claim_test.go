@@ -102,7 +102,7 @@ func TestControllerBrowserClaimAndRestart(t *testing.T) {
 		session = cookies[0]
 	}
 	if got := send("GET", "/proxmox", "", nil, ""); got.Code != 200 ||
-		!strings.Contains(got.Body.String(), "Recommended: Automatic scoped access") {
+		!strings.Contains(got.Body.String(), "Recommended: Automatic setup") {
 		t.Fatal("the administrator could not continue Proxmox credential setup after restart")
 	}
 }

@@ -50,7 +50,7 @@ func (p *providerControl) verifyHouseholdAccess(ctx context.Context, access *ide
 	return p.save()
 }
 
-func (p *providerControl) stageHomeRecovery(access *identityAccess, password, confirm string) error {
+func (p *providerControl) stageHomeRecovery(access *identityAccess, password, confirm string, hasConfirmation bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	op := p.state.HomePreparation
@@ -61,7 +61,13 @@ func (p *providerControl) stageHomeRecovery(access *identityAccess, password, co
 	if err != nil || !access.isManagedOwner(link) {
 		return fmt.Errorf("activate the household owner account first")
 	}
-	if err := validateRecoveryPassword(password, confirm); err != nil {
+	// Only a pending verifier is staged. Core setup confirms it in the
+	// independent check before starting the backup or retiring setup access.
+	if op.Plan.CoreOnly && !hasConfirmation {
+		if err := validateRecoveryLength(password); err != nil {
+			return err
+		}
+	} else if err := validateRecoveryPassword(password, confirm); err != nil {
 		return err
 	}
 	lock, err := claimLock(p.dir)
@@ -126,14 +132,18 @@ func (p *providerControl) serveHomeRecovery(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if !trial && method != "OIDC" {
+		if view.State.HomePreparation.Plan.CoreOnly {
+			http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, "/auth/oidc", http.StatusSeeOther)
 		return
 	}
 	model := struct {
-		Header           homeHeader
-		CSRF, Error      string
-		Trial, Confirmed bool
-	}{Header: homeHeader{Name: view.State.HomePreparation.Plan.Home.Name, Status: "preparing"}, CSRF: csrf, Trial: trial}
+		Header                     homeHeader
+		CSRF, Error                string
+		Trial, Confirmed, CoreOnly bool
+	}{Header: homeHeader{Name: view.State.HomePreparation.Plan.Home.Name, Status: "preparing"}, CSRF: csrf, Trial: trial, CoreOnly: view.State.HomePreparation.Plan.CoreOnly}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) {
@@ -144,13 +154,20 @@ func (p *providerControl) serveHomeRecovery(w http.ResponseWriter, r *http.Reque
 			confirmed, err := p.confirmHomeRecovery(r.PostForm.Get("password"))
 			if err != nil {
 				model.Error = err.Error()
+				if err == errRecoveryPassword {
+					model.Error = "That didn’t match the recovery password you chose. Try your saved copy again or change the password."
+				}
 			} else if confirmed {
-				model.Confirmed = true
 				if err := p.startHouseholdBackup(access); err != nil {
-					model.Error = err.Error()
+					model.Error = "Your recovery password matched, but the backup couldn’t start. Check preparation and try again."
+				} else if view.State.HomePreparation.Plan.CoreOnly {
+					http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
+					return
+				} else {
+					model.Confirmed = true
 				}
 			}
-		} else if err := p.stageHomeRecovery(access, r.PostForm.Get("password"), r.PostForm.Get("confirm")); err != nil {
+		} else if err := p.stageHomeRecovery(access, r.PostForm.Get("password"), r.PostForm.Get("confirm"), r.PostForm.Has("confirm")); err != nil {
 			model.Error = err.Error()
 		} else {
 			http.Redirect(w, r, "/setup/recovery-check", http.StatusSeeOther)

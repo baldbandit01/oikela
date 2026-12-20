@@ -212,6 +212,23 @@ func (p *providerControl) serveHomePrepare(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, "/setup/welcome", http.StatusSeeOther)
 		return
 	}
+	if op := view.State.HomePreparation; r.Method == "GET" && op != nil && op.Plan.CoreOnly {
+		if needsOwner(op, access.session(r)) {
+			p.coreOwner(w, r, host, csrf, access, view)
+			return
+		}
+		if op.Phase == "recovery" && op.Status == "waiting" {
+			path := "/setup/recovery"
+			var pending pendingHomeRecovery
+			if readPrivateJSON(p.dir, pendingHomeRecoveryFile, &pending) == nil && pending.WorkloadDigest == op.Plan.WorkloadDigest {
+				if _, _, ok := recoveryHashParts(pending.Verifier); ok {
+					path = "/setup/recovery-check"
+				}
+			}
+			http.Redirect(w, r, path, http.StatusSeeOther)
+			return
+		}
+	}
 	plan, ok := view.preparationPlan()
 	if !ok {
 		http.Redirect(w, r, "/setup/storage", http.StatusSeeOther)
@@ -283,24 +300,22 @@ func (p *providerControl) serveHomeWelcome(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Household owner access requires recovery", http.StatusServiceUnavailable)
 		return
 	}
-	warning := view.State.HomeCertificateIssue
-	if warning == "" && view.State.HomeProtection != nil && view.State.HomeProtection.Status == "interrupted" {
-		warning = "Backup interrupted. Check protection before relying on the previous copy."
-	} else if warning == "" {
-		h := view.State.HomeProtection
-		if h == nil {
-			h = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
-		}
-		if h.Due() {
-			warning = "A fresh backup is due. Check protection for the last capture date."
-		}
+	summary := view.welcomeBackup(time.Now())
+	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
+	if summary.Attention || view.State.HomeCertificateIssue != "" {
+		header.Status = "attention"
 	}
 	model := struct {
 		Header                      homeHeader
 		Home                        homeIntent
 		HomeURL, PhotosURL, Warning string
 		CoreOnly                    bool
-	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, op.Plan.Home, "https://" + op.Plan.Home.Domain, "https://photos." + op.Plan.Home.Domain, warning, op.Plan.CoreOnly}
+		Backup                      welcomeBackup
+	}{
+		Header: header, Home: op.Plan.Home, CoreOnly: op.Plan.CoreOnly, Backup: summary,
+		HomeURL: "https://" + op.Plan.Home.Domain, PhotosURL: "https://photos." + op.Plan.Home.Domain,
+		Warning: view.State.HomeCertificateIssue,
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = setupCheckpoint.ExecuteTemplate(w, "home-welcome", model)
 }

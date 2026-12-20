@@ -25,6 +25,12 @@ type householdProtection struct {
 	VerifiedAt, NextAt time.Time
 }
 
+// Display only the known space warning inline. Other stored diagnostic
+// details remain in the activity panel and never control retry behavior.
+func (h householdProtection) DriveFull() bool {
+	return h.Detail == backup.ErrDestinationFull.Error()
+}
+
 func (p *providerControl) backupSchedule(access *identityAccess) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
@@ -64,16 +70,17 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 	if protection == nil {
 		protection = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
 		p.state.HomeProtection = protection
-		if err := p.save(); err != nil {
+		if err := p.saveBackupProgress(*protection); err != nil {
 			return err
 		}
 	}
 	if !requested && now.Before(protection.NextAt) && (protection.Status != "verified" || protection.Window.known(protection.VerifiedAt)) {
 		return nil
 	}
+	previous := *protection
 	blocked := func(reason string) error {
 		protection.Status, protection.Detail, protection.NextAt = "interrupted", reason, now.Add(householdBackupRetry)
-		if err := p.save(); err != nil {
+		if err := p.saveBackupProgress(previous); err != nil {
 			return err
 		}
 		return errors.New(reason)
@@ -97,7 +104,7 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 		return blocked("the independent recovery record was unavailable")
 	}
 	protection.Status, protection.Detail = "running", "Capturing and verifying the household backup."
-	if err := p.save(); err != nil {
+	if err := p.saveBackupProgress(previous); err != nil {
 		return err
 	}
 	p.running = true
@@ -162,14 +169,26 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		protection.Control = control
 	}
-	if protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
+	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
+	if view.SaveFailed || protection.Status == "interrupted" || protection.Due() {
+		header.Status = "attention"
+	}
+	if view.SaveFailed {
+		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
+	}
 	model := struct {
+		SaveFailed                  bool
 		Header                      homeHeader
 		Protection                  *householdProtection
 		CSRF, Error, Verified, Next string
-	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")}
+	}{
+		SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
+		Verified: protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+		Next:     protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -189,10 +208,8 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		http.NotFound(w, r)
 		return
 	}
-	receipt, verifiedAt, window := op.Receipt, op.BackupVerifiedAt, op.Window
-	if protection := view.State.HomeProtection; protection != nil && !protection.VerifiedAt.IsZero() {
-		receipt, verifiedAt, window = protection.Receipt, protection.VerifiedAt, protection.Window
-	}
+	h := view.State.selectedProtection()
+	receipt, verifiedAt, window := h.Receipt, h.VerifiedAt, h.Window
 	if receipt.SnapshotID == "" || receipt.SHA256 == "" || verifiedAt.IsZero() {
 		http.NotFound(w, r)
 		return

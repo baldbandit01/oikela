@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+import {runInNewContext} from "node:vm";
+
+const source = readFileSync(new URL("../internal/resident/password-visibility.js", import.meta.url), "utf8");
+
+// Exercise the script's event contract without requiring a browser.
+test("each reveal control belongs to one field and resets on navigation", () => {
+  const form = new EventTarget();
+  const window = new EventTarget();
+  const fields = new Map();
+  const buttons = ["owner password", "owner password confirmation"].map((name, i) => {
+    const id = "field-" + i;
+    fields.set(id, {type: "password", form, value: "fixture " + i});
+    const attrs = {"aria-controls": id};
+    return Object.assign(new EventTarget(), {
+      form, dataset: {reveal: name}, hidden: true,
+      getAttribute: key => attrs[key],
+      setAttribute: (key, value) => {attrs[key] = value;},
+    });
+  });
+  const document = Object.assign(new EventTarget(), {
+    hidden: false, querySelectorAll: () => buttons, getElementById: id => fields.get(id),
+  });
+  runInNewContext(source, {window, document});
+  const [first, second] = buttons;
+  const click = button => button.dispatchEvent(new Event("click"));
+  assert.equal(first.hidden, false);
+  assert.equal(second.getAttribute("aria-label"), "Show owner password confirmation");
+  click(first);
+  assert.equal(fields.get("field-0").type, "text");
+  assert.equal(fields.get("field-1").type, "password");
+  assert.equal(first.getAttribute("aria-label"), "Hide owner password");
+  assert.equal(first.getAttribute("aria-pressed"), "true");
+  click(first);
+  assert.equal(fields.get("field-0").type, "password");
+  document.hidden = true;
+  for (const [target, event] of [[document, "visibilitychange"], [form, "submit"],
+      [form, "reset"], [window, "pagehide"], [window, "pageshow"]]) {
+    click(first);
+    click(second);
+    target.dispatchEvent(new Event(event));
+    for (const [i, button] of buttons.entries()) {
+      const field = fields.get("field-" + i);
+      assert.equal(field.type, "password");
+      assert.equal(field.value, "fixture " + i);
+      assert.equal(button.getAttribute("aria-pressed"), "false");
+    }
+  }
+});

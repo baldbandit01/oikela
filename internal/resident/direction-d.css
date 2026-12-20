@@ -266,3 +266,32 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
 .dd-adopt-fields { display: grid; gap: .75rem; }
 .dd-network-modes:not(:has(input[value="adopt"]:checked)) .dd-adopt-fields,
 .dd-network-modes:has(input[value="adopt"]:checked) + .dd-independent-fields { display: none; }
+
+/* Keep the password control outside its label and usable at narrow widths. */
+.dd-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: .625rem;
+}
+.dd-password .dd-field, .dd-password input { min-inline-size: 0; }
+.dd-password button {
+  min-block-size: 3rem;
+  min-inline-size: 4.5rem;
+  padding: .5rem;
+  border: 1px solid var(--dd-line);
+  border-radius: var(--dd-radius);
+  background: var(--dd-page);
+  color: var(--dd-lagoon);
+  font: inherit;
+  cursor: pointer;
+}
+.dd-password button[aria-pressed=true] { background: var(--dd-context); }
+@media (max-width: 24rem) {
+  .dd-password { grid-template-columns: minmax(0, 1fr); }
+  .dd-password button { justify-self: start; }
+}
+
+.dd-session:not([hidden]) { display: grid; gap: .75rem; justify-items: start; }
+.dd-session [hidden] { display: none; }
+.dd-session a { color: inherit; }

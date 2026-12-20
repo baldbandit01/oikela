@@ -1,33 +1,77 @@
 (() => {
   const main = document.querySelector("main");
-  if (!main || location.pathname === "/setup/recovery-check") return;
-  let notice;
-  async function check() {
+  if (!main || ["/setup/recovery-check", "/setup/welcome"].includes(location.pathname)) return;
+
+  const csrf = main.querySelector('input[type="hidden"][name="csrf"]');
+  const notice = document.createElement("div");
+  notice.className = "dd-alert dd-session";
+  const message = document.createElement("p");
+  message.setAttribute("role", "status");
+  message.setAttribute("aria-atomic", "true");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dd-button";
+  button.textContent = "Keep working";
+  const resume = document.createElement("a");
+  resume.href = "/setup/resume";
+  resume.textContent = "Sign in to resume setup";
+  notice.hidden = button.hidden = resume.hidden = true;
+  notice.append(message, button, resume);
+  main.prepend(notice);
+
+  let sequence = 0;
+  function show(text, canContinue, expired) {
+    notice.hidden = false;
+    button.hidden = !canContinue;
+    resume.hidden = !expired;
+    if (message.textContent !== text) message.textContent = text;
+  }
+
+  async function check(extend = false) {
+    if (button.disabled || !resume.hidden) return;
+    const request = ++sequence;
+    const options = {cache: "no-store", credentials: "same-origin", redirect: "error"};
+    if (extend) {
+      button.disabled = true;
+      options.method = "POST";
+      options.body = new URLSearchParams({action: "continue", csrf: csrf.value});
+    }
     try {
-      const response = await fetch("/auth/session-status", {cache: "no-store", credentials: "same-origin"});
-      if (!response.ok && response.status !== 401) return;
-      const status = await response.json();
-      const minutes = Math.ceil(status.RemainingSeconds / 60);
-      if (minutes > 5) {
-        if (notice) notice.hidden = true;
+      const response = await fetch("/auth/session-status", options);
+      if (extend && response.status === 403) {
+        show("This page is out of date. Resume setup to check your saved steps. Unsaved changes may need to be entered again.", false, true);
         return;
       }
-      if (!notice) {
-        notice = document.createElement("p");
-        notice.className = "dd-alert";
-        notice.setAttribute("role", "status");
-        const panel = main.querySelector(".dd-panel");
-        if (panel) panel.prepend(notice);
-        else main.prepend(notice);
+      if (!response.ok && response.status !== 401) throw new Error();
+      const status = await response.json();
+      if (request !== sequence) return;
+      const minutes = Math.ceil(status.RemainingSeconds / 60);
+      if (!Number.isFinite(minutes)) throw new Error();
+      if (response.status === 401 || minutes <= 0) {
+        show("Your session ended. Saved steps and running tasks are safe. Unsaved changes may need to be entered again.", false, true);
+      } else if (minutes > 5) {
+        if (extend) show("You’re still signed in. Your form is open and hasn’t been submitted.", false, false);
+        else notice.hidden = true;
+      } else {
+        const time = minutes === 1 ? "about a minute" : "about " + minutes + " minutes";
+        const action = status.CanContinue && csrf;
+        const advice = action ? "Keep working without submitting this form." :
+          status.CanContinue ? "Save any changes before leaving this step." :
+          "Save any changes now. You’ll need to sign in again.";
+        show("Your session ends in " + time + ". " + advice, action, false);
       }
-      notice.hidden = false;
-      notice.textContent = minutes > 0
-        ? "Your setup session will expire in about " + minutes + " minute" + (minutes === 1 ? "" : "s") + ". Save any changes before leaving this step."
-        : "Your setup session has ended. Reconnect using your setup recovery information or household account. Running operations continue.";
     } catch {
-      // A disconnected controller is not evidence that the session expired.
+      if (request === sequence && (extend || !notice.hidden)) {
+        show("We couldn’t confirm your session. Check the connection before continuing.", Boolean(csrf && !button.hidden), false);
+      }
+    } finally {
+      if (extend) button.disabled = false;
     }
   }
+  button.addEventListener("click", () => {
+    if (!button.hidden && csrf) check(true);
+  });
+  window.addEventListener("pageshow", event => { if (event.persisted) check(); });
   check();
   setInterval(check, 30 * 1000);
 })();

@@ -96,10 +96,17 @@ func (a *identityAccess) changeRecoveryPassword(current, password, confirmation 
 	return nil
 }
 
-func validateRecoveryPassword(password, confirmation string) error {
+func validateRecoveryLength(password string) error {
 	length := utf8.RuneCountInString(password)
 	if !utf8.ValidString(password) || length < 16 || length > 128 {
 		return fmt.Errorf("Use a recovery password with 16–128 characters.")
+	}
+	return nil
+}
+
+func validateRecoveryPassword(password, confirmation string) error {
+	if err := validateRecoveryLength(password); err != nil {
+		return err
 	}
 	if password != confirmation {
 		return fmt.Errorf("The new passwords do not match.")
