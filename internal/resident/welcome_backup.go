@@ -61,6 +61,7 @@ func (s providerState) receiptSelection(h *householdProtection) string {
 }
 
 type welcomeBackup struct {
+	RecoveryItems                           []string
 	Age, Captured, Scope, Notice, Selection string
 	Attention                               bool
 }
@@ -123,6 +124,7 @@ func (v providerView) welcomeBackup(now time.Time) welcomeBackup {
 		return welcomeBackup{Notice: "The backup receipt is incomplete. Check protection before relying on this copy.", Attention: true}
 	}
 	result.Selection = s.receiptSelection(h)
+	result.RecoveryItems = s.recoveryChecklist()
 	photos := s.HomePhotos
 	result.Scope, result.Attention = s.receiptDescription(h)
 	if result.Attention {

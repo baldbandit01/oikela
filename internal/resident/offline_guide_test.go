@@ -118,7 +118,7 @@ func TestOfflineGuideOnWelcome(t *testing.T) {
 func TestOfflineGuideAccessReview(t *testing.T) {
 	for _, profile := range []householdArchiveProfile{coreOnlyArchive, coreWithPhotosArchive, legacyPhotosArchive, ""} {
 		var out strings.Builder
-		writeOfflineGuide(&out, profile, captureWindow{}, friday, false, false)
+		writeOfflineGuide(&out, profile, captureWindow{}, friday, false, providerState{}.recoveryChecklist())
 		guide := strings.Join(strings.Fields(out.String()), " ")
 		warning := strings.Index(guide, "someone you removed")
 		if warning < 0 || warning >= strings.Index(guide, "For a technician") ||
@@ -129,5 +129,52 @@ func TestOfflineGuideAccessReview(t *testing.T) {
 		if strings.Contains(guide, "shared albums") != (profile == coreWithPhotosArchive || profile == legacyPhotosArchive) {
 			t.Errorf("profile %q does not match saved album coverage", profile)
 		}
+	}
+}
+
+func TestRecoveryChecklistMatchesDestination(t *testing.T) {
+	for _, kind := range []string{"drive", "service", "unknown", "missing"} {
+		t.Run(kind, func(t *testing.T) {
+			p, access := syntheticHome(t, false)
+			d := p.state.HomeBackup
+			d.Username, d.Fingerprint, d.Proof, d.Hostname = "private-account", "private-print", "private-proof", "private-device"
+			switch kind {
+			case "drive":
+				d.Mount = &backup.MountedDestination{Path: "/mnt/backup"}
+			case "service":
+				d.Destination = "https://private-address.test"
+			case "missing":
+				p.state.HomeBackup = nil
+			}
+			summary := p.view("", nil).welcomeBackup(friday)
+			var welcome strings.Builder
+			model := struct {
+				Header                      homeHeader
+				Backup                      welcomeBackup
+				Home                        homeIntent
+				HomeURL, PhotosURL, Warning string
+				CoreOnly                    bool
+			}{CoreOnly: true, Backup: summary}
+			if err := setupCheckpoint.ExecuteTemplate(&welcome, "home-welcome", model); err != nil {
+				t.Fatal(err)
+			}
+			page, receipt := protectionViews(t, p, access)
+			out := httptest.NewRecorder()
+			p.serveRecoveryReceipt(out, httptest.NewRequest("GET", "/home/protection/recovery-receipt?format=guide", nil))
+			guide, raw, found := strings.Cut(out.Body.String(), "Recovery receipt (JSON)\n")
+			if !found || raw != receipt || strings.Contains(receipt, "private-") {
+				t.Fatal("unexpected recovery receipt")
+			}
+			for name, body := range map[string]string{"welcome": welcome.String(), "protection": page, "guide": guide} {
+				if strings.Contains(body, "private-") {
+					t.Errorf("%s exposed backup details", name)
+				}
+				if !strings.Contains(body, "recovery password") || strings.Contains(body, "backup drive") != (kind != "service") ||
+					strings.Contains(body, "certificate fingerprint") != (kind != "drive") ||
+					strings.Contains(body, "confirm the backup destination") != (kind == "unknown" || kind == "missing") {
+					t.Errorf("%s did not explain what to save for %s", name, kind)
+				}
+			}
+		})
 	}
 }

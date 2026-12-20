@@ -645,6 +645,14 @@ independently available in protected storage, along with the owner's recovery
 password. The receipt contains the snapshot identifier, archive SHA-256, and
 verification time. It does not contain a secret or grant repository access.
 
+On Welcome or Household protection, open **What else should I keep?**
+to check what you need alongside the download. The guide repeats the
+same checklist offline. A drive needs its own password. A backup service
+needs the connection details, trusted certificate fingerprint and backup
+account password. The guide lists what to save without copying those
+service details. If Oikela cannot identify the destination, check your
+setup records before relying on either checklist.
+
 Welcome and Household protection tie each download link to the backup
 shown on the page. You can save that receipt while the next backup runs.
 If the selected copy or its coverage changes, check the date and contents

@@ -4,6 +4,10 @@
 
 ### For households
 
+- Welcome, Household protection and the offline guide explain which
+  passwords and backup details to keep where you can reach them if
+  your home computer stops working.
+
 - The saved recovery guide explains how an older backup can restore
   access for someone you removed and what to check before reconnecting.
 

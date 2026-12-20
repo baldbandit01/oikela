@@ -197,14 +197,14 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	}
 	model := struct {
 		SaveFailed, Uncertain, HasReceipt, FutureCheck, PhotosBlocked, ReceiptChanged bool
-		Selection, Age                                                                string
+		Backup                                                                        welcomeBackup
 		Point                                                                         *householdProtection
 		Scope                                                                         string
 		Header                                                                        homeHeader
 		Protection                                                                    *householdProtection
 		CSRF, Error, Verified, Next                                                   string
 	}{
-		Selection: summary.Selection, Age: summary.Age, ReceiptChanged: r.URL.Query().Get("receipt") == "changed",
+		Backup: summary, ReceiptChanged: r.URL.Query().Get("receipt") == "changed",
 		PhotosBlocked: photosBlocked, SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
 		Point: point, Scope: scope, Uncertain: uncertain, HasReceipt: summary.Selection != "", FutureCheck: point.VerifiedAt.After(now),
 		Verified: point.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
@@ -273,7 +273,7 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="Oikela-recovery-guide.txt"`)
 		var guide bytes.Buffer
-		writeOfflineGuide(&guide, profile, window, verifiedAt, incomplete, result.RepositoryID != "")
+		writeOfflineGuide(&guide, profile, window, verifiedAt, incomplete, view.State.recoveryChecklist())
 		receiptJSON, err := json.Marshal(result)
 		if err != nil {
 			w.Header().Del("Content-Disposition")

@@ -650,6 +650,17 @@
 </html>
 {{end}}
 
+{{define "save-recovery"}}
+      <p><a href="/home/protection/recovery-receipt?format=copy&amp;point={{.Selection}}">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software.</p>
+      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide&amp;point={{.Selection}}">Save just the guide and receipt</a> after each verified backup.</p>
+      <p>Your independent recovery password restores access to Oikela. Your backup password unlocks the files. Keep both passwords separate from this download.</p>
+      <details>
+        <summary>What else should I keep?</summary>
+        <p>Use a safe place you can open even if your home computer stops working.</p>
+        <ul>{{range .RecoveryItems}}<li>{{.}}</li>{{end}}</ul>
+      </details>
+{{end}}
+
 {{define "home-welcome"}}
 <!doctype html>
 <html lang="en">
@@ -687,8 +698,7 @@
         {{end}}
       </div>
       {{if .Backup.Selection}}
-      <p><a href="/home/protection/recovery-receipt?format=copy&amp;point={{.Backup.Selection}}">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software. Keep passwords separate.</p>
-      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide&amp;point={{.Backup.Selection}}">Save just the guide and receipt</a> after each verified backup.</p>
+      {{template "save-recovery" .Backup}}
       {{end}}
       <div class="dd-actions"><a href="/home/protection">Check protection</a></div>
     </section>
@@ -761,7 +771,7 @@
       {{if .HasReceipt}}
       {{if .FutureCheck}}<p class="dd-alert" role="alert">The backup check is dated in the future. Check your home’s clock before relying on these dates.</p>{{end}}
       <h2>Most recent verified backup</h2>
-      {{if .Age}}<p>Capture started <strong>{{.Age}}</strong>.</p>{{end}}
+      {{if .Backup.Age}}<p>Capture started <strong>{{.Backup.Age}}</strong>.</p>{{end}}
       {{if .Uncertain}}<p class="dd-alert" role="alert">{{.Scope}} Keep any earlier recovery receipts until you verify a new backup.</p>
       {{else}}<p>{{.Scope}}</p>{{end}}
       <p><strong>{{.Point.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
@@ -769,18 +779,8 @@
       <p>This checks the archive. It does not test signing in to restored apps.</p>
       <h2>Keep your recovery receipt current</h2>
       <p>This receipt covers only the backup shown above. If you keep an older receipt, you may lose later changes when you restore.</p>
-      <p><a href="/home/protection/recovery-receipt?format=copy&amp;point={{.Selection}}">Save the guide, receipt and backup tool</a> (ZIP, about 50 MB). Keep it on another device with your Oikela software. Keep passwords separate.</p>
-      <p>Already saved the tool? <a href="/home/protection/recovery-receipt?format=guide&amp;point={{.Selection}}">Save just the guide and receipt</a> after each verified backup.</p>
-      <p><a href="/home/protection/recovery-receipt?point={{.Selection}}">Download recovery receipt</a> (JSON only)</p>
-      <details>
-        <summary>What else should I keep?</summary>
-        <p>Keep your independent recovery password somewhere safe. You also need access to the backup itself.</p>
-        <ul>
-          <li>For a backup drive, keep the drive and its backup password. The receipt includes the repository ID.</li>
-          <li>For a backup service, keep the server address, trusted certificate fingerprint, account name, device name and backup account password.</li>
-        </ul>
-        <p>The receipt contains no passwords. Keep credentials separate from it.</p>
-      </details>
+      {{template "save-recovery" .Backup}}
+      <p><a href="/home/protection/recovery-receipt?point={{.Backup.Selection}}">Download recovery receipt</a> (JSON only)</p>
       {{else}}
       <p class="dd-alert" role="alert">The backup receipt is incomplete. Keep any earlier receipts. Wait for a successful backup before relying on a new copy.</p>
       {{end}}

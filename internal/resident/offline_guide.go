@@ -8,8 +8,25 @@ import (
 	"oikela/internal/backup"
 )
 
+// Only return instructions. Never pass the saved connection, account or
+// credential fields through to a recovery download or Welcome.
+func (s providerState) recoveryChecklist() []string {
+	const drive = "For a backup drive, keep the drive and its backup password. You need both to unlock the files."
+	const service = "For a backup service, save the backup server address, account name, device name and backup account password."
+	const trust = "Keep the trusted certificate fingerprint that identifies the server. If you don’t have it, ask your backup provider."
+	if d := s.HomeBackup; d != nil && d.Phase == "verified" && d.ID != "" {
+		if d.Mount != nil {
+			return []string{drive, "The receipt includes the repository ID so you can identify this backup if the drive location changes."}
+		}
+		if d.Destination != "" {
+			return []string{service, trust}
+		}
+	}
+	return []string{"Oikela couldn’t confirm the backup destination. Check your setup records to see which of these applies.", drive, service, trust}
+}
+
 // The existing JSON receipt follows the guide in the same response.
-func writeOfflineGuide(w io.Writer, profile householdArchiveProfile, window captureWindow, verified time.Time, incomplete, drive bool) {
+func writeOfflineGuide(w io.Writer, profile householdArchiveProfile, window captureWindow, verified time.Time, incomplete bool, checklist []string) {
 	fmt.Fprintln(w, `Oikela recovery guide
 
 If your home computer won't start
@@ -58,10 +75,8 @@ technician to help you review the accounts.`)
 	fmt.Fprintln(w, `
 4. Gather what you saved
 You need your independent Oikela recovery password and backup access.`)
-	if drive {
-		fmt.Fprintln(w, "Keep the backup drive and its backup password. The receipt lists its repository ID. A drive location can change.")
-	} else {
-		fmt.Fprintln(w, "Find the backup server address, trusted certificate fingerprint, account and device names, and backup account password.")
+	for _, item := range checklist {
+		fmt.Fprintln(w, item)
 	}
 	fmt.Fprintln(w, `The receipt alone cannot open the backup. If you lack credentials or
 cannot reach the backup, stop. Its condition is unknown. Your data may
