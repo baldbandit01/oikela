@@ -87,26 +87,6 @@ func TestCaptureTransferCost(t *testing.T) {
 	}
 	binary, binding, _, _ := disposableRepository(t, ctx, root)
 	counts := countTestTraffic(t, &binding)
-	objects := func() int64 {
-		var total int64
-		err := filepath.WalkDir(filepath.Join(root, "repository", "objects"), func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if entry.Type().IsRegular() {
-				info, err := entry.Info()
-				if err != nil {
-					return err
-				}
-				total += info.Size()
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return total
-	}
 	// In-memory, fixed-order input separates producer bytes from socket
 	// traffic. 512 small files and one larger payload, each group 64 MiB.
 	rng := rand.New(rand.NewSource(96))
@@ -130,7 +110,7 @@ func TestCaptureTransferCost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		before, up, down := objects(), counts.up.Load(), counts.down.Load()
+		before, up, down := repositoryObjectBytes(t, root), counts.up.Load(), counts.down.Load()
 		start := time.Now()
 		var source, readback int64
 		hash := sha256.New()
@@ -178,6 +158,176 @@ func TestCaptureTransferCost(t *testing.T) {
 		if counts.up.Load() <= up || counts.down.Load() <= down {
 			t.Fatal("missing transfer counters")
 		}
-		t.Logf("%s source=%d verified_tar=%d sent=%d received=%d object_growth=%d elapsed=%s", label, source, readback, counts.up.Load()-up, counts.down.Load()-down, objects()-before, time.Since(start))
+		t.Logf("%s source=%d verified_tar=%d sent=%d received=%d object_growth=%d elapsed=%s", label, source, readback, counts.up.Load()-up, counts.down.Load()-down, repositoryObjectBytes(t, root)-before, time.Since(start))
+	}
+}
+
+func repositoryObjectBytes(t *testing.T, root string) int64 {
+	t.Helper()
+	var total int64
+	err := filepath.WalkDir(filepath.Join(root, "repository", "objects"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type().IsRegular() {
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			total += info.Size()
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return total
+}
+
+// TestDiskCaptureCost separates logical source reads from encrypted traffic.
+// Every pass recovers the exact receipt into a fresh client cache. The OS
+// and server stay warm. No application or production data participates.
+func TestDiskCaptureCost(t *testing.T) {
+	if os.Getenv("OIKELA_TEST_DISK_COST") != "1" {
+		t.Skip("opt-in disk and fresh recovery measurement")
+	}
+	root := t.TempDir()
+	var space unix.Statfs_t
+	if err := unix.Statfs(root, &space); err != nil {
+		t.Fatal(err)
+	}
+	if space.Frsize <= 0 || space.Bavail < (1536<<20)/uint64(space.Frsize) {
+		t.Skip("reserve 1.5 GiB for this measurement")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+	defer cancel()
+	binary, binding, _, _ := disposableRepository(t, ctx, root)
+	counts := countTestTraffic(t, &binding)
+	client, err := backup.NewClient(binary, t.TempDir(), binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	library := t.TempDir()
+	const total = 140000000
+	const small = 70000
+	const large = total - 999*small
+	rng := rand.New(rand.NewSource(960))
+	path := func(i int) string { return filepath.Join(library, fmt.Sprintf("%04d", i)) }
+	replace := func(i, n int) {
+		t.Helper()
+		buf := make([]byte, n)
+		rng.Read(buf)
+		if err := os.WriteFile(path(i), buf, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 999; i++ {
+		replace(i, small)
+	}
+	replace(999, large)
+	for pass, label := range []string{"seed", "unchanged", "one-percent-files", "one-percent-bytes", "rename", "delete"} {
+		switch label {
+		case "one-percent-files":
+			for i := 0; i < 10; i++ {
+				replace(100*i, small)
+			}
+		case "one-percent-bytes":
+			f, err := os.OpenFile(path(999), os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			buf := make([]byte, total/100)
+			rng.Read(buf)
+			_, writeErr := f.WriteAt(buf, large/2)
+			if err := f.Close(); err != nil || writeErr != nil {
+				t.Fatal("video edit failed")
+			}
+		case "rename":
+			if err := os.Rename(path(1), path(1)+"-renamed"); err != nil {
+				t.Fatal(err)
+			}
+		case "delete":
+			if err := os.Remove(path(2)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Each subtest releases its cold client's cache before the next edit.
+		ok := t.Run(label, func(t *testing.T) {
+			before := repositoryObjectBytes(t, root)
+			up, down := counts.up.Load(), counts.down.Load()
+			var source, verified int64
+			var scan, reads time.Duration
+			start := time.Now()
+			receipt, err := client.Capture(ctx, fmt.Sprintf("%024x", pass+1), "bbbbbbbbbbbbbbbbbbbbbbbb", func(out io.Writer) error {
+				now := time.Now()
+				entries, err := os.ReadDir(library)
+				if err != nil {
+					return err
+				}
+				var planned int64
+				for _, entry := range entries {
+					info, err := entry.Info()
+					if err != nil {
+						return err
+					}
+					planned += info.Size()
+				}
+				scan = time.Since(now)
+				w := tar.NewWriter(out)
+				for _, entry := range entries {
+					now = time.Now()
+					data, err := os.ReadFile(filepath.Join(library, entry.Name()))
+					reads += time.Since(now)
+					if err != nil {
+						return err
+					}
+					source += int64(len(data))
+					if err := writeCaptureEntry(w, "guest/library/"+entry.Name(), data); err != nil {
+						return err
+					}
+				}
+				if source != planned {
+					return fmt.Errorf("unexpected size change")
+				}
+				return w.Close()
+			}, func(r io.Reader) error {
+				var err error
+				verified, err = io.Copy(io.Discard, r)
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			elapsed := time.Since(start)
+			want := int64(total)
+			if label == "delete" {
+				want -= small
+			}
+			if source != want || verified <= source {
+				t.Fatal("incomplete source or readback")
+			}
+			growth := repositoryObjectBytes(t, root) - before
+			sent, received := counts.up.Load()-up, counts.down.Load()-down
+			cold, err := backup.NewClient(binary, t.TempDir(), binding)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cold.Close()
+			digest := sha256.New()
+			up, down = counts.up.Load(), counts.down.Load()
+			start = time.Now()
+			if err := cold.Retrieve(ctx, receipt.SnapshotID, digest); err != nil {
+				t.Fatal(err)
+			}
+			recovery := time.Since(start)
+			if fmt.Sprintf("%x", digest.Sum(nil)) != receipt.SHA256 {
+				t.Fatal("fresh recovery mismatch")
+			}
+			t.Logf("source=%d scan=%s reads=%s verified=%d sent=%d received=%d growth=%d capture=%s fresh_sent=%d fresh_received=%d recovery=%s", source, scan, reads, verified, sent, received, growth, elapsed, counts.up.Load()-up, counts.down.Load()-down, recovery)
+		})
+		if !ok {
+			return
+		}
 	}
 }

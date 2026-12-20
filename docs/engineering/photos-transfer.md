@@ -95,3 +95,56 @@ deletion changed the positions of subsequent tar records. Repeat with
 different file ordering and native file-tree capture before attributing
 the amplification to a particular backend mechanism. The count of edited
 files alone cannot predict transfer or pause time.
+
+## Files on disk and independent recovery reads
+
+Allow 1.5 GiB of temporary space. Run the entire sequence together with
+the same disposable Kopia setup as above.
+
+```sh
+OIKELA_TEST_DISK_COST=1 go test -count=1 -v -timeout=8m ./internal/resident \
+  -run '^TestDiskCaptureCost$'
+```
+
+Seed a directory with 999 files of 70,000 bytes and one file of 70,070,000
+bytes from a deterministic pseudorandom stream. After an unchanged pass,
+rewrite ten scattered small files in place (1% of files, 0.5% of bytes).
+Then overwrite a contiguous 1,400,000-byte range of the large file (1% of
+the original bytes). Rename a small file without changing its sort position,
+then remove a different small file near the start of the stream.
+
+Time directory enumeration with file metadata separately from opening and
+reading files. These are logical reads. The operating system may serve them
+from memory. Record capture traffic including normal verification, then
+retrieve the exact snapshot with a new configuration and empty client cache
+and compare its entire stream against the receipt digest. The server and OS
+caches remain available. Only this additional recovery read has isolated
+traffic counters. The experiment excludes application writers, the database,
+remote link latency and recovery into a running Photos instance.
+
+### Results on Linux AMD64 with Kopia 0.23.1
+
+Two consecutive sequences on separate disposable repositories produced
+identical object growth. Traffic includes TLS and inventory overhead. MB
+uses decimal units. Growth is relative to the original 140 MB source.
+
+| Change | Sent, run 1 (bytes) | Sent, run 2 (bytes) | Object growth (bytes) | Growth |
+| --- | ---: | ---: | ---: | ---: |
+| Seed | 140,986,024 | 140,982,794 | 140,686,470 | 100.49% |
+| Unchanged | 27,728 | 27,375 | 4,523 | <0.01% |
+| Ten small edits | 21,272,286 | 21,271,345 | 21,202,291 | 15.14% |
+| One large file edited | 7,983,254 | 7,982,512 | 7,942,936 | 5.67% |
+| Rename | 2,152,620 | 2,152,612 | 2,126,616 | 1.52% |
+| Delete | 74,041,840 | 74,040,429 | 73,875,053 | 52.77% |
+
+Both edit cases exceeded the proposed 3% comparison threshold. Even the
+unchanged pass read every source file. Each of the 12 fresh recoveries
+received 141.07–141.15 MB and matched the receipt digest. The warm client's
+unchanged capture received about 32 kB while verifying 140,657,152 logical
+archive bytes. A successful readback through that client alone cannot
+establish how much a replacement will download.
+
+Keep full verification. Compare a stable file layout against this tar
+baseline before relying on a small edit or deletion to bound transfer.
+These observations cover a single deterministic file distribution and
+operation order. They do not predict household recovery times.
