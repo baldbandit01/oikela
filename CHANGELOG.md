@@ -4,6 +4,9 @@
 
 ### For households
 
+- If the Photos setup page expires or your home changes, choose **Review
+  Photos again** to see progress without repeating your last request.
+
 - After changing your recovery password from Manage access, you can sign
   back in there with your usual owner password.
 

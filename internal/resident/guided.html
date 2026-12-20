@@ -800,7 +800,10 @@
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
         {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
       {{end}}
-      {{if .Blocked}}
+      {{if .ReviewExpired}}
+        <p>You can leave this page. Reviewing Photos again shows current progress without starting anything.</p>
+        <div class="dd-actions"><a href="/home">Back to your home</a><a class="dd-button" href="/home/photos">Review Photos again</a></div>
+      {{else if .Blocked}}
         <div class="dd-actions"><a href="/home">Back to your home</a><a href="/home/photos">Check again</a></div>
       {{else if and .Operation (eq .Operation.Status "ready")}}
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="{{.URL}}">Open Photos</a></div>

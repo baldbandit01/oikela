@@ -53,7 +53,9 @@ and [current status](status.md).
 From a core home, choose **Set up Photos** in the household portal or open
 **Photos** from **Welcome**. Sign in as the household owner, then choose
 **Authorize Photos installation**. If setup stops and offers **Resume Photos
-setup**, continue the recorded operation.
+setup**, continue the recorded operation. If the page expires or your home
+changes, choose **Review Photos again**. This checks progress without starting
+another installation or backup. Sign in again if asked.
 
 When asked, open Photos in a new tab and use your household sign-in. Return
 to Oikela and select **Verify and protect Photos**. When it is ready, use

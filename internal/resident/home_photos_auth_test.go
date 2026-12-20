@@ -94,11 +94,20 @@ func TestPhotosAfterControllerRestart(t *testing.T) {
 		{false, "signin", origin, "csrf", "", 400, "couldn’t confirm"},
 		{true, "", "", "", "", 200, "Authorize Photos installation"},
 		{true, "install", "https://example.test", "csrf", review, 403, "Invalid Photos"},
-		{true, "install", origin, "old", review, 403, "session ended"},
+		{true, "install", origin, "old", review, 403, "page expired"},
 		{true, "install", origin, "csrf", "old", 403, "home changed"},
 		{true, "install", origin, "csrf", review, 400, "didn’t start"},
 	} {
 		w := send(tc.owner, tc.action, tc.from, tc.csrf, tc.digest)
+		if tc.code == 403 && tc.owner && tc.from == origin {
+			if !strings.Contains(w.Body.String(), `href="/home/photos">Review Photos again`) || strings.Contains(w.Body.String(), "data-photos=") {
+				t.Fatal("stale approval must offer a fresh read-only review")
+			}
+			fresh := send(true, "", "", "", "")
+			if fresh.Code != 200 || !strings.Contains(fresh.Body.String(), "Authorize Photos installation") {
+				t.Fatal("missing new review")
+			}
+		}
 		if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) || p.state.HomePhotos != nil {
 			t.Fatalf("%q wanted %d %q, got %d", tc.action, tc.code, tc.want, w.Code)
 		}
@@ -108,11 +117,36 @@ func TestPhotosAfterControllerRestart(t *testing.T) {
 		t.Fatal("expired authorization must stop before installation")
 	}
 	timedOut = false
+	// A stale request must never present a fresh approval form or trigger a
+	// timed refresh of the rejected POST. A fresh GET reads the actual job.
+	for _, action := range []string{"install", "protect"} {
+		w := send(false, action, origin, "csrf", review)
+		if w.Code != 403 || !strings.Contains(w.Body.String(), "Sign in to review Photos") || strings.Contains(w.Body.String(), review) || strings.Contains(w.Body.String(), "Private fixture") {
+			t.Fatal("expired session must offer sign-in without exposing the review")
+		}
+	}
 	for _, tc := range []struct{ status, phase, want string }{
 		{"running", "install", "Check progress"}, {"interrupted", "install", "Resume Photos setup"},
 		{"waiting", "owner", "Verify and protect Photos"}, {"running", "backup", "Check progress"}, {"ready", "complete", "Open Photos"},
 	} {
 		p.state.HomePhotos = &homePhotosOperation{Status: tc.status, Phase: tc.phase, Review: review, Detail: "private-progress"}
+		before, err := json.Marshal(p.state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []struct{ action, csrf, review string }{
+			{"install", "old", review}, {"protect", "csrf", "old"}, {"install", "csrf", "old"},
+		} {
+			w := send(true, bad.action, origin, bad.csrf, bad.review)
+			body := w.Body.String()
+			if w.Code != 403 || !strings.Contains(body, `role="alert"`) || !strings.Contains(body, `href="/home/photos">Review Photos again</a>`) || !strings.Contains(body, "This request didn’t start any work") || strings.Contains(body, `data-photos=`) || strings.Contains(body, `http-equiv="refresh"`) || strings.Contains(body, "private-progress") {
+				t.Fatalf("unsafe stale review for %s during %s", bad.action, tc.status)
+			}
+		}
+		after, err := json.Marshal(p.state)
+		if err != nil || string(before) != string(after) || p.running {
+			t.Fatal("stale request changed saved work")
+		}
 		if w := send(true, "", "", "", ""); !strings.Contains(w.Body.String(), tc.want) {
 			t.Fatal(tc)
 		}

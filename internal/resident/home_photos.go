@@ -331,10 +331,10 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		return
 	}
 	model := struct {
-		Header                   homeHeader
-		Operation                *homePhotosOperation
-		CSRF, Review, URL, Error string
-		OwnerSession, Blocked    bool
+		Header                               homeHeader
+		Operation                            *homePhotosOperation
+		CSRF, Review, URL, Error             string
+		OwnerSession, Blocked, ReviewExpired bool
 	}{Header: view.completedHeader(view.welcomeBackup(time.Now())), Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
 	// A failed write requires reconciliation. Suppress stale progress and
@@ -372,15 +372,23 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 			return
 		}
 		action := r.PostForm.Get("action")
-		if !equal(r.PostForm.Get("csrf"), csrf) || (!model.OwnerSession && action != "signin") {
-			model.Error = "Your session ended or this page expired. Review Photos again before continuing."
+		// A rejected POST must not auto-refresh or offer consent for a
+		// different review. Read current progress through a new GET.
+		switch {
+		case !model.OwnerSession && action != "signin":
+			model.Error = "Your session ended. Sign in to check Photos. This request didn’t start any work."
+		case !equal(r.PostForm.Get("csrf"), csrf):
+			model.Error = "This page expired. This request didn’t start any work."
+			model.ReviewExpired = true
+		case action != "signin" && !equal(r.PostForm.Get("review"), review):
+			model.Error = "Your home changed since you opened this page. This request didn’t start any work."
+			model.ReviewExpired = true
+		}
+		if model.Error != "" {
+			model.Operation = nil
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusForbidden)
 			_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
-			return
-		}
-		if action != "signin" && !equal(r.PostForm.Get("review"), review) {
-			http.Error(w, "The home changed. Reopen Photos to review the current setup.", http.StatusForbidden)
 			return
 		}
 		switch action {
