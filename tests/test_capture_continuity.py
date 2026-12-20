@@ -6,6 +6,7 @@ import threading
 import io
 import os
 from pathlib import Path
+import shlex
 import signal
 import subprocess
 import tarfile
@@ -40,9 +41,14 @@ case "$*" in
   *"pg_dump -U postgres"*)
     if test -e broken; then exit 1; fi
     if test -e stall; then touch paused; while test -e stall; do sleep 0.1; done; fi
-    echo PGDMP;;
-  *"pg_dump -U zitadel"*) echo PGDMP;;
-  *"pg_restore --list") grep -q PGDMP;;
+    if test -f photos.sample; then cat photos.sample; else echo PGDMP; fi;;
+  *"pg_dump -U zitadel"*)
+    if test -f identity.sample; then cat identity.sample; else echo PGDMP; fi;;
+  *" pg_restore "*)
+    while [[ $1 != pg_restore ]]; do shift; done
+    if test -x ./pg_restore; then exec "$@"; fi
+    test "$*" = "pg_restore --exit-on-error --file=/dev/null"
+    grep -q PGDMP;;
   *) exit 2;;
 esac
 """
@@ -143,6 +149,47 @@ class CaptureContinuity(unittest.TestCase):
             finally:
                 client.close()
         return read
+
+    @unittest.skipUnless(os.getenv("OIKELA_TEST_POSTGRES"), "requires local PostgreSQL tools")
+    def test_dump_payload_before_publication(self):
+        # Use an isolated Unix socket, with no network listener. Supply real
+        # custom archives to the guest script through the Docker stand-in.
+        tools = Path(os.environ["OIKELA_TEST_POSTGRES"]).resolve()
+        db = self.root / "db"
+        env = dict(PGHOST=str(self.root), PGUSER="fixture", PGDATABASE="postgres",
+                   PATH="/usr/bin:/bin", LC_ALL="C")
+
+        def run(tool, *args, **kwargs):
+            return subprocess.check_output([tools / tool, *args], env=env, timeout=30, **kwargs)
+
+        run("initdb", "-D", db, "-U", "fixture", "-A", "trust", "--locale=C")
+        run("pg_ctl", "-D", db, "-l", self.root / "log", "-o",
+            f"-h '' -k {shlex.quote(str(self.root))}", "-w", "start")
+        try:
+            run("psql", "-X", "-v", "ON_ERROR_STOP=1", "-c",
+                "CREATE TABLE samples AS SELECT n FROM generate_series(1,50000) n")
+            good = run("pg_dump", "-Fc", "--no-owner", "--no-privileges")
+        finally:
+            run("pg_ctl", "-D", db, "-m", "fast", "-w", "stop")
+        damaged = good[:len(good)//2]
+        self.assertIn(b"TABLE DATA", run("pg_restore", "--list", input=damaged))
+        (self.home / "pg_restore").symlink_to(tools / "pg_restore")
+        for profile, target in (("core-v1", "identity"), ("core-with-photos-v1", "photos"),
+                                ("core-with-photos-v1", "identity")):
+            with self.subTest(profile=profile, target=target):
+                for name in ("identity", "photos"):
+                    (self.home / (name + ".sample")).write_bytes(good)
+                sample = self.home / (target + ".sample")
+                sample.write_bytes(damaged)
+                with self.start(profile) as proc:
+                    data, _ = proc.communicate(timeout=15)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertEqual(len(data), 0)
+                self.assertEqual((self.home / "state").read_text().strip(), "running")
+                self.assertEqual((self.home / "policy").read_text().strip(), "always")
+                self.assertFalse(list(self.root.glob("oikela-capture.*")))
+                sample.write_bytes(good)
+                self.assertEqual(self.run_capture(profile)[target + ".dump"], good)
 
     def test_worker_group_loss(self):
         read = self.member_fixture()

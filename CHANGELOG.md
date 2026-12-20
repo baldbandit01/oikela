@@ -33,6 +33,9 @@
   Proxmox, choosing backup storage or changing your recovery password.
   Each field has its own control.
 
+- Backups now stop if Oikela can read the list of database tables but
+  cannot read the data in them.
+
 - You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
 - If you retry Photos setup, Oikela keeps your working sign-in connection. It stops if it can’t find your existing photos where it expects them.
 - If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.

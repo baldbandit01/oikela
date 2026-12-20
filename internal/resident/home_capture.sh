@@ -129,7 +129,7 @@ case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
     read -r message <&"${GUARD[0]}"
     test "$message" = paused
     photos exec -T database pg_dump -U postgres -d immich -Fc --no-owner --no-privileges </dev/null >"$scratch/photos.dump"
-    photos exec -T database pg_restore --list <"$scratch/photos.dump" >/dev/null
+    photos exec -T database pg_restore --exit-on-error --file=/dev/null <"$scratch/photos.dump" >/dev/null
     same_storage
     app=(-C "$scratch" photos.dump -C /opt/oikela-household compose.yaml compose.access.yaml .env .photos-admin.json photos-config.json oauth-ca.pem library)
     if [ "$OIKELA_ARCHIVE_PROFILE" = core-with-photos-v1 ]; then
@@ -148,8 +148,9 @@ case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
   *) exit 1 ;;
 esac
 identity exec -T database pg_dump -U zitadel -d zitadel -Fc --no-owner --no-privileges </dev/null >"$scratch/identity.dump"
-# Read both dump catalogs before handing the archive to the backup provider.
-identity exec -T database pg_restore --list <"$scratch/identity.dump" >/dev/null
+# Decode the dump payloads without executing SQL. Listing the catalog alone
+# can succeed even if a table data block was cut short.
+identity exec -T database pg_restore --exit-on-error --file=/dev/null <"$scratch/identity.dump" >/dev/null
 printf '%s\n' "$OIKELA_CAPTURE" >"$scratch/guest-capture"
 portal=()
 if [ -e /opt/oikela-home-portal/operation ]; then

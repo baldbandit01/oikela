@@ -26,6 +26,11 @@ after loss of the machine requires a destination and recovery material
 outside it. Check [the current protection profile](status.md) before
 depending on a particular service or placement.
 
+Before sending a backup, Oikela reads the sign-in database dump and any
+included Photos database dump through to the table data. If a dump is cut
+short and cannot be read, backup stops. Keep your last verified copy and
+retry. Reading the data can extend the Photos pause on large databases.
+
 During backup verification, Oikela rejects duplicate paths and files that
 would also have to be directories during recovery. Keep the previous receipt
 and check the source layout before retrying. A successful archive check
