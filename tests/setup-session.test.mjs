@@ -45,7 +45,7 @@ function fixture(pathname = "/setup", hasForm = true) {
       return new Promise((resolve, reject) => pending.push({
         options, reject,
         stallBody() {
-          resolve({ok: true, status: 200, json: () => new Promise(() => {})});
+          resolve({ok: true, status: 200, json: () => new Promise(done => { this.resolveBody = done; })});
           return flush();
         },
         reply(seconds, canContinue = false, status = 200) {
@@ -148,14 +148,19 @@ test("stalled continuation before headers or during body parsing permits read-on
     assert.equal(poll.options.method, undefined);
     await poll.reply(0, false, 401);
     assert.equal(resume.hidden, false);
+    assert.equal(button.hidden, true);
+    assert.match(message.textContent, /session ended/);
+    if (body) click.resolveBody({RemainingSeconds: 2700, CanContinue: true});
     await click.reply(2700);
     assert.equal(resume.hidden, false, "late success must not undo expiry");
+    assert.equal(button.hidden, true);
+    assert.match(message.textContent, /session ended/);
     assert.equal(pending.length, 0, "poll must not replay continuation");
   }
 });
 
 test("an uncertain continuation can be retried explicitly without submitting form fields", async () => {
-  const {document, button, pending, events} = fixture();
+  const {document, message, button, resume, pending, events} = fixture();
   const field = {value: "unsaved edit"};
   document.activeElement = field;
   await pending.shift().reply(120, true);
@@ -167,7 +172,13 @@ test("an uncertain continuation can be retried explicitly without submitting for
   assert.equal(retry.options.method, "POST");
   assert.equal(String(retry.options.body), "action=continue&csrf=fixture");
   await retry.reply(2700);
+  assert.match(message.textContent, /still signed in/);
+  assert.equal(button.hidden, true);
+  assert.equal(resume.hidden, true);
   await first.reply(0, false, 403);
+  assert.match(message.textContent, /still signed in/);
+  assert.equal(button.hidden, true);
+  assert.equal(resume.hidden, true);
   assert.equal(document.activeElement, field);
   assert.equal(field.value, "unsaved edit");
 });
