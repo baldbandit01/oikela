@@ -134,6 +134,13 @@ Proxmox provider, including current artifact upload, console capture,
 interruption handling, scoped access and cleanup. The manual reference VM
 rehearsal supplies native API evidence for earlier individual steps.
 
+Passwords start hidden. With JavaScript enabled, use **Show** beside a
+password to check it and **Hide** to cover it again. These controls work
+when resuming setup, connecting to Proxmox, entering backup credentials
+and changing the recovery password. Submitting or resetting the form,
+failing a browser validation check or leaving the tab hides the text again.
+The control never submits the form.
+
 Use **Account** to manage local recovery and single sign-on. Changing the
 recovery password requires the current password and signs out all controller
 sessions. Save the new password before ending the trusted connection.

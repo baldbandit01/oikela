@@ -367,6 +367,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Storage and protection · Oikela</title>
+  <script src="/password-visibility.js" defer></script>
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
   <script src="/setup-session.js" defer></script>
@@ -418,9 +419,15 @@
           {{end}}
         </fieldset>
         <p>Oikela will create an encrypted backup folder on the selected storage and restore a test file. It won’t format the drive.</p>
-        <p>Choose a password of at least 16 characters to unlock the backup if you lose this computer. Save it somewhere else.</p>
-        <label>Backup password <input name="mount_password" type="password" autocomplete="new-password" minlength="16" required></label>
-        <label>Confirm backup password <input name="mount_password_confirm" type="password" autocomplete="new-password" required></label>
+        <p>Create a separate password of at least 16 characters for this backup. You’ll need it to unlock the backup if you lose this computer. Save it somewhere else.</p>
+        <div class="dd-password">
+          <label class="dd-field">Backup password <input id="drive-password" name="mount_password" type="password" autocomplete="new-password" minlength="16" required></label>
+          <button type="button" hidden data-reveal="backup drive password" aria-controls="drive-password">Show</button>
+        </div>
+        <div class="dd-password">
+          <label class="dd-field">Confirm backup password <input id="drive-repeat" name="mount_password_confirm" type="password" autocomplete="new-password" required></label>
+          <button type="button" hidden data-reveal="backup drive password confirmation" aria-controls="drive-repeat">Show</button>
+        </div>
         <label class="dd-choice"><input type="checkbox" name="mount_password_saved" value="yes" required> I saved the password separately.</label>
         <button class="dd-button" name="action" value="verify-mounted-backup">Create backup folder and test restore</button>
       </form>
@@ -441,7 +448,7 @@
       </details>
       <details{{if eq .Action "verify-backup"}} open{{end}}>
         <summary>Advanced · Connect an existing Kopia backup service</summary>
-        <p>Ask your service administrator for the address and backup account details. Oikela will save the connection details, write a test file and restore it.</p>
+        <p>Enter the password for your existing backup account. Ask your service administrator for the address and account details. Oikela will save the connection details, write a test file and restore it.</p>
         <form method="post" action="/setup/storage">
           {{template "backup-fields" .}}
               <label>Backup server address <input name="backup_url" type="url" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Destination}}"{{end}} required></label>
@@ -453,7 +460,10 @@
                 <label>Backup account name <input name="backup_username" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Username}}"{{end}} required></label>
                 <label>Backup account device <input name="backup_hostname" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Hostname}}"{{end}} required></label>
               </div>
-              <label>Backup account password <input name="backup_password" type="password" required autocomplete="off"></label>
+              <div class="dd-password">
+                <label class="dd-field">Backup account password <input id="service-password" name="backup_password" type="password" required autocomplete="off"></label>
+                <button type="button" hidden data-reveal="backup service password" aria-controls="service-password">Show</button>
+              </div>
           <button class="dd-button" name="action" value="verify-backup">Test backup service and restore</button>
         </form>
       </details>

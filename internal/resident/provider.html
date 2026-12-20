@@ -15,6 +15,7 @@
   {{with .Provider.State.Job}}{{if eq .Status "running"}}<script src="/workload-progress.js" defer></script>{{end}}{{end}}
   {{if .Provider.Recovery}}<script src="/setup-secrets.js" defer></script>{{end}}
   {{if .Guided}}<script src="/setup-session.js" defer></script>{{end}}
+  <script src="/password-visibility.js" defer></script>
 </head>
 <body{{if $.Guided}} class="direction-d"{{end}}>
   {{if $.Guided}}{{template "dd-header" ""}}{{else}}{{template "navigation" .Nav}}{{end}}
@@ -339,7 +340,10 @@
             <div class="dd-info"><strong>Recommended: Automatic setup</strong><p>Use your existing Proxmox administrator account. For example, enter root@pam for root using Linux PAM. Don’t enter your Oikela sign-in or recovery password here.</p><p>Oikela sends your password to the address above for a five-minute check. It never saves the password. After you approve, Oikela saves two limited access tokens to check your hardware and manage your home apps.</p></div>
             <div class="dd-pairs">
               <label>Proxmox administrator <input name="bootstrap_user" placeholder="root@pam" autocomplete="off"></label>
-              <label>Existing Proxmox password <input type="password" name="bootstrap_password" autocomplete="new-password"></label>
+              <div class="dd-password">
+                <label class="dd-field">Existing Proxmox password <input id="proxmox-password" type="password" name="bootstrap_password" autocomplete="new-password"></label>
+                <button type="button" hidden data-reveal="Proxmox administrator password" aria-controls="proxmox-password">Show</button>
+              </div>
             </div>
             <details><summary>Use temporary administrator API token instead</summary>
               <p><label>Administrator token ID and secret <input type="password" name="bootstrap_token" autocomplete="new-password" placeholder="user@realm!token=secret"></label></p>

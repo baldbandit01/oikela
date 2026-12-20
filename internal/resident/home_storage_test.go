@@ -73,6 +73,9 @@ func TestHomeStorageGuidance(t *testing.T) {
 	share := backup.MountedDestination{Path: "/srv/share", Source: "private-endpoint", Filesystem: "nfs4"}
 	m.Mounts = mountChoices([]backup.MountedDestination{drive, share})
 	body := render()
+	checkPasswordControl(t, body, "drive-password", "backup drive password")
+	checkPasswordControl(t, body, "drive-repeat", "backup drive password confirmation")
+	checkPasswordControl(t, body, "service-password", "backup service password")
 	check(body, []string{"Attached storage · /mnt/copy", "Network storage · /srv/share", "shares a physical drive", mountKey(drive), "won’t format"}, []string{"private-source", "private-endpoint", " checked", "Review your home"})
 	forms := strings.Split(body, "</form>")
 	if len(forms) != 3 {

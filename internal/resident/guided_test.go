@@ -194,6 +194,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("setup did not resume at the next required action")
 		}
 		page := send("GET", "/proxmox/setup/connect", nil)
+		checkPasswordControl(t, page.Body.String(), "proxmox-password", "Proxmox administrator password")
 		for _, cue := range []string{"address you use to open Proxmox", "before signing in", "Existing Proxmox password", "root@pam", "Oikela sign-in or recovery password", "never saves the password", "two limited access tokens"} {
 			if page.Code != 200 || !strings.Contains(page.Body.String(), cue) {
 				t.Fatalf("missing Connect guidance %q", cue)

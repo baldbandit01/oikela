@@ -28,6 +28,9 @@ test("each reveal control belongs to one field and resets on navigation", () => 
   const click = button => button.dispatchEvent(new Event("click"));
   assert.equal(first.hidden, false);
   assert.equal(second.getAttribute("aria-label"), "Show owner password confirmation");
+  assert.equal(fields.get("field-0").spellcheck, false);
+  assert.equal(fields.get("field-0").autocapitalize, "off");
+  assert.equal(fields.get("field-0").autocorrect, false);
   click(first);
   assert.equal(fields.get("field-0").type, "text");
   assert.equal(fields.get("field-1").type, "password");
@@ -37,7 +40,7 @@ test("each reveal control belongs to one field and resets on navigation", () => 
   assert.equal(fields.get("field-0").type, "password");
   document.hidden = true;
   for (const [target, event] of [[document, "visibilitychange"], [form, "submit"],
-      [form, "reset"], [window, "pagehide"], [window, "pageshow"]]) {
+      [form, "invalid"], [form, "reset"], [window, "pagehide"], [window, "pageshow"]]) {
     click(first);
     click(second);
     target.dispatchEvent(new Event(event));
@@ -48,4 +51,16 @@ test("each reveal control belongs to one field and resets on navigation", () => 
       assert.equal(button.getAttribute("aria-pressed"), "false");
     }
   }
+});
+
+test("a control cannot reveal a password in a different form", () => {
+  const field = {type: "password", value: "fixture", form: new EventTarget()};
+  const button = Object.assign(new EventTarget(), {
+    form: new EventTarget(), hidden: true, getAttribute: () => "service-password",
+  });
+  const document = {querySelectorAll: () => [button], getElementById: () => field};
+  runInNewContext(source, {document});
+  button.dispatchEvent(new Event("click"));
+  assert.equal(button.hidden, true);
+  assert.equal(field.type, "password");
 });

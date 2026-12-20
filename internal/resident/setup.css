@@ -108,3 +108,23 @@
 }
 
 .release-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.setup-form .dd-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--oikela-space-2);
+}
+.setup-form .dd-password button {
+  min-block-size: 3rem;
+  min-inline-size: 4.5rem;
+  border: 1px solid var(--oikela-muted);
+  border-radius: var(--oikela-radius-small);
+  background: var(--oikela-page);
+  color: var(--oikela-link);
+  font: inherit;
+  cursor: pointer;
+}
+@media (max-width: 24rem) {
+  .setup-form .dd-password { grid-template-columns: minmax(0, 1fr); }
+}
