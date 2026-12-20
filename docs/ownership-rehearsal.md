@@ -51,6 +51,53 @@ repository cannot demonstrate independent physical protection.
   independent revision is missing or differs. This assumes a trusted current
   revision. A rollback of both records is outside this model.
 
+## Can core protection continue without Photos? (#92)
+
+The production scheduler still selects a combined point once Photos is
+ready. This experiment separates three questions. Run the commands above
+plus the following checks.
+
+```sh
+go test -race -count=1 ./internal/resident -run '^TestCombinedCaptureAcrossDueTime$'
+python3 -B -m unittest discover -s tests -p test_capture_continuity.py
+```
+
+1. **Can the scheduler start another capture?** Advance only the scheduler
+   clock while a combined producer is waiting. The next due request reports
+   busy and preserves the previous receipt. This measures contention. The
+   worker's real timeout and any household service budget remain untested.
+2. **Can the guest produce the changed settings?** With synthetic Docker
+   responses, an explicit core request succeeds after storage, dump,
+   startup or responsiveness failure. During a stalled Photos dump the
+   normal guest lock blocks that request. Changing only the lock path in a
+   temporary copy of the script allows the changed settings to be captured
+   while Photos remains stopped. The pending restart record stays intact.
+   The fixture does not establish safe concurrent database dumps or resource
+   isolation. Keep the production lock until those checks exist.
+3. **Can a later removal survive independently?** Between A and B, while the
+   original fails the catalog check, the test producer takes a distinct
+   core-only point with a PostgreSQL identity dump. It holds its receipt
+   separately and reconciles a retry. The failed combined operation keeps
+   A and its own retry ID. After source shutdown, recover the separate
+   point to an empty directory and replay only identity. The removed member
+   stays inactive, the consumed invitation stays gone and the recovery
+   password still matches. The synthetic handler permits owner sign-in
+   and management. The older combined point still contains older rights.
+
+Never infer that the separate core copy also covers Photos. The experiment
+does not merge points. Use B for the combined restore and retain A for the
+restricted older-point test. The fixture supplies the extra producer and
+retains its receipt in memory. No automatic scheduling, durable selection,
+new trust, deployment or native sign-in is established here.
+
+For the next comparison, measure an explicit core capture before each
+combined run against independent scheduling under a bounded resource
+budget. The first avoids simultaneous dumps but can still miss a later
+deadline when Photos stalls. The second must isolate writer authority,
+guest locks, capacity and retention. Show both capture windows and the last
+compatible set separately. Require current access evidence before any
+mixed restore. Keep affected access restricted if that evidence is absent.
+
 ## Questions for qualification
 
 For [#63](https://github.com/baldbandit01/oikela/issues/63), the provider

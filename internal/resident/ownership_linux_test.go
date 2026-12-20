@@ -389,6 +389,15 @@ func TestRestoredMemberAccess(t *testing.T) {
 	if h := resident.state.HomeProtection; h.Receipt != old || h.CaptureID != pending || h.Status != "interrupted" {
 		t.Fatal("restart lost the pre-revocation receipt or pending retry")
 	}
+	// #92 research only. Leave the combined retry in place. Exercise a
+	// separately requested core capture while the media still fails checks.
+	app.request(t, "/login", "owner", 204)
+	app.request(t, "/manage", "owner", 204)
+	core := captureIndependentCore(t, ctx, db, first, access)
+	if h := resident.state.HomeProtection; h.Receipt != old || h.CaptureID != pending || h.Status != "interrupted" || core == old {
+		t.Fatal("separate core capture displaced the last combined point or retry")
+	}
+	app.request(t, "/original", "owner", 503)
 	if err := os.Rename(library, library+"-rejected"); err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +423,9 @@ func TestRestoredMemberAccess(t *testing.T) {
 		t.Fatal("source still answering")
 	}
 
+	// Restore the independently held core receipt alone after source loss.
+	// Never attach its identity database to the older Photos database.
+	checkIndependentCore(t, ctx, pg, binary, binding, core, checkpoint)
 	restore := func(receipt backup.Receipt) (fixturePG, string, func()) {
 		t.Helper()
 		root := t.TempDir()

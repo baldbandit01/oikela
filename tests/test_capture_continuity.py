@@ -421,6 +421,45 @@ class CaptureContinuity(unittest.TestCase):
         self.run_capture(success=False)
         self.assert_core_after_failure()
 
+    def test_restart_failure_still_allows_explicit_core(self):
+        self.write("unavailable")
+        self.write("sleep", "#!/bin/bash\nexit 0\n").chmod(0o700)
+        self.run_capture(success=False)
+        intent = self.home / ".backup-resume"
+        before = intent.read_bytes()
+        self.assert_core_after_failure()
+        self.assertEqual(intent.read_bytes(), before)
+        self.assertEqual((self.home / "state").read_text().strip(), "exited")
+
+    def test_stall_at_next_core_request(self):
+        # #92 research. Compare lock scope only in this disposable script.
+        read = self.member_fixture()
+        stall = self.write("stall")
+        with self.start() as worker:
+            try:
+                self.wait_for((self.home / "paused").exists)
+                self.write("identity/routes.yaml", "changed while stalled")
+                self.assertEqual(read("/core"), (200, b"changed while stalled"))
+                self.assertEqual(read("/core", False)[0], 401)
+                self.run_capture("core-v1", success=False)
+                self.assertIsNone(worker.poll())
+                intent = self.home / ".backup-resume"
+                before = intent.read_bytes()
+                self.assertEqual(self.script.count("exec 9>.backup.lock"), 1)
+                self.script = self.script.replace("exec 9>.backup.lock", "exec 9>.core.lock")
+                core = self.run_capture("core-v1")
+                self.assertEqual(core["identity/routes.yaml"], b"changed while stalled")
+                self.assertEqual(core["archive-profile"], b"core-v1\n")
+                self.assertNotIn("photos.dump", core)
+                self.assertIsNone(worker.poll())
+                self.assertEqual(intent.read_bytes(), before)
+                self.assertEqual((self.home / "state").read_text().strip(), "exited")
+            finally:
+                stall.unlink()
+                worker.communicate(timeout=12)
+            self.assertEqual(worker.returncode, 0)
+        self.assertEqual((self.home / "state").read_text().strip(), "running")
+
     def test_storage_failure(self):
         (self.home / "library").rename(self.home / "missing")
         self.run_capture(success=False)
