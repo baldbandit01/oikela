@@ -4,6 +4,9 @@
 
 ### For households
 
+- A Photos backup now reads from the library folder it opened at the
+  start of the backup, even if another folder briefly takes its place.
+
 - If sign-in is unavailable after a restart, the home page explains how
   to try again. Oikela also tells you when the sign-in service couldn’t
   check your password.
