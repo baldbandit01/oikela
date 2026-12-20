@@ -162,22 +162,22 @@ esac
                 patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}), \
                 patch.object(rc, "changes", return_value=["go.sum"]) as diff, \
                 patch.dict(os.environ, GITHUB_EVENT_NAME="push"):
-            self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1"))
+            self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", ""))
             with patch.dict(os.environ, BEFORE="b"*40):
                 diff.side_effect = [["bootstrap/select.sh"], []]
-                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1"))
+                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", ""))
                 diff.side_effect = None
             os.environ["GITHUB_EVENT_NAME"] = "schedule"
-            self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.1"))
+            self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.1", "a"*40))
             diff.assert_called_with("a"*40)
             releases.append(dict(historical, tag_name="v0.4.0-alpha.1"))
             done.return_value = False
-            self.assertEqual(rc.decision(), ("retry", "0.4.0-alpha.1"))
+            self.assertEqual(rc.decision(), ("retry", "0.4.0-alpha.1", ""))
             done.return_value = True
             diff.return_value = []
             for event in ("schedule", "push", "workflow_dispatch"):
                 os.environ["GITHUB_EVENT_NAME"] = event
-                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1") if event == "push" else ("skip", ""))
+                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", "") if event == "push" else ("skip", "", ""))
 
     def test_success_without_both_downloads_is_not_a_receipt(self):
         release = dict(tag_name="v0.4.0-alpha.1", body="<!-- oikela-run 123 -->",
@@ -226,11 +226,15 @@ esac
                 raise RuntimeError("interrupted")
             state[0]["assets"].append(dict(name=path.name, digest="sha256:hash", state="uploaded"))
 
-        with patch.object(rc, "api", side_effect=api), patch.object(rc, "guard"), patch.object(rc, "public_alpha", return_value=True), \
-                patch.object(rc, "decision", return_value=("build", version)) as plan, \
+        with patch.object(rc, "api", side_effect=api), patch.object(rc, "guard"), \
+                patch.object(rc, "public_alpha", return_value=True), patch.dict(os.environ, NOTES_BASE=sha), \
+                patch.object(rc, "decision", return_value=("build", version, sha)) as plan, \
                 patch.object(rc, "pages", return_value=state), patch.object(rc, "SHA", sha), \
                 patch.object(rc, "RUN", "1"), patch.object(rc, "upload", side_effect=upload), \
+                patch.object(rc, "notes", return_value="Original notes"), \
                 patch.object(rc, "inspect", return_value={"SHA256SUMS":"hash", "kit":"hash"}):
+            with patch.dict(os.environ, NOTES_BASE="b"*40), self.assertRaisesRegex(SystemExit, "Plan changed"):
+                rc.publish(ROOT, version, "hash")
             with self.assertRaises(SystemExit):
                 rc.publish(ROOT, version, "wrong")
             self.assertEqual(writes, [])
@@ -244,7 +248,7 @@ esac
             rc.publish(ROOT, version, "hash")
             self.assertFalse(state[0]["draft"])
             self.assertEqual(state[0]["tag_name"], tag)
-            plan.return_value = ("skip", "")
+            plan.return_value = ("skip", "", "")
             with self.assertRaises(SystemExit):
                 rc.publish(ROOT, version, "hash")
             self.assertEqual(len(writes), 2)
@@ -295,12 +299,12 @@ esac
                                GITHUB_REF="refs/heads/"+ref, OIKELA_PUBLIC_ALPHA=switch,
                                GITHUB_OUTPUT=work+"/out", CRON="test"),
                     patch.object(rc, "scheduled", return_value=True),
-                    patch.object(rc, "decision", return_value=("build", "0.4.0-alpha.5")) as decision,
+                    patch.object(rc, "decision", return_value=("build", "0.4.0-alpha.5", "a"*40)) as decision,
                     patch.object(rc, "api", return_value=metadata)):
                 rc.plan()
                 self.assertEqual(decision.call_count, int(allowed))
                 self.assertEqual(Path(work, "out").read_text().splitlines(),
-                                 ["mode=build", "version=0.4.0-alpha.5"] if allowed else
+                                 ["notes_base="+"a"*40, "mode=build", "version=0.4.0-alpha.5"] if allowed else
                                  ["mode=test", "version=0.4.0-alpha.1"])
 
     def test_guard_requires_current_merged_revision(self):
@@ -354,6 +358,22 @@ esac
                     else:
                         verifier.verify("0.4.0-alpha.2", dest)
                     self.assertEqual(len(calls), 1 if failure == "digest mismatch" else 2)
+
+    def test_release_notes_include_only_unshipped_household_changes(self):
+        with (tempfile.TemporaryDirectory() as temp, patch.object(rc, "ROOT", Path(temp)),
+              patch.dict(os.environ, NOTES_BASE="a"*40),
+              patch.object(subprocess, "check_output") as previous):
+            (rc.ROOT/".github").mkdir()
+            (rc.ROOT/".github/alpha.md").write_text("# v@VERSION@\n@CHANGES@")
+            old = "# Changes\n### For households\n- Earlier fix\n### Other changes\n- Internal"
+            previous.return_value = old.encode()
+            current = rc.ROOT/"CHANGELOG.md"
+            current.write_text(old)
+            with self.assertRaisesRegex(SystemExit, "new household"):
+                rc.notes("0.4.0-alpha.5")
+            current.write_text(old.replace("- Earlier", "- New fix\n- Earlier"))
+            self.assertEqual(rc.notes("0.4.0-alpha.5"), "# v0.4.0-alpha.5\n- New fix")
+            previous.assert_called_with(["git", "show", "a"*40+":CHANGELOG.md"], cwd=rc.ROOT)
 
     def test_download_bound_to_qualification(self):
         version = "0.4.0-alpha.1"

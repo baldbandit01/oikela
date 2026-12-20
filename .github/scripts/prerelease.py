@@ -163,7 +163,7 @@ def decision():
             "Invalid baseline release")
     if not verified(last):
         require(PATTERN.fullmatch(last["tag_name"]), "Review historical RC verification")
-        return "retry", last["tag_name"][1:]
+        return "retry", last["tag_name"][1:], ""
     paths = changes(base)
     event = os.environ["GITHUB_EVENT_NAME"]
     if event == "push" and os.getenv("BEFORE"):
@@ -171,13 +171,14 @@ def decision():
         recent = set(changes(os.environ["BEFORE"]))
         paths = [path for path in paths if path in recent]
     if eligible(paths, event):
-        return "build", tag[1:]
+        return "build", tag[1:], base
     if event == "push":
-        return "test", TRAIN+".1"
-    return "skip", ""
+        return "test", TRAIN+".1", ""
+    return "skip", "", ""
 
 
 def plan():
+    base = ""
     event = os.environ["GITHUB_EVENT_NAME"]
     if (event not in ("push", "schedule", "workflow_dispatch")
             or os.environ["GITHUB_REPOSITORY"] != REPO
@@ -186,9 +187,11 @@ def plan():
     elif event == "schedule" and not scheduled(os.environ["CRON"], datetime.now(ZoneInfo("America/Denver"))):
         mode, version = "skip", ""
     else:
-        mode, version = decision()
+        mode, version, base = decision()
     print("Candidate plan", mode, version)
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        if base:
+            print("notes_base="+base, file=out)
         print("mode="+mode, "version="+version, sep="\n", file=out)
 
 
@@ -226,9 +229,26 @@ def inspect(kit, version, sha, check_notes=True, legacy=False):
     return hashes
 
 
+def household_changes(text):
+    section = text.partition("\n### For households\n")[2]
+    lines = section.split("\n#", 1)[0].splitlines()
+    return [line for line in lines if line.startswith("- ") and line[2:].strip()]
+
+
 def notes(version):
     require(PATTERN.fullmatch("v"+version), "Invalid version")
-    return (ROOT/".github/alpha.md").read_text().strip().replace("@VERSION@", version)
+    template = (ROOT/".github/alpha.md").read_text(encoding="utf-8").strip()
+    require(template.count("@CHANGES@") == 1 and "@VERSION@" in template,
+            "Missing version or household changes in release notes")
+    current = household_changes((ROOT/"CHANGELOG.md").read_text(encoding="utf-8"))
+    base = os.getenv("NOTES_BASE")
+    if base:
+        require(re.fullmatch("[0-9a-f]{40}", base), "Invalid release notes base")
+        previous = subprocess.check_output(["git", "show", base+":CHANGELOG.md"], cwd=ROOT)
+        already_shipped = set(household_changes(previous.decode("utf-8")))
+        current = [line for line in current if line not in already_shipped]
+    require(current, "Add a new household release note to CHANGELOG.md before shipping")
+    return template.replace("@VERSION@", version).replace("@CHANGES@", "\n".join(current))
 
 
 def upload(rid, path):
@@ -256,7 +276,8 @@ def validate_assets(release, hashes, partial=False):
 
 
 def publish(kit, version, expected):
-    require(decision() == ("build", version), "Plan changed since qualification")
+    base = os.getenv("NOTES_BASE")
+    require(base and decision() == ("build", version, base), "Plan changed since qualification")
     tag = "v"+version
     hashes = inspect(kit, version, SHA)
     require(hashes["SHA256SUMS"] == expected, "Artifact changed since qualification")
@@ -268,7 +289,7 @@ def publish(kit, version, expected):
         require(marker, "Unrecognized draft")
         owner = marker[1]
     body = (f"<!-- oikela-run {owner} -->\n{notes(version)}\n\nCommit `{SHA}`\n\n"
-            f"SHA256SUMS `{expected}`\n\n[Installation](https://github.com/{REPO}/blob/{SHA}/docs/prerelease.md)")
+            f"SHA256SUMS `{expected}`\n\n[Delivery checks](https://github.com/{REPO}/actions/runs/{owner}) · [Installation](https://github.com/{REPO}/blob/{SHA}/docs/prerelease.md)")
     ref = [r for r in api("git/matching-refs/tags/"+tag) if r["ref"] == "refs/tags/"+tag]
     if not releases:
         require(not ref, "Existing tag. Never reuse it")
@@ -294,7 +315,7 @@ def publish(kit, version, expected):
         release = checked()
         require(release["draft"], "Draft changed")
         validate_assets(release, hashes)
-        require(decision() == ("build", version), "Allocation changed")
+        require(decision() == ("build", version, base), "Allocation changed")
         require(not any(r["ref"] == "refs/tags/"+tag for r in api("git/matching-refs/tags/"+tag)),
                 "Tag collision")
         # GitHub creates the permanent tag at the exact commit on publication.

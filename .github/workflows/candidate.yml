@@ -31,6 +31,8 @@ on:
       - 'tests/windows-candidate.ps1'
       - 'docs/installation-experience.md'
       - 'docs/prerelease.md'
+      - 'docs/prerelease-details.md'
+      - 'CHANGELOG.md'
   push:
     branches: [main]
     paths: *inputs
@@ -51,6 +53,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       mode: ${{ steps.version.outputs.mode }}
+      notes_base: ${{ steps.version.outputs.notes_base }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -68,6 +71,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.mode == 'build' || needs.plan.outputs.mode == 'test'
     env:
+      NOTES_BASE: ${{ needs.plan.outputs.notes_base }}
       VERSION: ${{ needs.plan.outputs.version }}
     outputs:
       manifest: ${{ steps.build.outputs.manifest }}
@@ -78,6 +82,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: bash tests/cloud-development.sh setup
       - run: bash tests/extended-fixtures.sh
       - name: Rehearse stable upgrades and rollback
@@ -175,6 +180,7 @@ jobs:
       - name: Publish qualified bytes without Latest
         env:
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          NOTES_BASE: ${{ needs.plan.outputs.notes_base }}
           OIKELA_PUBLIC_ALPHA: ${{ vars.OIKELA_PUBLIC_ALPHA }}
           VERSION: ${{ needs.plan.outputs.version }}
           BEFORE: ${{ github.event.before }}

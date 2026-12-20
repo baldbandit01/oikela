@@ -11,6 +11,29 @@ Follow the [owner decision](decisions/adr-private-prereleases.md) and [qualifica
 
 No live operations or visibility changes. Pause and reconcile outstanding jobs before a visibility change. Follow the [activation checklist](releases.md#public-alpha-activation) before enabling the publisher. Qualification remains available while publishing is paused. Changes outside this repository, visibility or version line require a separate owner decision.
 
+## Release notes and guides
+
+Every release needs version-specific, reviewed notes on the release page and in
+the download. Explain what changed, who benefits, what to do, known limits,
+upgrade or recovery implications and how to give feedback. Include the exact
+version and a link to matching instructions. A commit list alone is insufficient.
+
+For each release, check every affected entry point, including README, the
+documentation index, download steps, server preparation, household guides,
+troubleshooting and recovery. Update changed instructions in the same PR.
+Keep the short path focused on what people can do today, what they need,
+what success looks like and what to do when a step fails. Clearly distinguish
+future goals. Link optional technical details separately. Keep milestones,
+test reports and implementation status in engineering records. Record the
+review and any unaffected paths in the PR.
+
+The public alpha workflow includes only new one-line bullets in the first
+**For households** section of CHANGELOG.md compared with the previous
+verified release commit. Add bullets above earlier ones and retain the
+heading and history. Each shipped change needs a fresh, specific entry.
+Missing new notes stop publication. Check the rendered notes and guides
+for clarity during review. Automation cannot establish usability.
+
 ## Choose the version
 
 Use [Semantic Versioning 2.0.0](https://semver.org/) and a permanent Git tag such as `v0.3.0`. The public compatibility surface includes documented commands, configuration, service interfaces and supported import, restore and update contracts. Declare affected contracts and migration steps in the PR.

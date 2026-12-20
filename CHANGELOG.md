@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-- Add a public experimental download path and verify Windows and Linux downloads without signing in before reporting an alpha delivered.
+### For households
+
+- You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
+- If you retry Photos setup, Oikela keeps your working sign-in connection. It stops if it can’t find your existing photos where it expects them.
+- If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.
+- Oikela checks that you’re still signed in to the same administrator account when you finish linking your sign-in.
+
+### Other changes
 
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 

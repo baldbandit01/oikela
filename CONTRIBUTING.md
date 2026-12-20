@@ -19,6 +19,15 @@ Authorized maintainers and assigned agents may manage relevant Issues and Projec
 
 Branch from current main, isolate concurrent writers and preserve unrelated changes. Include tests, affected docs and user-visible changelog updates. Target main through a PR. No direct or forced updates. Link issues and close only completed work.
 
+## Write for the people using Oikela
+
+Every release needs [household release notes and a documentation review](docs/release-policy.md#release-notes-and-guides).
+For a change that ships, add a new one-line bullet under **For households**
+in [the changelog](CHANGELOG.md). Describe what someone can now do, what
+changed for them or any action required. Update the affected instructions
+and test the steps against the actual labels, prompts and failure behavior.
+Keep technical details in a linked reference and progress reports in Issues.
+
 ## Before merging
 
 Review the final diff against current main, including agent-written source and evidence. Resolve findings. Run full repository verification and all applicable integration, regression, platform, security, recovery and documentation checks. Revalidate after head or base changes. Reuse evidence only for matching revisions, scope and environment. Link exact results, including required external evidence. Explain genuine non-applicability. Any missing, skipped, pending, cancelled or failed required check blocks integration. Never weaken checks to pass.

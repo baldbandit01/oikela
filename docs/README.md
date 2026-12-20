@@ -1,14 +1,18 @@
 # Oikela documentation
 
-Start with the [local preview](operator-preview.md) if you want to see the
-interface. Use [implementation status](status.md) for current capabilities and
-qualification, and the [roadmap](roadmap.md) for future development sequence.
+## I’m trying Oikela
 
-## Technical evaluators
+[Download and open Setup](prerelease.md) on Windows or Linux.
+If someone has already prepared your server, you can
+[finish setup](household.md#finish-household-setup), sign in and
+[check your backup](protection-and-recovery.md#choose-and-verify-protection).
+Use sample files and keep your setup computer available.
 
-Start with [experimental downloads and verification](prerelease.md). The
-household guides describe a disposable test site. Keep the original setup
-computer available throughout enrollment.
+## I’m helping someone
+
+[Check the download, use an exact version or resume offline](prerelease-details.md).
+You can also [explore a fictional home](operator-preview.md) before setting
+up a test server.
 
 | Task | Guide |
 | --- | --- |
@@ -20,6 +24,8 @@ computer available throughout enrollment.
 | Continue after an interrupted install, lost session, or failed check | [Troubleshooting](troubleshooting.md) |
 
 ## Contributors and maintainers
+
+[Current capabilities and evidence](status.md) · [Roadmap](roadmap.md)
 
 Start with [contribution and PR rules](../CONTRIBUTING.md). Use [private security reporting](../SECURITY.md) for vulnerabilities. See the [release policy](release-policy.md) and [changelog](../CHANGELOG.md) for versioning and published changes.
 
