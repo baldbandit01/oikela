@@ -1,0 +1,215 @@
+"""Offline #43 application drill. Requires Docker Compose and locally cached images."""
+import base64
+from contextlib import contextmanager
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import tarfile
+import tempfile
+
+
+def images():
+    prepare = (Path(__file__).resolve().parents[2] / "internal/photos/prepare.sh").read_text()
+    app, cache, db = re.findall(r"^    image: (\S+@sha256:[a-f0-9]{64})$", prepare, re.M)
+    return app, cache, db
+
+
+@contextmanager
+def stack():
+    app, cache, db = images()
+    password = secrets.token_hex(20)
+    project = "replay43-" + secrets.token_hex(8)
+    spec = {
+        "networks": {"default": {"internal": True}},
+        "volumes": {"library": {}, "pg": {}},
+        "services": {
+            "database": {"image": db, "environment": {
+                "POSTGRES_PASSWORD": password, "POSTGRES_DB": "immich",
+                "POSTGRES_INITDB_ARGS": "--data-checksums"},
+                "shm_size": "128mb", "volumes": ["pg:/var/lib/postgresql/data"]},
+            "redis": {"image": cache},
+            "archive": {"image": cache, "volumes": ["library:/data"], "entrypoint": ["tar"]},
+            "photos": {"image": app, "environment": {
+                "DB_PASSWORD": password, "DB_USERNAME": "postgres",
+                "DB_DATABASE_NAME": "immich", "DB_HOSTNAME": "database"},
+                "volumes": ["library:/data"]},
+        },
+    }
+    with tempfile.TemporaryDirectory() as root:
+        env = {"HOME": root, "PATH": os.environ["PATH"], "DOCKER_HOST": "unix:///var/run/docker.sock"}
+        for service in spec["services"].values():
+            service.update(platform="linux/amd64", pull_policy="never")
+            arch = subprocess.check_output(["docker", "image", "inspect", "--format",
+                                            "{{.Os}}/{{.Architecture}}", service["image"]], env=env)
+            if arch.strip() != b"linux/amd64":
+                raise RuntimeError("Expected a native Linux AMD64 image")
+        Path(root, "compose.json").write_text(json.dumps(spec))
+
+        def compose(*args, data=b""):
+            return subprocess.run(["docker", "compose", "-f", "compose.json", "-p", project, *args],
+                                  input=data, stdout=subprocess.PIPE, cwd=root, env=env,
+                                  check=True, timeout=150).stdout
+        try:
+            compose("up", "-d", "database", "redis")
+            compose("exec", "-T", "database", "sh", "-ec",
+                    "until pg_isready -q -h 127.0.0.1 -U postgres -d immich; do sleep 1; done")
+            yield compose
+        finally:
+            compose("down", "-v", "-t", "10")
+
+
+def sql(compose, statement):
+    return compose("exec", "-T", "database", "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+                   "-U", "postgres", "-d", "immich", "-c", statement).decode().strip()
+
+
+def start(compose):
+    compose("up", "-d", "photos")
+    compose("exec", "-T", "photos", "sh", "-ec",
+            "until curl -fs http://127.0.0.1:2283/api/server/ping | grep -q pong; do sleep 1; done")
+
+
+# Run inside the app container. No host ports, external accounts or real media.
+CLIENT = r"""
+const f = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const { createHash } = require('node:crypto');
+async function run() {
+  let token;
+  async function request(path, body, raw=false) {
+    const headers = {};
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (body && !(body instanceof FormData)) {
+      headers['content-type'] = 'application/json';
+      body = JSON.stringify(body);
+    }
+    const response = await fetch('http://127.0.0.1:2283/api/' + path, {
+      method: body ? 'POST' : 'GET', headers, body,
+      redirect: 'error', signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw Error(path.split('/')[0] + ' HTTP ' + response.status);
+    return raw ? Buffer.from(await response.arrayBuffer()) : response.json();
+  }
+  const credentials = { email: 'fixture@example.test', password: f.password };
+  if (!f.id) await request('auth/admin-sign-up', {...credentials, name: 'Test owner'});
+  token = (await request('auth/login', credentials)).accessToken;
+  if (!token) throw Error('No session');
+  const version = await request('server/version');
+  if (!f.id) {
+    const data = new FormData();
+    const date = '2025-01-02T03:04:05.000Z';
+    data.set('assetData', new Blob([Buffer.from(f.png, 'base64')], {type:'image/png'}), 'orchard.png');
+    data.set('deviceAssetId', 'orchard');
+    data.set('deviceId', 'fixture');
+    data.set('fileCreatedAt', date);
+    data.set('fileModifiedAt', date);
+    f.id = (await request('assets', data)).id;
+    f.album = (await request('albums', {albumName:'Garden',assetIds:[f.id]})).id;
+  }
+  const anonymous = await fetch('http://127.0.0.1:2283/api/assets/' + f.id + '/original',
+    {redirect:'error', signal:AbortSignal.timeout(15000)});
+  if (![401,403].includes(anonymous.status)) throw Error('Expected anonymous access denial');
+  const albums = await request('albums?assetId=' + f.id);
+  const asset = await request('assets/' + f.id);
+  const content = await request('assets/' + f.id + '/original', null, true);
+  if (!albums.some(a => a.albumName === 'Garden' && a.id === f.album) ||
+      asset.id !== f.id || asset.originalFileName !== 'orchard.png') throw Error('Changed metadata');
+  console.log(JSON.stringify({id:f.id,album:f.album,owner:asset.ownerId,
+    version:[version.major,version.minor,version.patch].join('.'),
+    hash:createHash('sha256').update(content).digest('hex')}));
+}
+run().catch(error => { console.error(error.message); process.exitCode=1; });
+"""
+
+
+PNG = ("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAALUlEQVR4nGNkVY1joCVgoqnp"
+       "oxaMWjBqwagFoxaMWjBqwagFoxaMWjBqARUBAAAvAMjS9s4AAAAAAElFTkSuQmCC")
+PG = ("exec", "-T", "database")
+ROLES = ("-U", "postgres", "-d", "immich")
+
+
+def verify(compose, fixture):
+    obj = json.loads(compose("exec", "-T", "photos", "node", "-e", CLIENT,
+                             data=json.dumps(fixture).encode()))
+    if (obj["version"] != "3.4.2" or not obj.get("owner") or
+            obj["hash"] != hashlib.sha256(base64.b64decode(PNG)).hexdigest()):
+        raise RuntimeError(f"Check application {obj['version']}, owner and original")
+    return obj
+
+
+def schema(compose):
+    versions = sql(compose, "SELECT extname, extversion FROM pg_extension ORDER BY 1")
+    if (sql(compose, "SELECT current_setting('server_version_num')::int / 10000") != "14" or
+            not {"vchord|0.4.3", "vector|0.8.1"} <= set(versions.splitlines())):
+        raise RuntimeError("Unexpected PostgreSQL or vector extension version")
+    migrations = sql(compose, "SELECT name FROM public.kysely_migrations ORDER BY name")
+    if not migrations:
+        raise RuntimeError("No application migrations")
+    return versions, migrations
+
+
+def library(compose, data=None):
+    # Keep the app stopped for transfer. Only this fixture produces the tar stream.
+    return compose("run", "--rm", "--no-deps", "-T", "archive", "-C", "/data",
+                   *(("-cf", "-", ".") if data is None else ("-xf", "-")), data=data or b"")
+
+
+def original_path(compose, before):
+    row = sql(compose, 'SELECT id, "ownerId", "originalPath" FROM public.asset')
+    asset, owner, path = row.split("|")
+    if (asset != before["id"] or owner != before["owner"] or
+            not path.startswith(("/data/upload/", "/data/library/"))):
+        raise RuntimeError("Unexpected original record")
+    return path.removeprefix("/data/")
+
+
+def check_original(files, path):
+    # This fixture has one uploaded original, no sidecars and no external libraries.
+    found = []
+    with tarfile.open(fileobj=io.BytesIO(files)) as archive:
+        for member in archive:
+            if member.isdir():
+                continue
+            name = member.name.removeprefix("./")
+            if not member.isfile() or ".." in name.split("/") or name.startswith("/"):
+                raise ValueError("Unexpected library entry")
+            if name.startswith(("upload/", "library/")) and not name.endswith("/.immich"):
+                found.append(name)
+                if archive.extractfile(member).read() != base64.b64decode(PNG):
+                    raise ValueError("Original bytes changed")
+    if found != [path]:
+        raise ValueError("Database and stored originals disagree")
+
+
+def main():
+    password = secrets.token_urlsafe(32)
+    with stack() as source:
+        start(source)
+        before = verify(source, {"password": password, "png": PNG})
+        source("stop", "photos")
+        source("rm", "-f", "photos")
+        expected = schema(source)
+        dump = source(*PG, "pg_dump", *ROLES, "-Fc", "--no-owner", "--no-privileges")
+        source(*PG, "pg_restore", "--exit-on-error", "--file=/dev/null", data=dump)
+        path = original_path(source, before)
+        files = library(source)
+        check_original(files, path)
+        print("Source upload and archive checks passed", flush=True)
+    with stack() as replacement:
+        replacement(*PG, "pg_restore", *ROLES, "--exit-on-error", "--single-transaction", data=dump)
+        if schema(replacement) != expected or original_path(replacement, before) != path:
+            raise RuntimeError("Restored extensions or migration history differ")
+        library(replacement, files)
+        start(replacement)
+        after = verify(replacement, {"password": password, "id": before["id"], "album": before["album"]})
+        if before != after or schema(replacement) != expected:
+            raise RuntimeError("Changed application data or schema after startup")
+        print("Restored owner, album, metadata, original and migration history matched")
+
+
+if __name__ == "__main__":
+    main()

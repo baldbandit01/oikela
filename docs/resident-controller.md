@@ -712,6 +712,32 @@ limit, an existing destination and unsafe archive entries. Temporary lab state
 is removed by the test. Unset `OIKELA_TEST_POSTGRES` to run just the archive
 exercise with synthetic database payloads.
 
+### Optional Photos application replay
+
+On a disposable Linux AMD64 Docker host with Compose, cache the three
+[Photos images](../internal/photos/prepare.sh) by digest before running
+`python3 -B tests/lab/photos-replay.py`. This separate test uses the local
+Docker socket, an internal network, no published ports and no image pulls.
+Allow room for database files and container layers. Docker's VFS driver
+copies entire images when creating containers.
+
+The [drill](../tests/lab/photos-replay.py) signs into Immich with a synthetic
+local account, uploads a generated PNG and creates an album. With Photos
+stopped, it takes a custom PostgreSQL dump and copies the library. It removes
+the source project and volumes before creating the second database. It
+checks PostgreSQL 14, VectorChord 0.4.3, pgvector 0.8.1, extension versions
+and the migration list before and after Immich 3.4.2 starts. A new login
+must retrieve the same owner and asset IDs, filename, album membership and
+original bytes by SHA-256. The database must name the one archived
+original. The check rejects missing, changed, duplicate, extra, relocated
+and thumbnail-only copies in this single-photo fixture. Unauthenticated
+requests for the original must return 401 or 403 before and after recovery.
+
+The database and library travel in memory on one machine. This isolates
+application compatibility. It does not exercise a Kopia receipt, household
+sign-in, phone capture, member denial or physical loss. Never supply household
+data to this test.
+
 ### Remaining acceptance gates
 
 The drill qualifies archive retrieval and database replay after simulated source
