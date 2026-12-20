@@ -4,6 +4,9 @@
 
 ### For households
 
+- Setup explains which Proxmox password to use and shows the connected
+  server so you can switch before approving changes.
+
 - Choose **Keep working** before setup times out to stay on the form.
   If the hardware check expires, reconnect to review your saved selections.
 

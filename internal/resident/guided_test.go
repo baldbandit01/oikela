@@ -189,6 +189,12 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if connect.Header().Get("Location") != "/proxmox/setup/connect" {
 			t.Fatal("setup did not resume at the next required action")
 		}
+		page := send("GET", "/proxmox/setup/connect", nil)
+		for _, cue := range []string{"address you use to open Proxmox", "before signing in", "Existing Proxmox password", "root@pam", "Oikela sign-in or recovery password", "never saves the password", "two limited access tokens"} {
+			if page.Code != 200 || !strings.Contains(page.Body.String(), cue) {
+				t.Fatalf("missing Connect guidance %q", cue)
+			}
+		}
 		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {api.URL},
 			"bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
 		// Advance only the provider clock. Oikela sign-in remains current.
@@ -215,6 +221,32 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			return provider.view("", nil).Draft.ID
 		}
 		draft := provider.view("", nil).Draft.ID
+		placement := send("GET", "/proxmox/setup/placement", nil)
+		target := "Connected to Proxmox at <strong>" + api.URL + "</strong>. Selected computer <strong>home</strong>"
+		if placement.Code != 200 || !strings.Contains(placement.Body.String(), target) || !strings.Contains(placement.Body.String(), "Choose another server") || strings.Contains(placement.Body.String(), "fixture-password") {
+			t.Fatal("placement must identify the server and allow correction without exposing credentials")
+		}
+		change := url.Values{"action": {"change-server"}, "draft": {draft}}
+		provider.mu.Lock()
+		provider.draft.ManagedHostPhase = "trial"
+		provider.mu.Unlock()
+		change.Set("csrf", "fixture")
+		if blocked := send("POST", "/proxmox/setup/placement", change); blocked.Code != 409 || strings.Contains(blocked.Body.String(), "Choose another server") {
+			t.Fatal("an unsettled network trial allowed switching servers")
+		}
+		provider.mu.Lock()
+		provider.draft.ManagedHostPhase = "rolled-back"
+		provider.mu.Unlock()
+		post("/proxmox/setup/placement", change, "/proxmox/setup/connect")
+		if provider.view("", nil).Draft != nil || writes.Load() != 0 {
+			t.Fatal("switching servers retained a draft or wrote to the provider")
+		}
+		draft = reconnect()
+		for _, stale := range []url.Values{change, {"action": {"discover"}, "csrf": {"fixture"}, "origin": {api.URL}}} {
+			if send("POST", "/proxmox/setup/placement", stale).Code != 409 || provider.view("", nil).Draft.ID != draft || writes.Load() != 0 {
+				t.Fatal("a stale tab replaced the current connection")
+			}
+		}
 		expire()
 		late := url.Values{"action": {"select-site"}, "csrf": {"fixture"}, "draft": {draft}, "vmid": {"107"}, "disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}, "bootstrap_password": {"do-not-save"}}
 		late.Set("network_choice", "unknown/bridge")
@@ -260,7 +292,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("missing saved connection after restart")
 		}
 		draft = reconnect()
-		placement := send("GET", "/proxmox/setup/placement", nil)
+		placement = send("GET", "/proxmox/setup/placement", nil)
 		if !strings.Contains(placement.Body.String(), `required value="107"`) {
 			t.Fatal("saved workload number not restored in placement")
 		}
@@ -317,7 +349,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		post("/proxmox/setup/storage", url.Values{"action": {"select-staging"}, "draft": {draft}, "image_storage": {"images"}},
 			"/proxmox/setup/review")
 		review := send("GET", "/proxmox/setup/review", nil)
-		if review.Code != 200 || !strings.Contains(review.Body.String(), "See exact permissions") {
+		if review.Code != 200 || !strings.Contains(review.Body.String(), target) || !strings.Contains(review.Body.String(), "See exact permissions") {
 			t.Fatal("review did not show the approved scope")
 		}
 		reviewed := regexp.MustCompile(`name="reviewed_scope" value="([^"]+)"`).FindStringSubmatch(review.Body.String())
