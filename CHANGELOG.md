@@ -4,6 +4,10 @@
 
 ### For households
 
+- Before preparing a virtual machine, setup shows which computer will change
+  and who could be affected. You can cancel before creation. If the target
+  changed, setup asks you to check it again.
+
 - If a new backup finishes before you save the receipt shown on screen,
   Oikela shows you the updated date and coverage before you download.
   Household protection also shows how long ago the checked copy began.

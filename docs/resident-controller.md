@@ -300,6 +300,17 @@ it does not expand the grants. Finish with the scoped identities and a VM
 boot and static-network verification through the app.
 
 
+## Before changing a computer
+
+During Connect, check the host name, Proxmox address, planned guest and
+storage before choosing **Prepare and verify environment**. Choose
+**Cancel and change details** to discard an unsubmitted plan. This leaves
+the existing hardware connection and its grants in place. If creation has
+already started, check the recorded operation before trying again.
+
+The [change review inventory](engineering/guest-review.md) describes which
+actions affect shared resources, how to stop and what remains to verify.
+
 ## M1 guided setup
 
 This historical M1 record describes Direction D and the approved onboarding
