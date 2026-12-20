@@ -33,12 +33,64 @@ request a fresh backup when none is running. If the latest attempt was
 interrupted, read its activity details and confirm which older verified
 copy is still available before making changes to the destination.
 
-Select **Download recovery receipt** after a verified backup and save it
-off the controller. Refresh it after later verified backups. The receipt
+Welcome and the saved guide describe the same verified copy. Installing
+Photos does not add it to an earlier backup. If coverage is unknown or
+Photos is excluded, keep the originals. Check protection and wait for a
+verified backup that explicitly includes Photos before relying on it.
+The time shown for a successful check cannot establish what was included.
+
+Select **Save the guide, receipt and backup tool** on the Welcome screen
+or in **Household protection**. Keep the ZIP on another device alongside
+the matching Oikela software. Open **Read me first.txt** there while your
+home is still available. Check for a tools folder and the separate receipt.
+
+If you receive **Oikela-guide-only.txt**, the backup tool could not be
+verified or was missing. Keep any previous ZIP. Try again after a successful
+backup check. The tool is a private copy of the verified Linux AMD64 Kopia
+executable already on your controller. It can help a technician retrieve
+your backup if the tool publisher goes offline. You still need Oikela,
+the backup destination, separate credentials and help rebuilding your home.
+
+After each verified backup, choose **Save just the guide and receipt**.
+Save a fresh ZIP when the tool version in your guide changes. The instructions and receipt should be readable without
+signing in. Keep earlier versions. **Download recovery receipt** saves just
+the JSON for recovery tools. The receipt
 identifies the snapshot, its archive checksum, and the verification time.
 Keep the backup connection and delegated credential, and the owner recovery
 password, in independently accessible protected storage. The receipt alone
 does not grant access to the backup repository.
+
+**Each receipt verifies one backup.** A newer entry in the backup service
+may contain later changes. An older receipt cannot verify that entry.
+Keep your previous receipt until you have safely saved the new one. If a
+recent receipt is missing, preserve the backup history before starting
+over. Restoring an older copy can also bring back access you removed later.
+Review membership before reconnecting a recovered home.
+
+For a connected drive, keep the drive and backup password. The drive
+receipt includes the repository ID. For a service, keep the server address,
+trusted certificate fingerprint, account name, device name and password
+separately. If setup found the fingerprint automatically, obtain a trusted
+copy from your service administrator while the service is available.
+The independent recovery password is for access to the controller.
+
+## If the home computer won’t start
+
+**Stop before reinstalling.** Your files may still be on the drives.
+Leave the machine off. On another device, open `Oikela-recovery-guide.txt`
+and look for the capture dates and what the backup included. A later check
+date does not extend the capture. A missing password, an unfinished backup
+or an unreachable drive leaves questions open about what you can recover.
+
+Keep every original drive and unrelated volume safe. Ask a trusted data
+recovery specialist to preserve the drives first if you cannot identify
+them or check their contents safely. Keep newer originals separate until
+you can compare them with the restore. Do not overwrite either copy.
+
+Have a trusted technician verify the backup against the saved receipt
+before rebuilding on a clean, separate system drive. This version still
+needs help to restore a working home. Review who should have access before
+reconnecting, check familiar files and make a new verified backup.
 
 ## Recover after an outage or loss
 

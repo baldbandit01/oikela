@@ -93,9 +93,9 @@ func TestWelcomeReceiptAndCoverage(t *testing.T) {
 	point.Window = op.Window
 	photos := &homePhotosOperation{Status: "running", Phase: "install"}
 	p.state.HomePhotos = photos
-	welcome(true, "Photos isn’t covered yet")
+	welcome(true, "Open Photos to check setup progress")
 	photos.Status, photos.Phase = "waiting", "owner"
-	welcome(true, "Photos isn’t covered yet")
+	welcome(true, "Open Photos to check setup progress")
 	photos.Status, photos.Phase = "ready", "complete"
 	welcome(true, "Photos coverage is unconfirmed")
 	photos.Receipt = latest
@@ -104,6 +104,8 @@ func TestWelcomeReceiptAndCoverage(t *testing.T) {
 	photos.Updated = now.Add(-90 * time.Minute)
 	welcome(true, "Photos coverage is unconfirmed")
 	photos.Updated = now.Add(-3 * time.Hour)
+	welcome(true, "Photos coverage is unconfirmed")
+	point.VerifiedProfile = coreWithPhotosArchive
 	welcome(false, "also includes Photos")
 	p.fatal = context.Canceled
 	welcome(true, "couldn’t save progress")
@@ -113,7 +115,43 @@ func TestWelcomeReceiptAndCoverage(t *testing.T) {
 	point.Receipt.SHA256 = ""
 	welcome(true, "receipt is incomplete")
 	p.state.HomeProtection = nil
-	welcome(true, "Photos coverage is unconfirmed")
+	welcome(true, "excludes Photos")
 	op.Plan.CoreOnly = false
 	welcome(false, "also includes Photos", `href="https://example.test"`)
+}
+
+func TestWelcomeAndGuideUseSameVerifiedScope(t *testing.T) {
+	now := friday
+	p, _ := syntheticHome(t, true)
+	photos := p.state.HomePhotos
+	photos.Phase = "complete"
+	photos.Updated = now.Add(-3 * time.Hour)
+	photos.Receipt = backup.Receipt{SnapshotID: "first-photos", SHA256: "original"}
+	later := backup.Receipt{SnapshotID: "later", SHA256: "digest"}
+	h := verifiedProtection(later, captureWindow{now.Add(-time.Hour), now}, now)
+	p.state.HomeProtection = h
+	for _, tc := range []struct {
+		name       string
+		receipt    backup.Receipt
+		profile    householdArchiveProfile
+		web, guide string
+		attention  bool
+	}{
+		{"missing", later, "", "Photos coverage is unconfirmed", "Coverage unknown", true},
+		{"core-only", later, coreOnlyArchive, "excludes Photos", "Photos were excluded", true},
+		{"combined", later, coreWithPhotosArchive, "also includes Photos", "Photos library were included", false},
+		{"initial Photos receipt", photos.Receipt, "", "also includes Photos", "Photos library were included", false},
+		{"contradiction", photos.Receipt, coreOnlyArchive, "Photos coverage is unconfirmed", "Coverage unknown", true},
+		{"changed digest", backup.Receipt{SnapshotID: "first-photos", SHA256: "different"}, "", "Photos coverage is unconfirmed", "Coverage unknown", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h.Receipt, h.VerifiedProfile = tc.receipt, tc.profile
+			summary := p.view("", nil).welcomeBackup(now)
+			w := httptest.NewRecorder()
+			p.serveRecoveryReceipt(w, httptest.NewRequest("GET", "/home/protection/recovery-receipt?format=guide", nil))
+			if summary.Attention != tc.attention || !strings.Contains(summary.Scope, tc.web) || w.Code != 200 || !strings.Contains(w.Body.String(), tc.guide) {
+				t.Errorf("inconsistent coverage for %s: welcome %q, expected guide %q", tc.name, summary.Scope, tc.guide)
+			}
+		})
+	}
 }

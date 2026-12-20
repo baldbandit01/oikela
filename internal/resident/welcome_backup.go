@@ -15,6 +15,25 @@ func (s providerState) selectedProtection() *householdProtection {
 	return verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
 }
 
+// Resolve only evidence for this exact receipt. Older records may have
+// no explicit profile. Current app status and dates cannot reconstruct it.
+func (s providerState) verifiedScope(h *householdProtection) householdArchiveProfile {
+	profile := h.VerifiedProfile
+	if op := s.HomePreparation; op != nil && op.Receipt.SnapshotID == h.Receipt.SnapshotID {
+		if op.Receipt != h.Receipt || (profile != "" && profile != op.Plan.archiveProfile()) {
+			return ""
+		}
+		profile = op.Plan.archiveProfile()
+	}
+	if photos := s.HomePhotos; photos != nil && photos.Receipt.SnapshotID == h.Receipt.SnapshotID {
+		if photos.Receipt != h.Receipt || (profile != "" && profile != coreWithPhotosArchive) {
+			return ""
+		}
+		profile = coreWithPhotosArchive
+	}
+	return profile
+}
+
 type welcomeBackup struct {
 	Age, Captured, Scope, Notice string
 	Attention                    bool
@@ -39,27 +58,29 @@ func captureAge(elapsed time.Duration) string {
 func (v providerView) welcomeBackup(now time.Time) welcomeBackup {
 	s := v.State
 	h := s.selectedProtection()
-	op := s.HomePreparation
 	var result welcomeBackup
 	if h.Receipt.SnapshotID == "" || h.Receipt.SHA256 == "" || h.VerifiedAt.IsZero() {
 		return welcomeBackup{Notice: "The backup receipt is incomplete. Check protection before relying on this copy.", Attention: true}
 	}
-	result.Scope = "This copy includes your sign-in data and home settings."
 	photos := s.HomePhotos
-	switch {
-	case !op.Plan.CoreOnly:
-		result.Scope += " It also includes Photos."
-	case photos == nil:
-		result.Scope += " Photos is optional and isn’t included."
-	case photos.Status != "ready" || photos.Phase != "complete":
-		result.Attention = true
-		result.Scope += " Photos isn’t covered yet. Open Photos to check progress."
-	case h.Receipt.SnapshotID == op.Receipt.SnapshotID || photos.Receipt.SnapshotID == "" || photos.Receipt.SHA256 == "" ||
-		(h.Receipt != photos.Receipt && (photos.Updated.IsZero() || !h.Window.Start.After(photos.Updated))):
-		result.Scope += " Photos coverage is unconfirmed. Check protection before relying on it."
-		result.Attention = true
+	switch s.verifiedScope(h) {
+	case legacyPhotosArchive, coreWithPhotosArchive:
+		result.Scope = "This copy includes your sign-in data and home settings. It also includes Photos."
+	case coreOnlyArchive:
+		result.Scope = "This copy includes your sign-in data and home settings."
+		if photos == nil {
+			result.Scope += " Photos is optional and isn’t included."
+		} else {
+			result.Attention = true
+			result.Scope += " This copy excludes Photos. Check protection before relying on it."
+		}
 	default:
-		result.Scope += " It also includes Photos."
+		result.Scope = "We can’t confirm what this copy contains. Photos coverage is unconfirmed. Check protection before relying on it."
+		result.Attention = true
+	}
+	if photos != nil && (photos.Status != "ready" || photos.Phase != "complete") {
+		result.Attention = true
+		result.Scope += " Open Photos to check setup progress."
 	}
 	if h.Window.known(h.VerifiedAt) && !h.VerifiedAt.After(now) {
 		result.Age = captureAge(now.Sub(h.Window.Start))

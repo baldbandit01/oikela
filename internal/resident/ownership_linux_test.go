@@ -139,7 +139,7 @@ const fixturePassphrase = "fixture owner passphrase"
 
 // Exercise the local sign-in and receipt routes, independent of the modeled
 // household issuer. The exported receipt is the input to clean recovery.
-func downloadPoint(t *testing.T, p *providerControl, access *identityAccess, h *householdProtection) backup.Receipt {
+func downloadRecoveryResponse(t *testing.T, p *providerControl, access *identityAccess, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	const host = "127.0.0.1:18794"
 	const origin = "http://" + host
@@ -153,10 +153,16 @@ func downloadPoint(t *testing.T, p *providerControl, access *identityAccess, h *
 	if login.Code != http.StatusSeeOther || len(login.Result().Cookies()) != 1 {
 		t.Fatal("independent sign-in failed")
 	}
-	req = httptest.NewRequest(http.MethodGet, origin+"/home/protection/recovery-receipt", nil)
+	req = httptest.NewRequest(http.MethodGet, origin+path, nil)
 	req.AddCookie(login.Result().Cookies()[0])
 	out := httptest.NewRecorder()
 	handler.ServeHTTP(out, req)
+	return out
+}
+
+func downloadPoint(t *testing.T, p *providerControl, access *identityAccess, h *householdProtection) backup.Receipt {
+	t.Helper()
+	out := downloadRecoveryResponse(t, p, access, "/home/protection/recovery-receipt")
 	var point struct {
 		backup.Receipt
 		CaptureInterval captureWindow
@@ -415,6 +421,15 @@ func TestRestoredMemberAccess(t *testing.T) {
 	if h.Status != "verified" || !h.Window.known(h.VerifiedAt) || !h.Window.Start.After(removedAt) || point == old || downloadPoint(t, resident, access, h) != point {
 		t.Fatal("replacement requires a persisted, independently downloaded post-removal receipt")
 	}
+	// Compare the authenticated ZIP with the independently saved post-removal receipt.
+	tools := filepath.Join(resident.dir, "tools")
+	if err := os.Mkdir(tools, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(binary, filepath.Join(tools, filepath.Base(binary))); err != nil {
+		t.Fatal(err)
+	}
+	cache, point := extractRecoveryCopy(t, downloadRecoveryResponse(t, resident, access, copyURL), point, false)
 	resident.cancel()
 	if err := access.controller.Close(); err != nil {
 		t.Fatal(err)
@@ -454,7 +469,7 @@ func TestRestoredMemberAccess(t *testing.T) {
 		t.Helper()
 		root := t.TempDir()
 		dir := filepath.Join(root, "recovered")
-		if err := RecoverHouseholdArchive(ctx, binding, receipt, dir, filepath.Dir(binary), 8<<20); err != nil {
+		if err := RecoverHouseholdArchive(ctx, binding, receipt, dir, cache, 8<<20); err != nil {
 			t.Fatal(err)
 		}
 		if downloads.Load() != 1 {

@@ -239,21 +239,9 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		result.RepositoryID = destination.ID
 	}
 	if format := r.URL.Query().Get("format"); format == "guide" || format == "copy" {
-		var profile householdArchiveProfile
-		incomplete := false
-		if h := view.State.HomeProtection; h != nil {
-			incomplete = h.Status == "running" || h.Status == "interrupted"
-			if h.Receipt == receipt && !h.VerifiedAt.IsZero() {
-				profile = h.VerifiedProfile
-			}
-		}
-		// Match older records by exact receipt. Today's installed apps cannot
-		// tell us what was in a previous backup.
-		if receipt == op.Receipt {
-			profile = op.Plan.archiveProfile()
-		} else if photos := view.State.HomePhotos; photos != nil && photos.Receipt == receipt {
-			profile = coreWithPhotosArchive
-		}
+		profile := view.State.verifiedScope(h)
+		latest := view.State.HomeProtection
+		incomplete := latest != nil && (latest.Status == "running" || latest.Status == "interrupted")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="Oikela-recovery-guide.txt"`)
 		var guide bytes.Buffer

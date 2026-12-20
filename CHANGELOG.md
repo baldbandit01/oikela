@@ -4,6 +4,10 @@
 
 ### For households
 
+- Welcome and the saved recovery guide now use the same backup record to
+  show whether Photos was included. If the records disagree, Oikela tells
+  you coverage is uncertain.
+
 - Setup points you to the error after a failed submission. If you use
   **Keep working** with a keyboard, focus follows the result or the link
   to resume. Form controls have clearer outlines in both color themes.

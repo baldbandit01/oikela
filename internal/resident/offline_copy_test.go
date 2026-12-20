@@ -63,6 +63,11 @@ func retainedRecoveryCopy(t *testing.T, dir string, point backup.Receipt) (strin
 	p.state.HomeProtection = &householdProtection{Status: "interrupted", VerifiedAt: time.Now(), Receipt: point, Detail: "private fixture", VerifiedProfile: coreWithPhotosArchive}
 	w := httptest.NewRecorder()
 	p.serveRecoveryReceipt(w, httptest.NewRequest("GET", copyURL, nil))
+	return extractRecoveryCopy(t, w, point, true)
+}
+
+func extractRecoveryCopy(t *testing.T, w *httptest.ResponseRecorder, point backup.Receipt, interrupted bool) (string, backup.Receipt) {
+	t.Helper()
 	if w.Code != 200 || w.Header().Get("Content-Type") != "application/zip" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("expected a private ZIP download")
 	}
@@ -109,11 +114,14 @@ func retainedRecoveryCopy(t *testing.T, dir string, point backup.Receipt) (strin
 		}
 	}
 	var recovered backup.Receipt
-	if json.Unmarshal(receipt, &recovered) != nil || recovered != point || !bytes.HasSuffix(guide, receipt) || bytes.Contains(guide, []byte("private fixture")) || !bytes.Contains(guide, []byte("unfinished")) || !bytes.Contains(guide, []byte(tool)) || !bytes.Contains(license, []byte("Apache License")) {
+	if json.Unmarshal(receipt, &recovered) != nil || recovered != point || !bytes.HasSuffix(guide, receipt) || bytes.Contains(guide, []byte("private fixture")) || bytes.Contains(guide, []byte("unfinished")) != interrupted || !bytes.Contains(guide, []byte("Photos library were included")) || !bytes.Contains(guide, []byte(tool)) || !bytes.Contains(license, []byte("Apache License")) {
 		t.Fatal("missing or incorrect retained records")
 	}
 	if _, err := backup.CachedTool(cache); err != nil {
 		t.Fatal(err)
+	}
+	if !interrupted {
+		return cache, recovered
 	}
 	// One changed byte at the same size must not pass the download check.
 	path := filepath.Join(cache, tool)

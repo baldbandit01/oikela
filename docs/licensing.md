@@ -36,3 +36,13 @@ also travels with the installed application for authenticated download
 from the household portal and controller. Preserve access to the exact
 source of each version in service, including after rollback. Review the
 inventory and added dependencies before every distribution.
+
+## Personal backup tool copy
+
+The controller can save a household's own cached, unmodified Kopia 0.23.1
+Linux AMD64 executable with the offline guide. The ZIP includes the
+[upstream Apache 2.0 license](../internal/backup/kopia-LICENSE.txt) from the
+[pinned Kopia release](https://github.com/kopia/kopia/releases/tag/v0.23.1).
+The controller checks the executable against the pinned SHA-256 before
+copying it. Oikela release archives do not include this Kopia executable.
+Recheck the upstream license, notices, size and digest when updating Kopia.
