@@ -4,6 +4,10 @@
 
 ### For households
 
+- Setup explains how to get a separate address for home apps. You can
+  return later with a reservation. Setup checks for conflicts with the
+  Proxmox server and its selected network when those addresses are visible.
+
 - Setup explains which Proxmox password to use and shows the connected
   server so you can switch before approving changes.
 

@@ -69,6 +69,7 @@ try {
   await page.getByRole('button', { name: 'Approve connection permissions' }).click();
 
   await title('Hardware connection saved');
+  await page.getByText('Advanced network settings · Check a reserved address', { exact: true }).click();
   await page.getByRole('radio', { name: 'Adopt my existing address plan' }).check();
   await page.getByRole('textbox', { name: 'Network plan', exact: true }).fill('192.0.2.20/24 192.0.2.1 192.0.2.100-192.0.2.200');
   await page.getByText('The network owner set aside the imported address', { exact: false }).click();
