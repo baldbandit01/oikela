@@ -120,7 +120,9 @@ administrator approves the reviewed version and digest from a successful
 check no older than 48 hours. The separate installer retrieves that exact
 archive, verifies digest and executable version, swaps atomically and tests
 the claimed service over loopback. Failure attempts rollback and checks the
-old version. Never silently downgrade. See [interruption recovery](troubleshooting.md#recover-an-interrupted-controller-update).
+old version. Restoring an executable does not reverse a data migration.
+The [upgrade rehearsal](engineering/upgrade-rehearsal.md) describes the
+reference workload check and its limits. Never silently downgrade. See [interruption recovery](troubleshooting.md#recover-an-interrupted-controller-update).
 Source builds have no configured channel. A private or incomplete release
 may produce a failed check. Continue with verified staging.
 

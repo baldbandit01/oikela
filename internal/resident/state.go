@@ -2,6 +2,7 @@
 package resident
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -53,6 +54,58 @@ type Controller struct {
 	uncertain bool
 }
 
+// Reconciliation may rewrite the file immediately. Require exactly the
+// fields this writer emits so an older reader cannot silently discard data.
+// Ordinary struct unmarshalling accepts duplicate names and case variants.
+func readStateObject(dec *json.Decoder, fields map[string]any) bool {
+	start, err := dec.Token()
+	if err != nil || start != json.Delim('{') {
+		return false
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || fields[name] == nil {
+			return false
+		}
+		var value json.RawMessage
+		if dec.Decode(&value) != nil || bytes.Equal(value, []byte("null")) ||
+			json.Unmarshal(value, fields[name]) != nil {
+			return false
+		}
+		delete(fields, name)
+	}
+	end, err := dec.Token()
+	return err == nil && end == json.Delim('}') && len(fields) == 0
+}
+
+func decodeControllerState(data []byte) (State, error) {
+	var state State
+	var operations []json.RawMessage
+	invalid := errors.New("invalid or unsupported state")
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if !readStateObject(dec, map[string]any{
+		"schema": &state.Schema, "mode": &state.Mode,
+		"managed": &state.Managed, "operations": &operations,
+	}) || state.Schema != 1 || !validMode(state.Mode) {
+		return State{}, invalid
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return State{}, invalid
+	}
+	state.Operations = make([]Operation, len(operations))
+	for i, raw := range operations {
+		op := &state.Operations[i]
+		if !readStateObject(json.NewDecoder(bytes.NewReader(raw)), map[string]any{
+			"id": &op.ID, "action": &op.Action, "status": &op.Status,
+			"at": &op.At, "detail": &op.Detail,
+		}) {
+			return State{}, invalid
+		}
+	}
+	return state, nil
+}
+
 // Open requires a dedicated private directory; the advisory lock prevents two
 // controller processes from writing this experimental store concurrently.
 func Open(dir string) (*Controller, error) {
@@ -77,17 +130,13 @@ func Open(dir string) (*Controller, error) {
 	c := &Controller{dir: dir, lock: lock, state: State{Schema: 1, Mode: "version 1", Operations: []Operation{}}}
 	b, err := os.ReadFile(filepath.Join(dir, "state.json"))
 	if err == nil {
-		if err = json.Unmarshal(b, &c.state); err != nil || c.state.Schema != 1 {
+		if c.state, err = decodeControllerState(b); err != nil {
 			c.Close()
-			return nil, fmt.Errorf("invalid or unsupported state")
+			return nil, err
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		c.Close()
 		return nil, err
-	}
-	if !validMode(c.state.Mode) {
-		c.Close()
-		return nil, fmt.Errorf("invalid workload configuration")
 	}
 	// Ambiguous operations are never replayed automatically. Preserve intent and
 	// record the actual readback for explicit recovery.

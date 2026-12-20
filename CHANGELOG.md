@@ -11,6 +11,8 @@
 
 ### Other changes
 
+- Stop before rewriting an incompatible reference workload record during controller restart. Rehearse failed updates on both sides of a simulated state change.
+
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 
 - Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.
