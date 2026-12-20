@@ -252,7 +252,7 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 	var destination string
 	if a.researchOrigin != "" {
 		switch r.URL.Path {
-		case "/home/photos/review", "/setup/welcome":
+		case "/home/photos/review", "/setup/welcome", "/home/access":
 			destination = r.URL.Path
 		}
 	}

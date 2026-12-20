@@ -519,7 +519,7 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	member := newDevice()
 	managementURL, _ := url.Parse(origin)
 	member.Jar.SetCookies(managementURL, []*http.Cookie{{Name: "__Host-oikela-home", Value: "synthetic-portal-membership", Path: "/", Secure: true}})
-	r, _ = researchSend(t, member, "GET", origin+"/auth/oidc", "", nil)
+	r, _ = researchSend(t, member, "GET", origin+"/home/access", "", nil)
 	complete(member, r, http.StatusForbidden)
 	r, _ = researchSend(t, member, "POST", origin+"/home/protection", origin, url.Values{"csrf": {m.csrf}, "action": {"backup-now"}})
 	if r.StatusCode != http.StatusUnauthorized {
@@ -585,8 +585,15 @@ func TestManagementResearchLifecycle(t *testing.T) {
 		t.Fatal("session survived a controller restart")
 	}
 	third := newDevice()
-	r, _ = researchSend(t, third, "GET", origin+"/auth/oidc", "", nil)
+	r, _ = researchSend(t, third, "GET", origin+"/home/access?next=https://other.test", "", nil)
 	complete(third, r, http.StatusSeeOther)
+	if callbackDestination != "/home/access" {
+		t.Fatal("account review lost its fixed destination after restart")
+	}
+	r, body = researchSend(t, third, "GET", origin+callbackDestination, "", nil)
+	if r.StatusCode != http.StatusForbidden || strings.Contains(body, "Synthetic Home") {
+		t.Fatal("unbound management administrator received owner details")
+	}
 	r, body = researchSend(t, third, "GET", origin+"/home/protection", "", nil)
 	if r.StatusCode != http.StatusOK || !strings.Contains(body, "latest backup needs attention") {
 		t.Fatal("management did not resume with persisted protection status")
@@ -635,6 +642,35 @@ func TestManagementResearchLifecycle(t *testing.T) {
 	if r.StatusCode != http.StatusServiceUnavailable {
 		t.Fatal("identity outage did not fail closed")
 	}
+	// Exercise the separate household binding check with an existing
+	// session. The mock issuer above uses a random loopback port, so the
+	// pinned guest transport is deliberately outside this fixture.
+	ownerBinding := householdIdentity{Domain: domain, Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID}}
+	researchJSON(t, dir, householdIdentityFile, ownerBinding)
+	r, body = researchSend(t, third, "GET", origin+"/setup/welcome", "", nil)
+	if r.StatusCode != http.StatusOK || !strings.Contains(body, `href="/home/access"`) || strings.Contains(body, "/auth/settings") || strings.Contains(body, "setup-session.js") {
+		t.Fatal("private Welcome did not offer the narrow account view")
+	}
+	r, body = researchSend(t, third, "GET", origin+"/home/access", "", nil)
+	if r.StatusCode != http.StatusOK || r.Header.Get("Cache-Control") != "no-store" || !strings.Contains(body, "Manage access to Synthetic Home") || !strings.Contains(body, "signed in as Alex") || !strings.Contains(body, `href="/setup/welcome"`) || !strings.Contains(body, `action="/auth/logout"`) {
+		t.Fatal("bound owner could not review access during issuer outage")
+	}
+	for _, value := range []string{"/auth/settings", "/auth/password", "/auth/ssh", "/proxmox", "/auth/local", "127.0.0.1", recovery, config.ManagementSecret} {
+		if value != "" && strings.Contains(body, value) {
+			t.Fatal("private account view exposed controller details")
+		}
+	}
+	r, _ = researchSend(t, third, "POST", origin+"/home/access", origin, url.Values{"csrf": {m.csrf}})
+	if r.StatusCode != http.StatusMethodNotAllowed || r.Header.Get("Allow") != "GET" {
+		t.Fatal("account review accepted mutation")
+	}
+	ownerBinding.Clients.Owner = "different-owner"
+	researchJSON(t, dir, householdIdentityFile, ownerBinding)
+	r, body = researchSend(t, third, "GET", origin+"/home/access", "", nil)
+	if r.StatusCode != http.StatusForbidden || strings.Contains(body, "Synthetic Home") {
+		t.Fatal("changed owner binding retained account view")
+	}
+	t.Log("Verified fixed account return and separate read-only owner binding checks. Pinned issuer routing remains untested.")
 	// The protected capture includes the origin and TLS identity. Verify that
 	// the existing extraction path retains the experiment's private record.
 	records, err := managementResearchRecoveryRecords(dir)

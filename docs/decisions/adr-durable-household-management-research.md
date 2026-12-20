@@ -103,7 +103,7 @@ No service remains running after the tests.
 
 The tagged handler loads a private `management-research.json` containing its
 origin and TLS material, validates the chain, name, key, expiry and mode,
-supports initial claim and authenticated setup at the saved private HTTPS origin, then restricts completed households to protection, receipt download, backup initiation, owner-proven browser pairing, read-only Photos review and sign-out.
+supports initial claim and authenticated setup at the saved private HTTPS origin, then restricts completed households to protection, receipt download, backup initiation, owner-proven browser pairing, read-only Photos and owner access reviews, and sign-out.
 The origin is tied exactly to the saved household namespace. Installer,
 provider, SSH, updates, linking and local-password routes are absent.
 TLS must terminate at the handler; forwarded headers cannot establish trust.
@@ -256,3 +256,20 @@ infrastructure restart. The earlier extended fixtures also passed the
 real headless browser claim/Connect/responsive/keyboard checks and independent
 Kopia reconstruction. Those browser checks cover the existing guided setup;
 they are not actual mobile or publicly trusted private management qualification.
+
+
+### Private owner access review for #23
+
+On the tagged listener, Welcome links to `/home/access`. The page accepts
+GET only. A fresh owner sign-in returns to the exact account path, ignoring
+query parameters. The view requires the recorded administrator session and
+a matching household owner, native client, issuer and home. It shows the
+household and owner names, independent recovery guidance, protection and
+sign-out. Password changes and controller settings stay on the separate
+controller connection.
+
+The synthetic lifecycle checks the sign-in destination and the account
+binding separately. The test issuer uses a loopback port and the household
+binding is supplied after sign-in. This leaves end-to-end guest identity
+routing, ordinary device trust, unassisted return and overnight use open.
+The normal build excludes these experimental management commands.

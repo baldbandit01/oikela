@@ -600,7 +600,7 @@
   <title>Welcome home · Oikela</title>
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
-  <script src="/setup-session.js" defer></script>
+  {{if not .Management}}<script src="/setup-session.js" defer></script>{{end}}
 </head>
 <body class="direction-d">
   {{template "dd-home-header" .Header}}
@@ -621,7 +621,8 @@
       <div class="dd-pairs">
         {{if and .CoreOnly .Management}}<a class="dd-option" href="/home/photos/review"><h3>Set up Photos</h3><p>Review what you’ll need.</p></a>{{else if .CoreOnly}}<a class="dd-option" href="/home/photos"><h3>Photos</h3><p>Set up or manage your household library.</p></a>{{else}}<a class="dd-option" href="{{.PhotosURL}}"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg></span><h3>Open Photos</h3><p>Start adding photos to your household library.</p></a>{{end}}
         <a class="dd-option" href="/home/protection"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg></span><h3>Check protection</h3><p>See your most recent verified backup and when Oikela will back up again.</p></a>
-        {{if not .Management}}<a class="dd-option" href="/auth/settings"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><h3>Manage access</h3><p>Review your owner sign-in and independent recovery.</p></a>
+        {{if .Management}}<a class="dd-option" href="/home/access"><h3>Manage access</h3><p>Check owner sign-in and recovery options.</p></a>
+        {{else}}<a class="dd-option" href="/auth/settings"><span class="dd-icon-surface"><svg class="dd-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span><h3>Manage access</h3><p>Review your owner sign-in and independent recovery.</p></a>
         <a class="dd-option" href="/home/remote"><h3>Access away from home</h3><p>Connect enrolled devices through a private relay you control.</p></a>{{end}}
       </div>
     </section>
@@ -775,6 +776,38 @@
           {{end}}
         </form>
       {{end}}
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "private-access-review"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage access · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+</head>
+<body class="direction-d">
+  <main class="dd-main dd-setup">
+    <section class="dd-panel">
+      <div class="dd-intro">
+        <h1>Manage access to {{.Name}}</h1>
+        <p>You’re signed in as {{.Owner}}, the owner of this home.</p>
+        <p>Bookmark this page to return on a connected device. Sign in with your owner account when prompted.</p>
+      </div>
+      <h2>Independent recovery</h2>
+      <p>If owner sign-in stops working, use the recovery password and instructions you saved during setup. Keep them somewhere you can reach without this home.</p>
+      <p>You can review access and sign out here. Password changes require the separate controller connection.</p>
+      <div class="dd-actions">
+        <a href="/setup/welcome">Back to Welcome</a>
+        <a href="/home/protection">Check protection</a>
+        <form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="dd-button">Sign out</button></form>
+      </div>
     </section>
   </main>
 </body>

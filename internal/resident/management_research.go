@@ -195,6 +195,28 @@ func (m *managementResearch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup/welcome", http.StatusSeeOther)
 		return
 	}
+	if r.URL.Path == "/home/access" {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if m.access.session(r) != "OIDC" {
+			m.startOwner(w, r, current)
+			return
+		}
+		op := view.State.HomePreparation
+		if !m.access.isManagedOwner(current) || current.Issuer != "https://auth."+op.Plan.Home.Domain || "https://"+op.Plan.Home.Domain != m.home {
+			http.Error(w, "Owner access could not be confirmed. Use independent recovery.", http.StatusForbidden)
+			return
+		}
+		// No account changes or controller credentials on this listener.
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = setupCheckpoint.ExecuteTemplate(w, "private-access-review", struct {
+			Name, Owner, CSRF string
+		}{op.Plan.Home.Name, op.Plan.Home.Owner, m.csrf})
+		return
+	}
 	if r.URL.Path == "/home/photos/review" {
 		if r.Method != http.MethodGet || photosReview(view.State.HomePreparation) == "" {
 			http.NotFound(w, r)
