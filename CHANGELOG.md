@@ -4,8 +4,7 @@
 
 ### For households
 
-- Backups now stop if Oikela can read the list of database tables but
-  cannot read the data in them.
+- Backups now stop if a database dump is cut short, so your last verified copy stays available.
 
 - You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
 - If you retry Photos setup, Oikela keeps your working sign-in connection. It stops if it can’t find your existing photos where it expects them.
