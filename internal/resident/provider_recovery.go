@@ -45,6 +45,10 @@ func (p *providerControl) recoveryPlan() (*enrollmentRecovery, error) {
 	} else if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err != nil || previous.Origin == "" {
 		return nil, fmt.Errorf("the recorded Proxmox site address could not be confirmed")
 	}
+	publicCA, err := proxmox.PublicProviderCA(previous.ProviderCA)
+	if err != nil {
+		return nil, err
+	}
 	origin, err := proxmox.EnrollmentOrigin(previous.Origin)
 	if err != nil || origin != previous.Origin {
 		return nil, fmt.Errorf("the recorded Proxmox site address is invalid")
@@ -99,7 +103,7 @@ func (p *providerControl) recoveryPlan() (*enrollmentRecovery, error) {
 		}
 	}
 	return &enrollmentRecovery{Target: target, AuditTokenID: auditUser + "!controller-recovery",
-		WorkloadTokenID: workUser + "!controller-recovery", providerCA: previous.ProviderCA, journalID: id}, nil
+		WorkloadTokenID: workUser + "!controller-recovery", providerCA: publicCA, journalID: id}, nil
 }
 
 // Commands contain the confirmed paths and identifiers only, never token values.

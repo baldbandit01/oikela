@@ -3,7 +3,9 @@ package resident
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -59,12 +61,19 @@ func TestRecoveryUsesOnlyJournaledProviderScope(t *testing.T) {
 	}
 	// Older controllers used preferences. Even a change to just the CA
 	// after rendering must require fresh review before using either token.
-	changed, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: []byte("changed")})
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	changed, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: append([]byte("old notes\n"), cert...)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), changed); err != nil {
 		t.Fatal(err)
+	}
+	updated, err := p.recoveryPlan()
+	if err != nil || string(updated.providerCA) != string(cert) {
+		t.Fatal("legacy recovery did not isolate the public certificate")
 	}
 	if err := p.recoverEnrollment(t.Context(), url.Values{"recovery_scope": {plan.ReviewScope()}}); err == nil || !strings.Contains(err.Error(), "Review the server") {
 		t.Fatal("stale trust accepted")

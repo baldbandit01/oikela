@@ -399,7 +399,10 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 	var previous proxmox.EnrollmentPreferences
 	if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err == nil && previous.Origin == origin {
 		draft.Preferences = previous.EnrollmentTarget
-		draft.providerCA = previous.ProviderCA
+		draft.providerCA, err = proxmox.PublicProviderCA(previous.ProviderCA)
+		if err != nil {
+			return err
+		}
 	}
 	var saved setupConnectionChoices
 	if readPrivateJSON(p.dir, setupChoicesFile, &saved) == nil && saved.Target.Origin == origin {

@@ -125,9 +125,12 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	c := openFixture(t, dir)
 	defer func() { _ = c.Close() }()
 	target.Origin = api.URL
+	publicCA := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw})
+	mixed := append([]byte("fixture note\n"), publicCA...)
+	mixed = append(mixed, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("synthetic marker")})...)
 	preferences, err := json.Marshal(proxmox.EnrollmentPreferences{
 		EnrollmentTarget: target,
-		ProviderCA:       pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw}),
+		ProviderCA:       mixed,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -401,7 +404,10 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 				t.Fatal(err)
 			}
 			recorded := restarted.state.PendingSite
-			if recorded == nil || provider.state.PendingSite != nil {
+			if string(provider.credentials.ProviderCA) != string(publicCA) || recorded == nil || string(recorded.ProviderCA) != string(publicCA) {
+				t.Fatal("extra material from the certificate file reached stored enrollment state")
+			}
+			if provider.state.PendingSite != nil {
 				t.Fatal("site should be held only during enrollment")
 			}
 			recorded.VMID++

@@ -4,6 +4,9 @@
 
 ### For households
 
+- When saving the Proxmox connection, setup keeps only public certificates
+  from the supplied certificate file.
+
 - If setup stops while connecting to Proxmox, new installations remember the
   approved server and its certificate settings for recovery, even when your
   saved setup preferences change.
