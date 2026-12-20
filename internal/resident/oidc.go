@@ -346,6 +346,9 @@ func (a *identityAccess) completeIdentity(w http.ResponseWriter, r *http.Request
 		}
 		// The current owner session remains valid. Do not create another one
 		// after the worker has already accepted the operation.
+		if !redirect && demoPhotos && flow.photosReview == "invite-test-member" {
+			return nil
+		}
 		http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 		return nil
 	}

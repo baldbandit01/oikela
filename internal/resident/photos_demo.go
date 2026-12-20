@@ -35,6 +35,7 @@ type demoSession struct {
 	upstream          *url.URL
 }
 type demoBridge struct {
+	people          memberAccess
 	host, app, csrf string
 	p               *providerControl
 	access          *identityAccess
@@ -54,6 +55,10 @@ func newDemoAccess(p *providerControl, a *identityAccess, host, csrf string) fun
 	return func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Host == b.app {
 			b.serve(w, r)
+			return true
+		}
+		if r.Host == host && (r.URL.Path == peoplePath || r.URL.Path == joinPath || r.URL.Path == picturePath) {
+			b.members(w, r)
 			return true
 		}
 		if r.Host == host && r.URL.Path == openPath {
@@ -229,6 +234,11 @@ func (b *demoBridge) expire(ctx context.Context) {
 		case <-ctx.Done():
 		case <-tick.C:
 		}
+		b.people.Lock()
+		if ctx.Err() != nil || !time.Now().Before(b.people.lease.expires) {
+			b.people.clear()
+		}
+		b.people.Unlock()
 		var expired []demoSession
 		b.mu.Lock()
 		for k, s := range b.sessions {

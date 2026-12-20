@@ -17,6 +17,17 @@ func controllerPhotosURL(string) string { return "/home/photos/open" }
 // The application, not Oikela, exchanges this second authorization code.
 // The controller's own code flow still requires its signed nonce.
 func (l *SetupLogin) OpenDemoPhotos(ctx context.Context, cl *http.Client, domain, clientID string) (string, error) {
+	return l.openLibrary(ctx, cl, domain, clientID, "owner@"+domain, true)
+}
+
+// OpenInvitedLibrary only accepts a non-admin account created by the lab workflow.
+func (l *SetupLogin) OpenInvitedLibrary(ctx context.Context, cl *http.Client, domain, clientID, email string) (string, error) {
+	if email == "owner@"+domain || email == "" {
+		return "", ErrLogin
+	}
+	return l.openLibrary(ctx, cl, domain, clientID, email, false)
+}
+func (l *SetupLogin) openLibrary(ctx context.Context, cl *http.Client, domain, clientID, email string, admin bool) (string, error) {
 	if l.issuer != "https://auth."+domain || clientID == "" {
 		return "", ErrLogin
 	}
@@ -60,7 +71,7 @@ func (l *SetupLogin) OpenDemoPhotos(ctx context.Context, cl *http.Client, domain
 	if err := post("callback", map[string]string{"url": cb.String(), "state": state, "codeVerifier": verifier}, &session); err != nil {
 		return "", err
 	}
-	if !session.IsAdmin || session.UserEmail != "owner@"+domain || len(session.AccessToken) < 20 || len(session.AccessToken) > 4096 {
+	if session.IsAdmin != admin || session.UserEmail != email || len(session.AccessToken) < 20 || len(session.AccessToken) > 4096 {
 		return "", ErrLogin
 	}
 	return session.AccessToken, nil

@@ -110,7 +110,7 @@ func init() { source = bundled }
                                   ("linux", SETUP_LINUX, "oikela-setup"), ("windows", SETUP_WINDOWS, "oikela-setup")):
         path = src.parent / name
         # Private engineering experiment only. Rebuild the exact tagged source.
-        demo = ["-tags=oikela_photos_demo"] if version == "0.4.0-photosdemo.1" else []
+        demo = ["-tags=oikela_photos_demo"] if version == "0.4.0-photosdemo.2" else []
         subprocess.run(["go", "build", *demo, "-mod=vendor", "-trimpath", "-buildvcs=false",
                         "-ldflags", flags, "-o", path, "./cmd/"+command], check=True, cwd=src,
                        env=dict(os.environ, GOOS=system, GOARCH="amd64", CGO_ENABLED="0"))
