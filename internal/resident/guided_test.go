@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"oikela/internal/proxmox"
 )
@@ -35,7 +36,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		return result
 	}
 	var writes atomic.Int32
-	var inactive, firewallChanged atomic.Bool
+	var inactive, firewallChanged, hardwareChanged atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		var data any
@@ -45,7 +46,11 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		case r.Method == "GET" && path == "/nodes":
 			data = json.RawMessage(`[{"node":"home","status":"online"}]`)
 		case r.Method == "GET" && path == "/nodes/home/storage":
-			data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			if hardwareChanged.Load() {
+				data = json.RawMessage(`[{"storage":"new-disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			} else {
+				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			}
 		case r.Method == "GET" && path == "/nodes/home/network":
 			// Real PVE hides local bridges from identities without SDN.Use
 			// or SDN.Audit, even when they can read the node itself.
@@ -53,7 +58,11 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 				data = []map[string]any{}
 				break
 			}
-			data = []map[string]any{{"iface": "vmbr0", "type": "bridge", "active": !inactive.Load(),
+			bridge := "vmbr0"
+			if hardwareChanged.Load() {
+				bridge = "vmbr1"
+			}
+			data = []map[string]any{{"iface": bridge, "type": "bridge", "active": !inactive.Load(),
 				"cidr": "192.0.2.0/24", "gateway": "192.0.2.1"}}
 		case r.Method == "GET" && path == "/nodes/home/firewall/options":
 			data = map[string]any{"digest": "fixture-firewall", "disabled": false}
@@ -105,7 +114,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 
 	dir := filepath.Join(t.TempDir(), "controller")
 	c := openFixture(t, dir)
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	target.Origin = api.URL
 	preferences, err := json.Marshal(proxmox.EnrollmentPreferences{
 		EnrollmentTarget: target,
@@ -121,7 +130,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer provider.cancel()
+	defer func() { provider.cancel() }()
 
 	if origin := provider.view("", nil).Defaults.Get("origin"); origin != target.Origin {
 		t.Fatalf("installer-discovered hardware address lost before discovery: %q", origin)
@@ -190,7 +199,99 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {api.URL},
 			"bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
+		// Advance only the provider clock. Oikela sign-in remains current.
+		expire := func() {
+			t.Helper()
+			provider.mu.Lock()
+			defer provider.mu.Unlock()
+			deadline := provider.draft.expires
+			if deadline.IsZero() || hardwareAuthorizationLifetime != 5*time.Minute {
+				t.Fatal("unexpected hardware access deadline")
+			}
+			provider.expireConnection(deadline.Add(-time.Nanosecond))
+			if provider.draft == nil {
+				t.Fatal("authorization expired early")
+			}
+			provider.expireConnection(deadline)
+			if provider.draft != nil {
+				t.Fatal("authorization retained after deadline")
+			}
+		}
+		reconnect := func() string {
+			t.Helper()
+			post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {api.URL}, "bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
+			return provider.view("", nil).Draft.ID
+		}
 		draft := provider.view("", nil).Draft.ID
+		expire()
+		late := url.Values{"action": {"select-site"}, "csrf": {"fixture"}, "draft": {draft}, "vmid": {"107"}, "disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}, "bootstrap_password": {"do-not-save"}}
+		late.Set("network_choice", "unknown/bridge")
+		if invalid := send("POST", "/proxmox/setup/placement", late); invalid.Code != 409 || strings.Contains(invalid.Body.String(), "saved your selection") {
+			t.Fatal("accepted an unknown network")
+		}
+		late.Set("network_choice", "localnetwork/vmbr0")
+		response := send("POST", "/proxmox/setup/placement", late)
+		if response.Code != 409 || !strings.Contains(response.Body.String(), "saved your selection") || strings.Contains(response.Body.String(), "do-not-save") || writes.Load() != 0 {
+			t.Fatal("late placement was not preserved safely")
+		}
+		if preferences, err := os.ReadFile(filepath.Join(dir, setupChoicesFile)); err != nil || strings.Contains(string(preferences), "do-not-save") {
+			t.Fatal("unsafe late preference")
+		}
+		late.Set("vmid", "108")
+		if send("POST", "/proxmox/setup/placement", late).Code != 409 || provider.view("", nil).Defaults.Get("vmid") != "107" {
+			t.Fatal("duplicate submission changed saved placement")
+		}
+		// Reopen from disk with a new sign-in store. Neither the old cookie
+		// nor saved preferences confer hardware authority.
+		provider.cancel()
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+		c = openFixture(t, dir)
+		resumed, err := openProvider(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		provider = resumed
+		handler = handlerWithProvider(c, provider, host, "", "fixture", "", nil)
+		if send("POST", "/proxmox/setup/placement", late).Code != http.StatusUnauthorized {
+			t.Fatal("old session survived restart")
+		}
+		session = nil
+		login = send("POST", "/auth/local", url.Values{"csrf": {"fixture"}, "password": {password[1]}})
+		if cookies := login.Result().Cookies(); login.Code != 303 || len(cookies) != 1 {
+			t.Fatal("could not sign in after restart")
+		} else {
+			session = cookies[0]
+		}
+		if resumed := send("GET", "/proxmox/setup/connect", nil); resumed.Code != 200 || !strings.Contains(resumed.Body.String(), api.URL) || writes.Load() != 0 {
+			t.Fatal("missing saved connection after restart")
+		}
+		hardwareChanged.Store(true)
+		changedDraft := reconnect()
+		changedHardware := provider.view("", nil).Draft
+		if changedHardware.Preferences.DiskStorage != "disks" || changedHardware.Preferences.Bridge != "vmbr0" ||
+			len(changedHardware.Disks) != 1 || changedHardware.Disks[0].ID != "new-disks" ||
+			len(changedHardware.Networks) != 1 || changedHardware.Networks[0].Bridge != "vmbr1" || writes.Load() != 0 {
+			t.Fatal("reconnection did not separate saved preferences from current eligible hardware")
+		}
+		placement := send("GET", "/proxmox/setup/placement", nil)
+		if placement.Code != 200 || strings.Contains(placement.Body.String(), `<option value="disks"`) ||
+			strings.Contains(placement.Body.String(), `<option value="localnetwork/vmbr0"`) {
+			t.Fatal("stale disk or network remained an eligible option")
+		}
+		if rejected := send("POST", "/proxmox/setup/placement", url.Values{
+			"action": {"select-site"}, "csrf": {"fixture"}, "draft": {changedDraft}, "vmid": {"107"},
+			"disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"},
+		}); rejected.Code != 409 || writes.Load() != 0 {
+			t.Fatal("stale placement caused a hardware change")
+		}
+		hardwareChanged.Store(false)
+		draft = reconnect()
+		placement = send("GET", "/proxmox/setup/placement", nil)
+		if !strings.Contains(placement.Body.String(), `required value="107"`) {
+			t.Fatal("saved workload number not restored in placement")
+		}
 		post("/proxmox/setup/placement", url.Values{"action": {"preview-managed-network"}, "draft": {draft},
 			"delegated_network": {"10.244.6.0/28"}}, "/proxmox/setup/placement")
 		preview := send("GET", "/proxmox/setup/placement", nil)
@@ -199,6 +300,16 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		post("/proxmox/setup/placement", url.Values{"action": {"select-site"}, "draft": {draft}, "vmid": {"101"},
 			"disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}}, "/proxmox/setup/storage")
+		expire()
+		staged := send("POST", "/proxmox/setup/storage", url.Values{"action": {"select-staging"}, "csrf": {"fixture"}, "draft": {draft}, "image_storage": {"images"}})
+		if staged.Code != 409 || !strings.Contains(staged.Body.String(), "saved your selection") || writes.Load() != 0 {
+			t.Fatal("late storage did not preserve preference")
+		}
+		draft = reconnect()
+		if provider.view("", nil).Draft.Preferences.ImageStorage != "images" {
+			t.Fatal("lost staging preference")
+		}
+		post("/proxmox/setup/placement", url.Values{"action": {"select-site"}, "draft": {draft}, "vmid": {"101"}, "disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}}, "/proxmox/setup/storage")
 		post("/proxmox/setup/storage", url.Values{"action": {"select-staging"}, "draft": {draft}, "image_storage": {"images"}},
 			"/proxmox/setup/review")
 		if writes.Load() != 0 {
@@ -206,9 +317,13 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		// Simulate the temporary authorization timer expiring. The saved plan
 		// remains a preference and must be reviewed under fresh authorization.
-		provider.mu.Lock()
-		provider.draft = nil
-		provider.mu.Unlock()
+		expire()
+		expired := send("POST", "/proxmox/setup/review", url.Values{
+			"csrf": {"fixture"}, "action": {"enroll"}, "draft": {draft}, "image_storage": {"images"},
+		})
+		if expired.Code != http.StatusConflict || !strings.Contains(expired.Body.String(), `name="origin" placeholder="pve.example:8006" required value="`+api.URL+`"`) || writes.Load() != 0 {
+			t.Fatal("returning after authorization expired lost the saved server on the reconnect form")
+		}
 		saved := provider.view("", nil)
 		if saved.Defaults.Get("origin") != api.URL || saved.Defaults.Get("method") != "create" {
 			t.Fatal("temporary authorization loss discarded the connection choices")
@@ -337,5 +452,33 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	}
 	if result := view.State.SiteReadiness; !result.matches(target) || !result.Ready || result.Address != "192.0.2.20/24" {
 		t.Fatalf("readiness did not survive reopening: %+v", result)
+	}
+}
+
+func TestConnectionResumeBeforePlacement(t *testing.T) {
+	p, err := openProvider(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.cancel()
+	const origin = "https://home.example:8006"
+	target := proxmox.EnrollmentTarget{Origin: origin}
+	p.draft = &providerDraft{ID: "initial", Target: target, Nodes: []string{"first", "second"}, Create: true, expires: time.Now().Add(-time.Second)}
+	if err := p.saveConnectionChoices(p.draft); err != nil {
+		t.Fatal(err)
+	}
+	if v := p.view("", nil); v.Draft != nil || v.Defaults.Get("vmid") != "" {
+		t.Fatal("expired host form must not prefill an invalid zero workload number")
+	}
+	// The application checks the deadline even if the timer has not run yet.
+	form := url.Values{"action": {"select-node"}, "draft": {"initial"}, "node": {"second"}}
+	if err := p.action(t.Context(), form); err == nil || p.view("", nil).Defaults.Get("node") != "second" {
+		t.Fatal("lost selected host")
+	}
+	// A new connection must not accept late forms from the previous one.
+	p.draft = &providerDraft{ID: "new", Target: target, expires: time.Now().Add(time.Minute)}
+	form.Set("node", "first")
+	if err := p.action(t.Context(), form); err == nil || p.view("", nil).Defaults.Get("node") != "second" {
+		t.Fatal("stale host form changed saved preferences")
 	}
 }
