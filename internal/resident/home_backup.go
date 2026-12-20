@@ -184,6 +184,10 @@ func (p *providerControl) captureHousehold(ctx context.Context, job providerJob,
 		return backup.Receipt{}, err
 	}
 	defer client.Close()
+	checkMember, err := memberEvidence(p.dir)
+	if err != nil {
+		return backup.Receipt{}, err
+	}
 	return client.Capture(ctx, id, series, func(w io.Writer) error {
 		// Only a new producer may replace the pending interval. A reconciliation
 		// that finds an existing snapshot skips this callback entirely.
@@ -196,7 +200,7 @@ func (p *providerControl) captureHousehold(ctx context.Context, job providerJob,
 		}
 		return p.recordWindow(id, captureWindow{start, time.Now().UTC()})
 	}, func(r io.Reader) error {
-		return verifyHouseholdArchiveProfile(r, id, verifier, identity.Clients.PortalID != "", profile)
+		return verifyCaptureRecords(r, id, verifier, identity.Clients.PortalID != "", profile, checkMember)
 	})
 }
 
@@ -341,9 +345,8 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 	}
 	records := []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile}
 	if demoPhotos {
-		const peopleFile = "photos-member.json"
-		if _, err := os.Lstat(filepath.Join(p.dir, peopleFile)); !os.IsNotExist(err) {
-			records = append(records, peopleFile)
+		if _, err := os.Lstat(filepath.Join(p.dir, memberFile)); !os.IsNotExist(err) {
+			records = append(records, memberFile)
 		}
 	}
 	var certificate household.Certificate
@@ -473,7 +476,14 @@ func (tree recoveryTree) add(entry *tar.Header) (string, error) {
 	return name, nil
 }
 
+const memberFile = "photos-member.json"
+
 func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal bool, profile householdArchiveProfile) error {
+	return verifyCaptureRecords(source, id, verifier, portal, profile, nil)
+}
+
+func verifyCaptureRecords(source io.Reader, id, verifier string, portal bool, profile householdArchiveProfile, checkMember func([]byte) error) error {
+	var archivedMember []byte
 	reader := tar.NewReader(source)
 	tree := recoveryTree{}
 	required := map[string]bool{"guest/identity.dump": false, "guest/identity/compose.yaml": false, "guest/identity/.env": false, "guest/login-client.pat": false, "guest/guest-capture": false, "controller/" + providerStateFile: false, "controller/" + providerSecretsFile: false, "controller/" + oidcSettingsFile: false, "controller/" + householdCertificateFile: false, "controller/" + householdIdentityFile: false, "controller/" + dnsCredentialsFile: false, "controller/recovery.sha256": false, "capture-complete": false}
@@ -525,6 +535,16 @@ func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal
 				name == "guest/photos-config.json" || name == "guest/library" || strings.HasPrefix(name, "guest/library/") {
 				return errInvalidHouseholdArchive
 			}
+		}
+		if checkMember != nil && entry.Name == "controller/"+memberFile {
+			if entry.Typeflag != tar.TypeReg || entry.Size < 1 || entry.Size > 1<<20 {
+				return errInvalidHouseholdArchive
+			}
+			archivedMember, err = io.ReadAll(reader)
+			if err != nil {
+				return errInvalidHouseholdArchive
+			}
+			continue
 		}
 		if entry.Name == "controller/"+homeACMEFile {
 			if acmeCredentials || entry.Typeflag != tar.TypeReg || entry.Size < 1 || entry.Size > 1<<20 {
@@ -596,6 +616,9 @@ func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal
 	}
 	if systemTrust != acmeCredentials {
 		return errInvalidHouseholdArchive
+	}
+	if checkMember != nil {
+		return checkMember(archivedMember)
 	}
 	return nil
 }

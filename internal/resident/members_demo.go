@@ -117,7 +117,7 @@ func (b *demoBridge) members(w http.ResponseWriter, r *http.Request) {
 	a.Lock()
 	defer a.Unlock()
 	var m memberRecord
-	if readPrivateJSON(b.p.dir, "photos-member.json", &m) != nil || m.State != "" && m.Home != link {
+	if readPrivateJSON(b.p.dir, memberFile, &m) != nil || m.State != "" && m.Home != link {
 		http.Error(w, "Access is paused. Check the home record.", 503)
 		return
 	}
@@ -238,7 +238,7 @@ func (b *demoBridge) manageMember(w http.ResponseWriter, r *http.Request, v prov
 		return s.invite(ctx, b.p.dir, &next, authority, owner.token, code)
 	})
 	if err != nil {
-		_ = readPrivateJSON(b.p.dir, "photos-member.json", m)
+		_ = readPrivateJSON(b.p.dir, memberFile, m)
 		return "", "No invitation was issued. Check Photos and your owner sign-in, then try again."
 	}
 	*m = next

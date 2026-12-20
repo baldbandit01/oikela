@@ -38,7 +38,7 @@ func (m memberRecord) save(dir string) error {
 	if err != nil {
 		return err
 	}
-	return atomicWrite(filepath.Join(dir, "photos-member.json"), data)
+	return atomicWrite(filepath.Join(dir, memberFile), data)
 }
 func memberDigest(data []byte) string { h := sha256.Sum256(data); return hex.EncodeToString(h[:]) }
 
@@ -282,4 +282,24 @@ func (s *memberService) session(ctx context.Context, email string) (demoSession,
 	}
 	upstream, _ := url.Parse(s.base)
 	return demoSession{client: s.app, token: token, upstream: upstream, expires: time.Now().Add(30 * time.Minute)}, nil
+}
+
+// Compare the private fixture record on both sides of the whole capture,
+// including reconciliation when Kopia finds an earlier committed snapshot.
+// The archive cannot supply its own expected authorization history.
+func memberEvidence(dir string) (func([]byte) error, error) {
+	var before json.RawMessage
+	if err := readPrivateJSON(dir, memberFile, &before); err != nil {
+		return nil, memberUnavailable
+	}
+	return func(archived []byte) error {
+		var current json.RawMessage
+		if err := readPrivateJSON(dir, memberFile, &current); err != nil {
+			return memberUnavailable
+		}
+		if !bytes.Equal(before, archived) || !bytes.Equal(current, archived) {
+			return errInvalidHouseholdArchive
+		}
+		return nil
+	}, nil
 }

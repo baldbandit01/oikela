@@ -97,6 +97,19 @@ access was removed may finish successfully and still be too early. If that
 happens, use **Check backup**, wait for the current attempt to finish and
 start a fresh backup. Check **People** again before selecting a receipt.
 
+In the tagged experiment, capture verification compares the private member
+record before capture, in the copy read back from storage and again on the
+controller. A missing or changed record prevents verification. This also
+applies when a retry finds an existing snapshot and skips the producer.
+Earlier receipts do not acquire this evidence retroactively.
+
+On Linux, set `OIKELA_TEST_KOPIA` to the pinned executable for the disposable
+repository check in `TestMemberRemovalKopiaReadback`. Confirm it ran. The test
+retries a pre-removal operation, rejects that snapshot, captures under a fresh
+operation ID and restores to a separate directory after deleting the fixture
+record on the source. It checks the exact removal record and original bytes.
+The application databases are placeholders in this test.
+
 This screen compares controller records. It cannot establish the actual
 permissions inside a restored application. Independently confirm provider
 revocation, the selected receipt and the restored owner's access alongside

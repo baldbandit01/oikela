@@ -10,3 +10,5 @@ func demoAvailable(*homePhotosOperation) bool { return false }
 func newDemoAccess(*providerControl, *identityAccess, string, string) func(http.ResponseWriter, *http.Request) bool {
 	return nil
 }
+
+func memberEvidence(string) (func([]byte) error, error) { return nil, nil }
