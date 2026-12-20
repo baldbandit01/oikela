@@ -18,6 +18,7 @@ func CheckRefreshIdle(dir string) error {
 	}
 	if (state.Job != nil && state.Job.Status == "running") ||
 		(state.HomePreparation != nil && state.HomePreparation.Status == "running") ||
+		(state.HomePhotos != nil && state.HomePhotos.Status == "running") ||
 		(state.HomeProtection != nil && state.HomeProtection.Status == "running") {
 		return fmt.Errorf("wait for the active household operation before refreshing the controller")
 	}

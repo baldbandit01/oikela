@@ -100,3 +100,33 @@ func TestControllerOriginIsExactIPv4LoopbackWithExplicitPort(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryRetriesOnlyOwnerSearch(t *testing.T) {
+	for _, path := range []string{"/users/_search", "/projects", "/projects/1/apps/oidc"} {
+		t.Run(path, func(t *testing.T) {
+			calls := 0
+			c := &http.Client{Transport: registryTransport(func(r *http.Request) (*http.Response, error) {
+				calls++
+				b, err := io.ReadAll(r.Body)
+				r.Body.Close()
+				if err != nil || string(b) != `{"query":"fixture"}` {
+					t.Fatal("lost request body")
+				}
+				status := 503
+				if calls == 2 {
+					status = 200
+				}
+				return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+			})}
+			reg := Registry{Client: c, Issuer: "https://auth.example.test"}
+			err := reg.call(t.Context(), http.MethodPost, path, map[string]string{"query": "fixture"}, nil)
+			if path == "/users/_search" {
+				if calls != 2 || err != nil {
+					t.Fatalf("search: %d calls, %v", calls, err)
+				}
+			} else if calls != 1 || err == nil {
+				t.Fatalf("registration: %d calls, %v", calls, err)
+			}
+		})
+	}
+}

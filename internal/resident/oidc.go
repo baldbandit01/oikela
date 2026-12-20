@@ -216,10 +216,6 @@ func (a *identityAccess) oidcProvider(ctx context.Context, link identityLink, ho
 }
 
 func (a *identityAccess) start(w http.ResponseWriter, r *http.Request, host string, link identityLink, linking bool) error {
-	return a.startIdentityFlow(w, r, host, link, linking, "")
-}
-
-func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Request, host string, link identityLink, linking bool, photosReview string) error {
 	_, _, client, err := a.oidcProvider(r.Context(), link, host)
 	if err != nil {
 		return err
@@ -253,16 +249,13 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 		}
 		linkSession = cookie.Value
 	}
-	a.flows[state] = identityFlow{linkSession: linkSession, link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview}
+	a.flows[state] = identityFlow{linkSession: linkSession, link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute)}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: "oikela_oidc", Value: state, Path: "/auth/callback", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: 30 * 60})
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
-	if linking || photosReview != "" {
+	if linking {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
-	}
-	if photosReview != "" {
-		client.Scopes = append(client.Scopes, "urn:zitadel:iam:org:project:id:zitadel:aud")
 	}
 	http.Redirect(w, r, client.AuthCodeURL(state, opts...), http.StatusSeeOther)
 	return nil
@@ -275,7 +268,7 @@ func (a *identityAccess) canLink(id string, now time.Time) bool {
 	return id != "" && session.method == "local recovery" && session.active(now)
 }
 
-func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func(), authorizePhotos func(string, string, identityLink) error) error {
+func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func()) error {
 	state, err := r.Cookie("oikela_oidc")
 	if err != nil || !equal(state.Value, r.URL.Query().Get("state")) {
 		return fmt.Errorf("the sign-in request did not match this browser")
@@ -289,6 +282,10 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 	if !ok || !time.Now().Before(flow.expires) || code == "" {
 		return fmt.Errorf("the sign-in request ended or expired")
 	}
+	return a.completeIdentity(w, r, host, householdPath, ownerReady, nil, flow, code, true)
+}
+
+func (a *identityAccess) completeIdentity(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func(), authorizePhotos func(string, string, identityLink) error, flow identityFlow, code string, redirect bool) error {
 	ctx, provider, client, err := a.oidcProvider(r.Context(), flow.link, host)
 	if err != nil {
 		return err
@@ -341,20 +338,22 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 	}
 	if flow.photosReview != "" {
 		current, err := a.record()
-		if err != nil || current != flow.link || !a.isManagedOwner(current) || !token.Valid() || authorizePhotos == nil {
+		if err != nil || current != flow.link || !a.isManagedOwner(current) || !token.Valid() || authorizePhotos == nil || a.session(r) != "OIDC" {
 			return fmt.Errorf("Photos setup requires a fresh authorization from the recorded household owner")
 		}
 		if err := authorizePhotos(flow.photosReview, token.AccessToken, current); err != nil {
 			return err
 		}
-		if err := a.signInAs(w, "OIDC", flow.link); err != nil {
-			return err
-		}
+		// The current owner session remains valid. Do not create another one
+		// after the worker has already accepted the operation.
 		http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 		return nil
 	}
 	if err := a.signInAs(w, "OIDC", flow.link); err != nil {
 		return err
+	}
+	if !redirect {
+		return nil
 	}
 	destination := "/proxmox"
 	if householdPath != "" && a.isManagedOwner(flow.link) {

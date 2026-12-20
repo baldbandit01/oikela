@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"oikela/internal/backup"
 	"oikela/internal/dnsprovider"
@@ -251,6 +253,39 @@ mv -T "$stage" photos-ready
 	return nil
 }
 
+// Use the pinned guest connection after a controller restart, too. A sign-in
+// by itself never requests management scope or starts an installation.
+func (p *providerControl) confirmPhotosOwner(w http.ResponseWriter, r *http.Request, a *identityAccess, v providerView, link identityLink, review string) error {
+	password := r.PostForm.Get("password")
+	job, home := v.State.Job, v.State.HomePreparation
+	if job == nil || home == nil || password == "" || !utf8.ValidString(password) || utf8.RuneCountInString(password) > 128 || r.Host != p.listenerHost {
+		return household.ErrLogin
+	}
+	var id householdIdentity
+	var cert household.Certificate
+	addr, err := netip.ParsePrefix(job.Review.Plan.Address)
+	if err != nil || readPrivateJSON(p.dir, householdIdentityFile, &id) != nil || !id.ProvisioningRetired || id.Bootstrap.Activation != "" || id.Address != addr.Addr().String() || id.Domain != home.Plan.Home.Domain ||
+		link != (identityLink{Issuer: "https://auth." + id.Domain, ClientID: id.Clients.ControllerID, Subject: id.Clients.Owner}) ||
+		readPrivateJSON(p.dir, householdCertificateFile, &cert) != nil || cert.Domain != id.Domain {
+		return household.ErrLogin
+	}
+	cl, err := household.IdentityClient(cert, id.Address)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	token, err := p.householdServiceToken(ctx, job.Review.Plan, job.HostKey, true)
+	if err != nil {
+		return err
+	}
+	login := household.NewSetupLogin(cl, id.Domain, token)
+	if err := login.Authenticate(ctx, link.Subject, "", password); err != nil {
+		return err
+	}
+	return a.finishOwnerLogin(w, r.WithContext(ctx), link, false, login, review, p.startHouseholdPhotos)
+}
+
 func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Request, host, csrf, method string, access *identityAccess) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
@@ -261,7 +296,7 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 	home := view.State.HomePreparation
 	review := photosReview(home)
 	link, err := access.record()
-	if review == "" || err != nil || !access.isManagedOwner(link) {
+	if review == "" || err != nil || !access.isManagedOwner(link) || host != p.listenerHost || r.Host != host {
 		http.NotFound(w, r)
 		return
 	}
@@ -272,20 +307,59 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		OwnerSession             bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
+	if !model.OwnerSession {
+		model.Header = homeHeader{}
+		model.Operation = nil
+		model.Review, model.URL = "", ""
+	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if method != "OIDC" || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
+		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil {
 			http.Error(w, "Invalid Photos setup request", http.StatusForbidden)
 			return
 		}
-		switch r.PostForm.Get("action") {
+		action := r.PostForm.Get("action")
+		if !equal(r.PostForm.Get("csrf"), csrf) || (!model.OwnerSession && action != "signin") {
+			model.Error = "Your session ended or this page expired. Review Photos again before continuing."
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
+			return
+		}
+		if action != "signin" && !equal(r.PostForm.Get("review"), review) {
+			http.Error(w, "The home changed. Reopen Photos to review the current setup.", http.StatusForbidden)
+			return
+		}
+		switch action {
+		case "signin":
+			if model.OwnerSession {
+				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
+				return
+			}
+			if err := p.confirmPhotosOwner(w, r, access, view, link, ""); err != nil {
+				model.Error = "We couldn’t confirm your owner sign-in. Check your owner password and try again. If this continues, check that your home is online."
+			} else {
+				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
+				return
+			}
 		case "install":
 			if model.Operation != nil && (model.Operation.Phase != "install" || model.Operation.Status == "running") {
-				model.Error = "Resume Photos from its recorded stage."
-			} else if err := access.startIdentityFlow(w, r, host, link, false, review); err != nil {
-				model.Error = err.Error()
-			} else {
+				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 				return
+			}
+			err := p.confirmPhotosOwner(w, r, access, view, link, review)
+			if err == nil {
+				return
+			}
+			// A concurrent submission may have started the job while we were checking.
+			model.Operation = p.view("", nil).State.HomePhotos
+			if model.Operation != nil && (model.Operation.Phase != "install" || model.Operation.Status == "running") {
+				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
+				return
+			}
+			model.Error = "Photos installation didn’t start. Check your owner password and try again. If this continues, check that your home is online."
+			if errors.Is(err, household.ErrPolicy) {
+				model.Error = "Photos installation didn’t start. Your sign-in settings require additional verification that this page can’t complete."
 			}
 		case "protect":
 			if err := p.protectOptionalPhotos(access, review); err != nil {

@@ -18,6 +18,10 @@ import (
 )
 
 func (p *providerControl) startHomeAccess(access *identityAccess) error {
+	return p.startCheckedAccess(access, nil)
+}
+
+func (p *providerControl) startCheckedAccess(access *identityAccess, check func(context.Context) error) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.fatal != nil || p.running || p.ctx.Err() != nil {
@@ -52,8 +56,10 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 		ctx, cancel := context.WithTimeout(p.ctx, 20*time.Minute)
 		defer cancel()
 		err := p.prepareHomeAccess(ctx, job, home, coreOnly)
+		if err == nil && check != nil {
+			err = check(ctx)
+		}
 		p.mu.Lock()
-		defer p.mu.Unlock()
 		p.running = false
 		op.Status, op.Detail = "interrupted", "Oikela could not confirm household access. "
 		if err != nil {
@@ -65,7 +71,11 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 			}
 		}
 		op.Updated = time.Now().UTC()
-		_ = p.save()
+		saved := p.save()
+		p.mu.Unlock()
+		if err == nil && saved == nil && check != nil {
+			_ = p.verifyHouseholdAccess(ctx, access)
+		}
 	}()
 	return nil
 }

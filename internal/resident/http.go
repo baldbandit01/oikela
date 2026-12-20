@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"oikela/internal/distribution"
+	"oikela/internal/household"
 )
 
 //go:embed page.html
@@ -52,6 +53,9 @@ var setupSecretsJS []byte
 //go:embed setup-session.js
 var setupSessionJS []byte
 
+//go:embed photos-progress.js
+var photosProgressJS []byte
+
 //go:embed workload-progress.js
 var workloadProgressJS []byte
 
@@ -78,7 +82,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			w.Header().Set("X-Oikela-Version", provider.version)
 		}
 		formTargets := "'self'"
-		if r.URL.Path == "/setup/owner" && provider != nil {
+		if r.URL.Path == "/setup/owner" && provider != nil && !provider.resumingCoreSetup() {
 			var state householdIdentity
 			if err := readPrivateJSON(provider.dir, householdIdentityFile, &state); err == nil {
 				if domain, ok := normalizeHomeDomain(state.Domain); ok && domain == state.Domain {
@@ -87,7 +91,9 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			}
 		}
 		policy := "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action " + formTargets + "; base-uri 'none'; frame-ancestors 'none'"
-		if r.URL.Path == "/claim" || r.URL.Path == "/setup" || r.URL.Path == "/proxmox" || strings.HasPrefix(r.URL.Path, "/proxmox/setup/") || strings.HasPrefix(r.URL.Path, "/setup/") {
+		if r.URL.Path == "/home/photos" {
+			policy += "; script-src 'self'"
+		} else if r.URL.Path == "/claim" || r.URL.Path == "/setup" || r.URL.Path == "/proxmox" || strings.HasPrefix(r.URL.Path, "/proxmox/setup/") || strings.HasPrefix(r.URL.Path, "/setup/") {
 			policy += "; script-src 'self'; connect-src 'self'"
 		}
 		w.Header().Set("Content-Security-Policy", policy)
@@ -109,6 +115,13 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		}
 		if r.Method == http.MethodGet {
 			switch r.URL.Path {
+			case "/home.css":
+				household.ServeHomeStyle(w)
+				return
+			case "/photos-progress.js":
+				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+				_, _ = w.Write(photosProgressJS)
+				return
 			case "/workload-progress.js":
 				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 				_, _ = w.Write(workloadProgressJS)
@@ -175,13 +188,11 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		if r.Method == http.MethodGet && r.URL.Path == "/auth/callback" {
 			householdPath := ""
 			var ownerReady func()
-			var authorizePhotos func(string, string, identityLink) error
 			if provider != nil {
 				householdPath = provider.view("", nil).journeyPath()
 				ownerReady = func() { _ = provider.startHomeAccess(identity) }
-				authorizePhotos = provider.startHouseholdPhotos
 			}
-			if err := identity.finish(w, r, host, householdPath, ownerReady, authorizePhotos); err != nil {
+			if err := identity.finish(w, r, host, householdPath, ownerReady); err != nil {
 				w.WriteHeader(http.StatusForbidden)
 				mode := "sign-in"
 				if provider != nil && !linked {
@@ -194,6 +205,10 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/auth/oidc" && linked {
+			if provider != nil && provider.resumingCoreSetup() {
+				http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
+				return
+			}
 			if err := identity.start(w, r, host, link, false); err != nil {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				renderIdentity(w, "sign-in", csrf, host, err.Error())
@@ -258,9 +273,15 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			provider.serveHomeRecovery(w, r, host, csrf, method, identity, true)
 			return
 		}
+		if r.URL.Path == "/home/photos" && provider != nil {
+			provider.serveHouseholdPhotos(w, r, host, csrf, method, identity)
+			return
+		}
 		if method == "" && (!local || linked) {
 			if r.Method == http.MethodGet {
-				if linked {
+				if linked && provider != nil && provider.resumingCoreSetup() {
+					renderIdentity(w, "local", csrf, host, "")
+				} else if linked {
 					renderIdentity(w, "sign-in", csrf, host, "")
 				} else {
 					w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -270,6 +291,21 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 				return
 			}
 			http.Error(w, "Administrator authentication required", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/home" && r.Method == "GET" && provider != nil {
+			view := provider.view("", nil)
+			op := view.State.HomePreparation
+			if op == nil || !op.Plan.CoreOnly || !op.complete() {
+				http.Redirect(w, r, view.journeyPath(), http.StatusSeeOther)
+				return
+			}
+			if method != "OIDC" || !identity.isManagedOwner(link) {
+				http.Error(w, "Sign in with your owner account to open your home.", http.StatusForbidden)
+				return
+			}
+			photos := view.State.HomePhotos
+			household.ServeControllerHome(w, op.Plan.Home.Name, op.Plan.Home.Owner, op.Plan.Home.Domain, csrf, photos != nil && photos.Status == "ready")
 			return
 		}
 		if r.URL.Path == "/auth/source.tar.gz" {
@@ -353,10 +389,6 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		}
 		if r.URL.Path == "/setup/welcome" && provider != nil {
 			provider.serveHomeWelcome(w, r, identity)
-			return
-		}
-		if r.URL.Path == "/home/photos" && provider != nil {
-			provider.serveHouseholdPhotos(w, r, host, csrf, method, identity)
 			return
 		}
 		if r.URL.Path == "/home/photos/service" && provider != nil {
