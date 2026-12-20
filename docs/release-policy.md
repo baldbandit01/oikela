@@ -1,15 +1,15 @@
 # Releasing software on GitHub
 
-Follow the [owner decision](decisions/adr-private-prereleases.md) and [qualification procedure](releases.md#private-candidate-rehearsal).
+Follow the [owner decision](decisions/adr-private-prereleases.md) and [qualification procedure](releases.md#alpha-candidate-rehearsal).
 
 ## Distribution levels
 
 - Development uses temporary CI artifacts. Never promote PR artifacts.
-- Alpha is active for private `baldbandit01/oikela`. After all gates pass on reviewed main, publish numbered experimental GitHub prereleases promptly for meaningful changes and nightly for pending inputs. Assigned agents may dispatch main for milestones, requested builds and retries. Standing authority includes permanent tags, verified uploads and retrieval. Disable Latest and leave the moving tag untouched. Disclose pending hardware and household tests.
+- The owner approved ongoing public `v0.4.0-alpha.N` releases for `baldbandit01/oikela` only. Publish meaningful changes promptly from reviewed main after the exact candidate passes every required gate. Check pending package inputs nightly. Keep PRs read-only. Only the dedicated publisher may create permanent numbered alpha tags and upload verified assets. Disclose pending hardware and household tests. Count delivery only after signed-out Windows and Linux verification. Investigate incomplete delivery as a defect before issuing another version.
 - Beta (feature complete) and RC (final qualification) each require the owner to open the line before the same cadence applies.
 - Stable requires individual owner authorization for repository, version and commit, full qualification and separate Latest promotion.
 
-No live operations or visibility changes. Pause publishing and reconcile in-flight jobs before a visibility switch. Public CI may qualify read-only. Enabling public releases requires a separate owner decision naming repository, line and safeguards after reviewing provenance, history, RC exposure, artifacts, contact routes, external PR permissions and branch protections. Only then may that scope resume without per-build approval.
+No live operations or visibility changes. Pause and reconcile outstanding jobs before a visibility change. Follow the [activation checklist](releases.md#public-alpha-activation) before enabling the publisher. Qualification remains available while publishing is paused. Changes outside this repository, visibility or version line require a separate owner decision.
 
 ## Choose the version
 

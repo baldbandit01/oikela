@@ -20,6 +20,13 @@ install or configure a server until the existing enrollment approval.
 
 ## Download once
 
+For the current alpha, open [Releases](https://github.com/baldbandit01/oikela/releases)
+and choose the highest numbered published `v0.4.0-alpha.N`. Check its
+**Delivered** job in the linked run before testing. Choose **Experimental**
+and answer **No** when asked about private download. Record the version
+and commit shown by Setup with your feedback. Never post credentials or
+private diagnostics.
+
 For a reproducible example, open [v0.4.0-alpha.2](https://github.com/baldbandit01/oikela/releases/tag/v0.4.0-alpha.2).
 This is a fixed example. For another version use its own assets and hashes.
 

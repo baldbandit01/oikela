@@ -20,6 +20,15 @@ never pay for hosting. [Our commitments](docs/product-constitution.md)
 and [product specification](docs/product-specification.md) explain why backup,
 recovery and the freedom to leave belong in the design from day one.
 
+## [Download Experimental Alpha](https://github.com/baldbandit01/oikela/releases)
+
+On the newest published `v0.4.0-alpha.N` release, download **Oikela-Setup.exe**
+for Windows or **oikela-setup-linux-amd64** for Linux. Both require AMD64.
+[Verify the download](docs/prerelease.md) before opening it. Choose
+**Experimental** and answer **No** to private download. No GitHub account
+is required. Use a disposable test site and synthetic data only.
+Include the version Setup displays when reporting feedback.
+
 ## What you can try today
 
 **Oikela is in alpha.** The controller implements guided setup, owner sign-in,

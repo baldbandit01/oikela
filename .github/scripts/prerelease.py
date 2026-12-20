@@ -1,4 +1,4 @@
-"""Private release train. No stable, update, delete, or overwrite operation."""
+"""Opt-in public alpha train. No stable, update, delete, or overwrite operation."""
 import hashlib
 import http.client
 import json
@@ -14,6 +14,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 REPO = "baldbandit01/oikela"
+REPO_ID = 1473505382
 TRAIN = "0.4.0-alpha"
 PATTERN = re.compile(r"v" + re.escape(TRAIN) + r"\.([1-9][0-9]{0,8})")
 SHA = os.getenv("GITHUB_SHA")
@@ -44,11 +45,19 @@ def pages(path):
         page += 1
 
 
+def public_alpha():
+    if os.getenv("OIKELA_PUBLIC_ALPHA") != "v"+TRAIN:
+        return False
+    repo = api("")
+    return (repo.get("id") == REPO_ID and repo.get("full_name") == REPO
+            and repo.get("visibility") == "public" and repo.get("default_branch") == "main")
+
+
 def guard():
     require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main"
             and os.environ["GITHUB_EVENT_NAME"] in ("push", "workflow_dispatch", "schedule")
             and re.fullmatch("[0-9a-f]{40}", SHA) and RUN.isdigit(), "Only integrated main is eligible")
-    require(api("")["visibility"] == "private", "Stop publication. Private repository required")
+    require(public_alpha(), "Public alpha disabled or repository changed")
     require(api("git/ref/heads/main")["object"]["sha"] == SHA, "Main changed. Qualify the new head")
     require(any(p["merged_at"] and p["merge_commit_sha"] == SHA and p["base"]["ref"] == "main"
                 for p in pages(f"commits/{SHA}/pulls")), "Expected a merged main PR")
@@ -108,7 +117,7 @@ def eligible(paths, event):
 
 
 def verified(release):
-    # The original run includes both authenticated retrieval jobs. Failed runs
+    # The original run includes both workstation retrieval jobs. Failed runs
     # may have been recovered by a later read-only verification of that tag.
     marker = re.match(r"<!-- oikela-run ([0-9]+) -->", release["body"] or "")
     require(marker, "Unknown publisher")
@@ -170,7 +179,9 @@ def decision():
 
 def plan():
     event = os.environ["GITHUB_EVENT_NAME"]
-    if event == "pull_request" or os.environ["GITHUB_REPOSITORY"] != REPO or api("")["visibility"] != "private":
+    if (event not in ("push", "schedule", "workflow_dispatch")
+            or os.environ["GITHUB_REPOSITORY"] != REPO
+            or os.getenv("GITHUB_REF") != "refs/heads/main" or not public_alpha()):
         mode, version = "test", TRAIN+".1"
     elif event == "schedule" and not scheduled(os.environ["CRON"], datetime.now(ZoneInfo("America/Denver"))):
         mode, version = "skip", ""
@@ -278,7 +289,7 @@ def publish(kit, version, expected):
         require(not ref, "Tag already exists for draft")
         seen = validate_assets(release, hashes, partial=True)
         for name in sorted(hashes.keys()-seen):
-            require(api("")["visibility"] == "private", "Visibility changed")
+            require(public_alpha(), "Public alpha disabled or repository changed")
             upload(release["id"], kit/name)
         release = checked()
         require(release["draft"], "Draft changed")

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a public experimental download path and verify Windows and Linux downloads without signing in before reporting an alpha delivered.
+
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 
 - Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.
