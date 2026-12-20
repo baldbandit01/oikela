@@ -947,10 +947,11 @@
           <a class="dd-button" href="/home">Back to home</a>
         </div>
       {{else}}
-        <div class="dd-intro"><h1>Sign in to {{if eq .Destination "/home/access"}}manage access{{else if eq .Destination "/setup/welcome"}}return to Welcome{{else}}open your home{{end}}</h1>
+        <div class="dd-intro"><h1>Sign in to {{if eq .Section "password"}}change your recovery password{{else if eq .Section "settings"}}open controller administration{{else if eq .Destination "/home/access"}}manage access{{else if eq .Destination "/setup/welcome"}}return to Welcome{{else}}open your home{{end}}</h1>
           <p>Use your everyday owner password to continue.</p></div>
         {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         <form action="{{.Destination}}" method="post">
+          {{if .Section}}<input type="hidden" name="section" value="{{.Section}}">{{end}}
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           {{template "photos-password" .}}
           <div class="dd-actions"><a href="/auth/local">Use recovery instead</a><button class="dd-button" name="action" value="signin">Sign in</button></div>

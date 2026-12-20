@@ -25,6 +25,10 @@
 - Setup hides revealed passwords when it detects an expired session.
   Tabbing into a replacement token field no longer shows its contents.
 
+- If you need to sign in again from Manage access, Oikela remembers
+  whether you were changing your recovery password or opening controller
+  administration. An expired password change requires a fresh submission.
+
 - Use **Show** to check what you typed when resuming setup, connecting
   Proxmox, choosing backup storage or changing your recovery password.
   Each field has its own control.

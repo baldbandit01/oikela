@@ -297,9 +297,12 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			provider.serveHouseholdPhotos(w, r, host, csrf, method, identity)
 			return
 		}
-		if provider != nil && (r.URL.Path == "/home/access" || r.URL.Path == "/home" || r.URL.Path == "/setup/welcome") {
-			if provider.handleOwnerAccess(w, r, host, csrf, method, identity, link) {
-				return
+		if provider != nil {
+			switch r.URL.Path {
+			case "/home/access", "/home", "/setup/welcome", "/auth/password", "/auth/settings":
+				if provider.handleOwnerAccess(w, r, host, csrf, method, identity, link) {
+					return
+				}
 			}
 		}
 		if method == "" && (!local || linked) {
