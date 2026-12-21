@@ -4,6 +4,17 @@
 
 ### For households
 
+- If a connected backup drive fills up, Household protection explains how
+  to retry. You can still download the previous recovery receipt. Oikela
+  checks for an existing copy before starting another backup.
+- Household protection shows that attention is needed while a backup is
+  interrupted or overdue, and shows a checking status during a new backup.
+- If a connected backup drive reports no usable space, setup asks you to
+  free space and try again before creating the backup folder.
+- Setup shows connected backup storage first and explains how to check
+  again if a drive is missing. You can still connect a Kopia service under
+  Advanced. Setup shows when a test restore succeeds and what remains
+  before your first household backup.
 - The recovery guide explains why a receipt cannot restore a deleted backup and why an older protected copy matters.
 - Choose **Keep working** before setup expires to stay on the form; reconnect to review saved choices if the hardware check has expired.
 - If **Keep working** stops responding, setup warns you and checks the connection again. Your form stays open without submitting your changes.
