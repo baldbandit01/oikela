@@ -2,16 +2,20 @@
 
 ## The Lake Test
 
-On main, `bash tests/cloud-development.sh verify` runs the coordinator
-and legacy failure cases. For the combined trace use the
+On current main, `bash tests/cloud-development.sh verify` runs the
+[twelve-case synthetic coordinator fixture](lake-coordinator-lab.md) and
+legacy failure cases. For the separate, historical combined trace, use the
 [isolated research revision](https://github.com/baldbandit01/oikela/tree/3126997961b1397ff5f896116deabc7bb0b84971).
-There, run `bash tests/cloud-development.sh research-management` after the
-[development setup](development.md). Read the trace in three parts.
+At that revision, run `bash tests/cloud-development.sh research-management`
+after the [development setup](development.md). Its coordinator has ten cases,
+while the current fixture adds delayed-create and lost-start cases. Read the
+historical trace in three parts.
 
-1. [Synthetic coordinator checkpoints](lake-coordinator-lab.md) cover
-   eleven client-loss cases and a separate delayed response after another
-   device resumes. The five legacy installer cases
-   deliberately reproduce the missing workstation dependency.
+1. Ten historical synthetic coordinator checkpoints cover client loss and
+   an ambiguous create response. The five legacy installer cases deliberately
+   reproduce the missing workstation dependency. Run the [current fixture's
+   twelve cases](lake-coordinator-lab.md) separately with the command in that
+   guide to include a delayed create response and an unacknowledged start.
 2. Nine seeded resident cases start at claim and continue through routine
    use. The first client without the fixture CA fails at TLS. With explicitly
    prepared trust, repeat claim after losing the response, deny code-only
