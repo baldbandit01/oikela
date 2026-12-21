@@ -63,6 +63,17 @@ func protectionViews(t *testing.T, p *providerControl, access *identityAccess) (
 	return page.Body.String(), out.Body.String()
 }
 
+func assertProtectionHeader(t *testing.T, page, status string) {
+	t.Helper()
+	header := strings.SplitN(page, "</header>", 2)[0]
+	if !strings.Contains(header, status) || strings.Contains(header, " Setup</span>") || strings.Contains(header, "Progress saves automatically") {
+		t.Fatalf("wrong household protection header: %s", header)
+	}
+	if status != "Protected &amp; ready" && strings.Contains(header, "Protected &amp; ready") {
+		t.Fatal("reassuring badge shown before fresh protection")
+	}
+}
+
 // The CLI double commits stdin before failing the first show. Exercise the
 // real snapshot lookup, producer suppression, readback and digest calculation.
 func TestDelayedReadback(t *testing.T) {
@@ -244,4 +255,71 @@ func TestStalledBackupPreservesReceipt(t *testing.T) {
 	if !strings.Contains(page, "overdue") || !strings.Contains(out, "initial") || strings.Contains(page, "Back up now") {
 		t.Fatal("stalled operation obscured prior receipt or allowed overlap")
 	}
+}
+
+func TestFullDrivePreservesReceiptAcrossRestart(t *testing.T) {
+	p, access := syntheticHome(t, false)
+	p.state.HomePreparation.Plan.Home.Name = "Fixture home"
+	if err := p.save(); err != nil {
+		t.Fatal(err)
+	}
+	now := friday
+	run := func(result backup.Receipt, failure error) string {
+		t.Helper()
+		var attempt string
+		err := p.scheduleBackup(access, true, func() time.Time { return now }, func(ctx context.Context, _ providerJob, _ homeBackupOperation, id, _, _ string, _ householdArchiveProfile) (backup.Receipt, error) {
+			attempt = id
+			if failure == nil {
+				if err := p.recordWindow(id, captureWindow{now, now}); err != nil {
+					return backup.Receipt{}, err
+				}
+			}
+			return result, failure
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.jobs.Wait()
+		return attempt
+	}
+	id := run(backup.Receipt{}, backup.ErrDestinationFull)
+	p = restartHome(t, p)
+	h := p.state.HomeProtection
+	if id == "" || h.Status != "interrupted" || h.CaptureID != id || !h.NextAt.Equal(now.Add(householdBackupRetry)) || h.Receipt != p.state.HomePreparation.Receipt {
+		t.Fatal("lost the original receipt or pending retry")
+	}
+	page, receipt := protectionViews(t, p, access)
+	if strings.Count(page, backup.ErrDestinationFull.Error()) != 1 || !strings.Contains(receipt, "initial") || !strings.Contains(page, "Back up now") {
+		t.Fatal("missing drive warning, recovery receipt or retry")
+	}
+	assertProtectionHeader(t, page, "Protection needs attention")
+	now = now.Add(householdBackupRetry)
+	next := backup.Receipt{SnapshotID: "replacement", SHA256: strings.Repeat("d", 64)}
+	if run(next, nil) != id || p.state.HomeProtection.Receipt != next {
+		t.Fatal("retry lost its identity or failed to advance receipt")
+	}
+	page, _ = protectionViews(t, p, access)
+	if strings.Contains(page, backup.ErrDestinationFull.Error()) {
+		t.Fatal("stale warning after success")
+	}
+	assertProtectionHeader(t, page, "Protected &amp; ready")
+}
+
+func TestProtectionHeaderOverdue(t *testing.T) {
+	p, access := syntheticHome(t, false)
+	p.state.HomePreparation.Plan.Home.Name = "Fixture home"
+	old := time.Now().UTC().Add(-48 * time.Hour)
+	h := verifiedProtection(p.state.HomePreparation.Receipt, captureWindow{old, old.Add(time.Minute)}, old.Add(2*time.Minute))
+	p.state.HomeProtection = h
+	page, receipt := protectionViews(t, p, access)
+	if !strings.Contains(page, "A fresh backup is due") || !strings.Contains(receipt, "initial") || !strings.Contains(page, "Back up now") {
+		t.Fatal("overdue protection hid its warning, previous receipt or retry")
+	}
+	assertProtectionHeader(t, page, "Protection needs attention")
+	current := time.Now().UTC()
+	h = verifiedProtection(p.state.HomePreparation.Receipt, captureWindow{current, current}, current)
+	h.Status = "running"
+	p.state.HomeProtection = h
+	page, _ = protectionViews(t, p, access)
+	assertProtectionHeader(t, page, "Checking protection")
 }

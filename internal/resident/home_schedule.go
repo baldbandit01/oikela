@@ -25,6 +25,12 @@ type householdProtection struct {
 	VerifiedAt, NextAt time.Time
 }
 
+// Display only the known space warning inline. Other stored diagnostic
+// details remain in the activity panel and never control retry behavior.
+func (h householdProtection) DriveFull() bool {
+	return h.Detail == backup.ErrDestinationFull.Error()
+}
+
 func (p *providerControl) backupSchedule(access *identityAccess) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
@@ -165,11 +171,17 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	if protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
+	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
+	if message != "" || protection.Status == "interrupted" || protection.Due() {
+		header.Status = "attention"
+	} else if protection.Status != "verified" {
+		header.Status = "checking"
+	}
 	model := struct {
 		Header                      homeHeader
 		Protection                  *householdProtection
 		CSRF, Error, Verified, Next string
-	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")}
+	}{header, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusServiceUnavailable)
