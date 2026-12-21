@@ -120,6 +120,7 @@ func (p *providerControl) rotateHouseholdCertificate(ctx context.Context, job pr
 		{"OIKELA_WORKLOAD", plan.OperationID}, {"OIKELA_DOMAIN", domain}, {"OIKELA_ADDRESS", address.Addr().String()},
 		{"OIKELA_SYSTEM_TRUST", fmt.Sprint(current.SystemTrust)},
 		{"OIKELA_PHOTOS_NAME", fmt.Sprint(!current.SystemTrust || next.PhotosName)},
+		{"OIKELA_EXPANDING_PHOTOS", fmt.Sprint(current.SystemTrust && !current.PhotosName && next.PhotosName)},
 		{"OIKELA_OLD_CERT", hash(current.Leaf)}, {"OIKELA_OLD_KEY", hash(current.LeafKey)},
 		{"OIKELA_NEW_CERT", hash(next.Leaf)}, {"OIKELA_NEW_KEY", hash(next.LeafKey)},
 		{"OIKELA_LEAF", encode(next.Leaf)}, {"OIKELA_KEY", encode(next.LeafKey)},
