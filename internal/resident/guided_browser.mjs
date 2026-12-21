@@ -43,6 +43,38 @@ try {
   const password = await page.locator('.claim-credentials code').innerText();
   await page.getByRole('link', { name: 'Continue setup' }).click();
   await title('Connect Oikela to your home hardware');
+  for (const continuationStatus of [200, 403]) {
+    const focusPage = await page.context().newPage();
+    focusPage.on('pageerror', error => errors.push(error.message));
+    await focusPage.route('**/auth/session-status', route => {
+      const extending = route.request().method() === 'POST';
+      return route.fulfill({
+        status: extending ? continuationStatus : 200,
+        contentType: 'application/json',
+        body: JSON.stringify({RemainingSeconds: extending ? 2700 : 120, CanContinue: true}),
+      });
+    });
+    await focusPage.goto(new URL('/setup', root).href);
+    const unsaved = focusPage.getByLabel('Proxmox administrator');
+    await unsaved.fill('fixture owner');
+    const keepWorking = focusPage.locator('.dd-session button');
+    await keepWorking.waitFor();
+    assert.equal(await keepWorking.innerText(), 'Keep working');
+    await keepWorking.focus();
+    await focusPage.keyboard.press('Enter');
+    if (continuationStatus === 200) {
+      const message = focusPage.locator('.dd-session [role="status"]');
+      await focusPage.getByText(/still signed in/).waitFor();
+      assert.equal(await message.evaluate(element => document.activeElement === element), true);
+    } else {
+      const resume = focusPage.getByRole('link', { name: 'Sign in to resume setup' });
+      await resume.waitFor();
+      assert.equal(await resume.evaluate(element => document.activeElement === element), true);
+    }
+    assert.equal(await keepWorking.isHidden(), true);
+    assert.equal(await unsaved.inputValue(), 'fixture owner');
+    await focusPage.close();
+  }
   await page.context().clearCookies();
   await page.goto(new URL('/setup', root).href);
   await title('Resume your setup');
@@ -165,7 +197,7 @@ try {
   assert.equal(await reveal.evaluate(() => window.submissions), 1);
   assert.deepEqual(errors, []);
   await reveal.close();
-  console.log('Passed browser claim, Connect, responsive reflow, and native recovery reveal keyboard and submission checks.');
+  console.log('Passed browser claim, native session continuation focus, Connect, responsive reflow, and native recovery reveal keyboard and submission checks.');
 } finally {
   await browser.close();
 }
