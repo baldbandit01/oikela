@@ -891,15 +891,43 @@ func (p *providerControl) reviewVMMode(ctx context.Context, form url.Values, env
 	return p.save()
 }
 
+var errGuestSelectionChanged = errors.New("The computer or connection no longer matches this review. No new change was started. Check the selected computer and review the details again.")
+
+// Check the saved operation against the current enrollment under the
+// controller lock. The provider still needs live scope and vacancy checks.
+func (p *providerControl) reviewedGuest(form url.Values) bool {
+	job, c := p.state.Job, p.credentials
+	if job == nil || c == nil || len(form["digest"]) != 1 || !equal(job.Review.Digest, form.Get("digest")) {
+		return false
+	}
+	plan, target := job.Review.Plan, c.Target
+	review, err := plan.Review()
+	if err != nil || review.Digest != job.Review.Digest || review.ImageVolume != job.Review.ImageVolume ||
+		plan.Origin != target.Origin || plan.Node != target.Node || plan.VMID != target.VMID ||
+		plan.Storage != target.DiskStorage || plan.ImageStorage != target.ImageStorage ||
+		plan.Zone != target.Zone || plan.Bridge != target.Bridge || c.GuestPublicKey == "" {
+		return false
+	}
+	if job.EnvironmentVerification {
+		return plan.PublicKey == c.GuestPublicKey && plan.ManagementKey == ""
+	}
+	return plan.ManagementKey == c.GuestPublicKey
+}
+
 func (p *providerControl) runVM(form url.Values) error {
 	job := p.state.Job
-	if p.credentials == nil || job == nil || job.Status != "review" || !equal(job.Review.Digest, form.Get("digest")) || p.running {
-		return fmt.Errorf("no matching reviewed VM request")
+	if job == nil || job.Status != "review" || p.running || !p.reviewedGuest(form) {
+		return errGuestSelectionChanged
 	}
-	site := job.SiteCheck
-	if site != nil && (!site.confirmsJob(job.Review.Plan) || p.state.SiteReadiness == nil ||
-		site.Checked != p.state.SiteReadiness.Checked) {
-		return fmt.Errorf("the network check changed. Discard this workload plan and review a new one")
+	site, current := job.SiteCheck, p.state.SiteReadiness
+	if site != nil {
+		if job.ManagedTrial || !site.matches(p.credentials.Target) || !site.confirmsJob(job.Review.Plan) ||
+			!current.matches(p.credentials.Target) || !current.confirmsJob(job.Review.Plan) ||
+			site.Checked != current.Checked || site.Firewall != current.Firewall || site.Input != current.Input {
+			return errGuestSelectionChanged
+		}
+	} else if !job.ManagedTrial && (job.EnvironmentVerification || p.credentials.RequireSiteReadiness || current != nil) {
+		return errGuestSelectionChanged
 	}
 	job.Status = "running"
 	job.Phase = "checking-provider"
@@ -1177,12 +1205,14 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 		return p.reviewVM(ctx, form, false)
 	case "review-managed-environment":
 		return p.reviewVMMode(ctx, nil, true, true)
-	case "keep-managed-trial":
-		return p.keepManagedTrial(ctx, form.Get("device_code"))
-	case "check-managed-trial":
-		return p.reconcileManagedTrial(ctx, false)
-	case "remove-managed-trial":
-		return p.reconcileManagedTrial(ctx, true)
+	case "keep-managed-trial", "check-managed-trial", "remove-managed-trial":
+		if !p.reviewedGuest(form) || !p.state.Job.ManagedTrial {
+			return errGuestSelectionChanged
+		}
+		if form.Get("action") == "keep-managed-trial" {
+			return p.keepManagedTrial(ctx, form.Get("device_code"))
+		}
+		return p.reconcileManagedTrial(ctx, form.Get("action") == "remove-managed-trial")
 	case "review-environment":
 		return p.reviewVM(ctx, nil, true)
 	case "apply-environment":
