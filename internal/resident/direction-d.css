@@ -281,3 +281,4 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
   cursor: pointer;
 }
 .password-reveal:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.password-visibility { margin-left: .5rem; font-size: .875rem; }

@@ -5,15 +5,16 @@ for (const field of document.querySelectorAll("input[data-reveal-on-focus]")) {
 
 for (const toggle of document.querySelectorAll("button[data-password-toggle]")) {
   const field = document.getElementById(toggle.dataset.passwordToggle);
-  if (!field || field.type !== "password") continue;
+  const status = document.getElementById(`${toggle.dataset.passwordToggle}-visibility`);
+  if (!field || field.type !== "password" || !status) continue;
   const label = toggle.dataset.passwordLabel || "password";
   toggle.hidden = false;
   toggle.addEventListener("click", () => {
     const showing = field.type === "password";
     field.type = showing ? "text" : "password";
     toggle.textContent = showing ? "Hide password" : "Show password";
-    toggle.setAttribute("aria-label", `${showing ? "Hide" : "Show"} ${label}`);
-    toggle.setAttribute("aria-pressed", showing ? "true" : "false");
+    toggle.setAttribute("aria-label", `${showing ? "Hide password for" : "Show password for"} ${label}`);
+    status.textContent = showing ? "Password visible." : "Password hidden.";
   });
 }
 

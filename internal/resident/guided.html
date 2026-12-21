@@ -612,9 +612,11 @@
         {{else}}<form class="dd-form" method="post" action="{{if .Trial}}/setup/recovery-check{{else}}/setup/recovery{{end}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <label class="dd-field">Independent recovery password <input id="independent-recovery-password" name="password" type="password" autocomplete="{{if .Trial}}current-password{{else}}new-password{{end}}" minlength="16" maxlength="128" required></label>
-          <button type="button" class="password-reveal" data-password-toggle="independent-recovery-password" data-password-label="independent recovery password" aria-controls="independent-recovery-password" aria-pressed="false" aria-label="Show independent recovery password" hidden>Show password</button>
+          <button type="button" class="password-reveal" data-password-toggle="independent-recovery-password" data-password-label="independent recovery" aria-controls="independent-recovery-password" aria-describedby="independent-recovery-password-visibility" aria-label="Show password for independent recovery" hidden>Show password</button>
+          <span id="independent-recovery-password-visibility" class="password-visibility" role="status">Password hidden.</span>
           {{if not .Trial}}<label class="dd-field">Confirm recovery password <input id="confirm-recovery-password" name="confirm" type="password" autocomplete="new-password" minlength="16" maxlength="128" required></label>
-          <button type="button" class="password-reveal" data-password-toggle="confirm-recovery-password" data-password-label="confirmation recovery password" aria-controls="confirm-recovery-password" aria-pressed="false" aria-label="Show confirmation recovery password" hidden>Show password</button>{{end}}
+          <button type="button" class="password-reveal" data-password-toggle="confirm-recovery-password" data-password-label="recovery confirmation" aria-controls="confirm-recovery-password" aria-describedby="confirm-recovery-password-visibility" aria-label="Show password for recovery confirmation" hidden>Show password</button>
+          <span id="confirm-recovery-password-visibility" class="password-visibility" role="status">Password hidden.</span>{{end}}
           <div class="dd-actions"><a href="/setup/prepare">Back</a><button class="dd-button">{{if .Trial}}Verify recovery password{{else}}Save recovery password{{end}}</button></div>
         </form>{{end}}
       </section>

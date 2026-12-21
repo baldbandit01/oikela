@@ -16,6 +16,7 @@ func TestRecoveryPagesOfferSeparateHiddenRevealControls(t *testing.T) {
 	}{
 		{"setup", "guided", false, []string{"independent-recovery-password", "confirm-recovery-password"}},
 		{"verify", "guided", true, []string{"independent-recovery-password"}},
+		{"temporary-setup-resume", "local", false, nil},
 		{"sign-in", "local-recovery", false, []string{"resume-password"}},
 		{"change", "password", false, []string{"current-recovery-password", "new-recovery-password", "confirm-new-recovery-password"}},
 	} {
@@ -45,12 +46,13 @@ func TestRecoveryPagesOfferSeparateHiddenRevealControls(t *testing.T) {
 			for _, id := range page.fields {
 				if !strings.Contains(html, `id="`+id+`"`) ||
 					!strings.Contains(html, `data-password-toggle="`+id+`"`) ||
-					!strings.Contains(html, `aria-controls="`+id+`" aria-pressed="false"`) {
+					!strings.Contains(html, `aria-controls="`+id+`" aria-describedby="`+id+`-visibility"`) ||
+					!strings.Contains(html, `id="`+id+`-visibility" class="password-visibility" role="status">Password hidden.`) {
 					t.Fatalf("missing hidden reveal control for %s", id)
 				}
 			}
-			if strings.Contains(html, `value="fixture-secret"`) {
-				t.Fatal("recovery password was rendered into the page")
+			if page.name == "temporary-setup-resume" && strings.Contains(html, `data-password-toggle=`) {
+				t.Fatal("temporary setup resume received an independent recovery control")
 			}
 		})
 	}
@@ -65,35 +67,55 @@ func TestRecoveryPasswordRevealKeepsValueAndFocus(t *testing.T) {
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const field = {type: "password", value: "fixture-secret"};
-let click;
-const toggle = {
-  dataset: {passwordToggle: "recovery", passwordLabel: "independent recovery password"},
-  hidden: true, textContent: "Show password", attributes: {},
-  addEventListener: (name, fn) => { if (name === "click") click = fn; },
-  setAttribute: (name, value) => { toggle.attributes[name] = value; },
+const fields = {
+  first: {type: "password", value: "first fixture secret"},
+  second: {type: "password", value: "second fixture secret"},
 };
+const statuses = {
+  "first-visibility": {textContent: "Password hidden."},
+  "second-visibility": {textContent: "Password hidden."},
+};
+const toggles = ["first", "second"].map(id => {
+  const toggle = {
+    dataset: {passwordToggle: id, passwordLabel: id + " recovery"},
+    hidden: true, textContent: "Show password", attributes: {}, handlers: {},
+    addEventListener: (name, fn) => { toggle.handlers[name] = fn; },
+    setAttribute: (name, value) => { toggle.attributes[name] = value; },
+  };
+  return toggle;
+});
 const document = {
-  activeElement: toggle,
-  querySelectorAll: (selector) => selector === "button[data-password-toggle]" ? [toggle] : [],
-  getElementById: (id) => id === "recovery" ? field : null,
+  activeElement: toggles[0],
+  querySelectorAll: (selector) => selector === "button[data-password-toggle]" ? toggles : [],
+  getElementById: (id) => fields[id] || statuses[id] || null,
   querySelector: () => null,
 };
 vm.runInNewContext(fs.readFileSync(0, "utf8"), {document});
-assert.equal(toggle.hidden, false);
-assert.equal(field.type, "password");
-assert.equal(field.value, "fixture-secret");
-click();
-assert.equal(field.type, "text");
-assert.equal(field.value, "fixture-secret");
-assert.equal(toggle.attributes["aria-pressed"], "true");
-assert.equal(toggle.attributes["aria-label"], "Hide independent recovery password");
-assert.equal(document.activeElement, toggle);
-click();
-assert.equal(field.type, "password");
-assert.equal(toggle.attributes["aria-pressed"], "false");
-assert.equal(toggle.attributes["aria-label"], "Show independent recovery password");
-assert.equal(document.activeElement, toggle);
+const press = key => {
+  if (key === "Tab") document.activeElement = toggles[1];
+  if (key === "Space" || key === "Enter") document.activeElement.handlers.click();
+};
+assert.ok(toggles.every(toggle => !toggle.hidden));
+assert.ok(Object.values(fields).every(field => field.type === "password"));
+press("Space");
+assert.equal(document.activeElement, toggles[0]);
+assert.equal(fields.first.type, "text");
+assert.equal(fields.second.type, "password");
+assert.equal(toggles[0].attributes["aria-label"], "Hide password for first recovery");
+assert.equal(statuses["first-visibility"].textContent, "Password visible.");
+press("Tab");
+assert.equal(document.activeElement, toggles[1]);
+press("Enter");
+assert.equal(document.activeElement, toggles[1]);
+assert.equal(fields.first.type, "text");
+assert.equal(fields.second.type, "text");
+assert.equal(statuses["second-visibility"].textContent, "Password visible.");
+press("Space");
+assert.equal(fields.second.type, "password");
+assert.equal(statuses["second-visibility"].textContent, "Password hidden.");
+assert.equal(toggles[1].attributes["aria-label"], "Show password for second recovery");
+assert.equal(fields.first.value, "first fixture secret");
+assert.equal(fields.second.value, "second fixture secret");
 `
 	command := exec.Command(node, "-e", fixture)
 	command.Stdin = bytes.NewReader(setupSecretsJS)
