@@ -16,7 +16,7 @@
     {{template "dd-steps" "Connect"}}
     <section class="dd-panel" aria-labelledby="connection-title">
       <div class="dd-intro">
-      <h1 id="connection-title">{{if .Error}}Network check unavailable{{else if .GuestVerified}}Environment connection verified{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "review")}}Review your environment preparation{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "running")}}Verifying your environment{{else if not .Provider.CanCheckSite}}Environment verification needs attention{{else if and .Result .Result.Ready}}Connection checks passed{{else if .Result}}Your network needs a check{{else}}Hardware connection saved{{end}}</h1>
+      <h1 id="connection-title">{{if and .Error .Provider.State.Job}}Review your selection{{else if .Error}}Network check unavailable{{else if .GuestVerified}}Environment connection verified{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "review")}}Review the new virtual machine{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "running")}}Verifying your environment{{else if not .Provider.CanCheckSite}}Environment verification needs attention{{else if and .Result .Result.Ready}}Connection checks passed{{else if .Result}}Your network needs a check{{else}}Hardware connection saved{{end}}</h1>
       <p>Your hardware connection is saved. You keep control of your network and firewall.</p>
       </div>
       {{if .Error}}
@@ -28,18 +28,19 @@
         {{with .Provider.State.Job}}
         {{if eq .Status "review"}}
           {{if .EnvironmentVerification}}
-          {{if .ManagedTrial}}<p>Oikela will try the reserved dedicated network and attach a verification guest. The host removes both if the trial expires.</p>{{else}}<p>Oikela will prepare a small verification environment on the hardware and network you selected. It will check that the connection works before you continue.</p>{{end}}
+          <h2>Check the computer before continuing</h2>
+          <p>Oikela will create <strong>{{.Review.Plan.Name}} (VM {{.Review.Plan.VMID}})</strong> on <strong>{{.Review.Plan.Node}}</strong> at {{.Review.Plan.Origin}}. Check that this is the computer you meant to use.</p>
           <div class="dd-options">
-            <section class="dd-option"><h2>What Oikela will do</h2><p>Download and verify a fresh system image, create an isolated guest, start it and check secure access.</p></section>
-            <section class="dd-option"><h2>Resources</h2><p>2 virtual CPUs, 2 GiB memory, system storage on {{.Review.Plan.Storage}} and the reserved address.</p></section>
-            <section class="dd-option"><h2>What stays in place</h2><p>Your existing workloads, network and firewall. Oikela records this environment for recovery and later cleanup.</p></section>
+            <section class="dd-option"><h2>What will change</h2><p>Oikela will save setup files on {{.Review.Plan.ImageStorage}}, start a new virtual machine on {{.Review.Plan.Storage}} and check access over {{.Review.Plan.Bridge}} at {{.Review.Plan.Address}}.</p></section>
+            <section class="dd-option"><h2>Who could be affected</h2><p>The new machine uses 2 virtual CPUs and 2 GiB of memory. If this computer runs other services, people using them may notice a slowdown.</p></section>
+            <section class="dd-option"><h2>Before you approve</h2><p>Choose Cancel to go back without creating the machine. {{if .ManagedTrial}}This trial also creates a dedicated network. If the trial expires, the host removes the network and its trial machine.{{else}}After setup starts, you may need help removing the new machine.{{end}} Setup files can remain on the computer.</p></section>
           </div>
           <details><summary>Technical verification plan</summary><p>Guest {{.Review.Plan.Name}} ({{.Review.Plan.VMID}}), {{.Review.Plan.Address}}, {{.Review.Plan.ImageURL}}</p><p>SHA-512 <code>{{.Review.Plan.ImageChecksum}}</code></p><p>The image stays staged until scoped image cleanup is available.</p></details>
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <div class="dd-actions">
-              <button name="action" value="discard-review" class="dd-button dd-secondary">Change details</button>
+              <button name="action" value="discard-review" class="dd-button dd-secondary">Cancel and change details</button>
               <button name="action" value="apply-environment" class="dd-button">Prepare and verify environment</button>
             </div>
           </form>
@@ -54,10 +55,12 @@
           </div>
         {{else if and .ManagedTrial (or (eq .Status "awaiting-household") (eq .Status "interrupted") (eq .Status "rolled-back"))}}
           <p>{{.Detail}}</p>
+          <p>Trial on <strong>{{.Review.Plan.Node}}</strong> at {{.Review.Plan.Origin}} for {{.Review.Plan.Name}} (VM {{.Review.Plan.VMID}}).</p>
           {{if eq .Status "awaiting-household"}}
           <p>On a separate household device, open <code>{{.ManagedDeviceURL}}</code>. Enter the code it shows here before the trial expires.</p>
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <label>Device check code <input name="device_code" required maxlength="12" autocomplete="off" spellcheck="false"></label>
             <button name="action" value="keep-managed-trial" class="dd-button">Verify and keep this network</button>
           </form>
@@ -65,7 +68,9 @@
           {{if ne .Status "rolled-back"}}
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <button name="action" value="check-managed-trial" class="dd-button dd-secondary">Check trial status</button>
+            <p>Removing the trial deletes its virtual machine and dedicated network. Anyone using the trial will lose access and data stored only there may be lost.</p>
             <button name="action" value="remove-managed-trial" class="dd-button dd-secondary">Remove trial now</button>
           </form>
           {{end}}

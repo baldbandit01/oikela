@@ -46,6 +46,8 @@
         <h2>{{.Review.Plan.Name}} · VM {{.Review.Plan.VMID}}</h2>
         <dl>
           <div><dt>Status</dt><dd>{{.Status}}</dd></div>
+          <div><dt>Computer</dt><dd>{{.Review.Plan.Node}} at {{.Review.Plan.Origin}}</dd></div>
+          <div><dt>Storage and network</dt><dd>{{.Review.Plan.Storage}} · {{.Review.Plan.Bridge}}</dd></div>
           <div><dt>Static address</dt><dd>{{.Review.Plan.Address}} via {{.Review.Plan.Gateway}}</dd></div>
           <div><dt>Operator</dt><dd>{{.Review.Plan.Operator}}</dd></div>
           <div><dt>Debian image</dt><dd>{{.Review.Plan.ImageURL}}</dd></div>

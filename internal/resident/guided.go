@@ -51,7 +51,7 @@ func (p *providerControl) serveGuidedSetup(w http.ResponseWriter, r *http.Reques
 			}
 			http.Redirect(w, r, destination, http.StatusSeeOther)
 			return
-		} else if action == "keep-managed-trial" {
+		} else if err == errGuestSelectionChanged || action == "keep-managed-trial" {
 			message = err.Error()
 		}
 		view = p.view("", nil)
