@@ -6,6 +6,10 @@
 
 Oikela provisions virtual machines and LXC containers from fresh, supported upstream operating system images rather than cloning preconfigured, persistent infrastructure templates.
 
+## Application to managed family hosting
+
+Under [the December 21 decision](adr-managed-family-hosting.md), apply the same provenance, first-boot and retry requirements to the chosen Incus workload path. One qualified path suffices for the initial profile. Appliance packaging does not permit preconfigured household clones.
+
 ## Rationale
 
 - Avoid dependence on outdated, locally maintained templates.

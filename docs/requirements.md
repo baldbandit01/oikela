@@ -6,6 +6,19 @@ preserve the product requirements. Register labels support traceability.
 Qualification is in [status](status.md); architecture and alternatives in the
 [decision register](decisions/README.md).
 
+## Managed family hosting
+
+Approved December 21, 2026 under [managed family hosting](decisions/adr-managed-family-hosting.md). These are acceptance criteria for the new profile. Evidence is pending. Preserve earlier alpha results within their tested conditions.
+
+| ID | Required outcome | Evidence and issue |
+|---|---|---|
+| F-HOME-BOOT | After a single authorized bootstrap, create a core-only home and its controller from a browser. No guest, project, address or mount preparation per home. | #192 #193 #24 #59 #88. Lose the initiating device after allocation. Retry exactly once in effect. A changed target requires fresh checks. No stale success, duplicate resources or lost rollback. |
+| F-HOME-NET | Establish private connectivity for the intended home within delegated resources. | #193 #28 #29. Verify permitted and denied paths, restart and rollback. Show unrelated management and upstream access remain intact. |
+| F-HOME-SPACE | Show used, assigned, available and reserved capacity. Explain consequences and enforce changes on separate storage. | #194 #61 #93–95. Assign 500 GB and add 250 GB as examples. Verify actual access and backend limits. Race requests, fill a library and disconnect storage. Protect reserves, stop unsafe writes and recover without manual mounts. |
+| F-HOME-CARE | Manage apps, protection, health, updates and ordinary recovery in the UI. Show actionable progress, retry and failure. | #193 #195 #52 #175. Observe an operator and a household owner separately. Core works without Photos. Add Photos later. Any routine terminal or provider console intervention fails the journey. |
+| F-HOME-EXIT | Restore a usable household with a successor on clean infrastructure using off-pool protection without the former operator or original provider credentials. | #195 #35 #39 #51 #70. Verify sign-in, revoked access, original export and a fresh backup. Preserve older recovery paths. Record downtime and temporary space. |
+| F-HOME-SHARE | Maintain two independently owned homes on shared hardware. Explain host privileges, delegated care and failure boundaries. | #196 #129. Use overlapping filenames. Check denied cross-home access, pressure, independent updates, restore and departure. Verify the other home is unchanged and usable. Measure cost per home. |
+
 ## Existing hard requirements
 
 All R-* entries originate in discovery §11 and are preserved by the
@@ -34,9 +47,9 @@ claim of completion.
 
 | Traceability label | Source and status | Required outcome / qualification intent |
 |---|---|---|
-| F-BOOT | [Approved installer milestone](controller-bootstrap.md#approved-installer-milestone-complete-single-command-enrollment) | Single guided controller workflow; verified current release and dated seed; operator key choices, read-only discovery, reviewed allocations, automatic selection and durable recording of managed static guest IPs without DHCP, create/validate/boot, SSH/sudo, runtime verification and read-only provider inspection; safe offline staged recovery and a host-verified, single-use browser claim. No Oikela software or operator SSH session on Proxmox is required for native controller creation. |
+| F-BOOT | Legacy Proxmox profile only. [Approved installer milestone](controller-bootstrap.md#approved-installer-milestone-complete-single-command-enrollment) | Single guided controller workflow; verified current release and dated seed; operator key choices, read-only discovery, reviewed allocations, automatic selection and durable recording of managed static guest IPs without DHCP, create/validate/boot, SSH/sudo, runtime verification and read-only provider inspection; safe offline staged recovery and a host-verified, single-use browser claim. No Oikela software or operator SSH session on Proxmox is required for native controller creation. |
 | F-IMAGE | [Accepted fresh-image ADR](decisions/adr-fresh-image-infrastructure-provisioning.md) | Fresh upstream VM image or LXC distribution archive, not local golden template/clone. Resolve current supported release/arch, authenticate and checksum exact artifact, bind approval/record provenance, automate first boot, validate identity/readiness/security, repeat and recover. Verified caching permissible subject to freshness and integrity. |
-| F-ENROLL | [Control-plane decisions](control-plane-design.md), controller bootstrap; required direction | Provider-specific enrollment behind common workflow; distinct read-only and scoped management authority; verify guest access independently, no operator private-key transfer, temporary identity cleanup, later guided API setup. Provision the same installer-selected non-root operator username and public key across VMs and LXCs. VM Cloud-Init and separately qualified LXC path. |
+| F-ENROLL | [Control-plane decisions](control-plane-design.md), controller bootstrap; required direction | Provider-specific enrollment behind common workflow; distinct read-only and scoped management authority; verify guest access independently, no operator private-key transfer, temporary identity cleanup, later guided API setup. For the legacy profile, provision the same installer-selected non-root operator username and public key across VMs and LXCs. VM Cloud-Init and separately qualified LXC path. |
 | F-MANAGE | Discovery §§19–20; documented requirement | Inventory, health, plan/review, ownership, observed vs desired settings, safe changes, progress/task status, retry/interruption/recovery; detect drift and offer adopt/restore/detach, preserve unknown state; auditable recoverable history. State implementation open. |
 | F-PEOPLE | Discovery §§14,16,24; requirement | Common people, groups, identity, authorization intent, invitations, onboarding, lifecycle and delegated administration mapped to applications; verify separation and successor access. |
 | F-DB-MANAGE | [Managed database services](decisions/adr-managed-database-services.md) · #201 | Manage engines and caches in the UI. Keep homes, Identity and management state isolated. Test per-application cache boundaries and independent SQL recovery before consolidation. Under [#53](https://github.com/baldbandit01/oikela/issues/53), detect upstream changes and stale checks separately from promotion. Verify clean install, migration, interruption and working restore. |
@@ -44,6 +57,13 @@ claim of completion.
 | F-IMPORT | [Control-plane decisions](control-plane-design.md), discovery §15; accepted boundary | Controller schedules, disposable importer parses; read-only source, scoped destination, bounded staging, persistent checkpoints/reports, explicit decisions and recoverable failures. Verify albums, metadata, duplicates, sources and restart/resume. |
 | F-ADMIN | Discovery §§14,19,34–36; documented user need | Understand environment readiness, health, pending work, protection, services, users and actionable failures; technical mode exposes reviewed details. No general-purpose hypervisor console implied. Prove identity linking to the existing administrator, independent recovery during an issuer outage, household-only denial, and audit attribution. Site setup uses discovered options and explains the infrastructure prerequisites in operator language. |
 | F-UX | Discovery §§3–6,17,31–37 and [brand](../brand/README.md); documented requirement | Coherent navigation, plain language, accessible responsive experience, truthful risk/limitations; evaluate nontechnical users, attention burden, recovery, portability and exit. Environment branding where practical. |
+
+## Acceptance examples for F-APPS
+
+The owner approved [native capability reuse](decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](decisions/adr-application-catalog.md). These tests still require implementation evidence.
+
+- **#198 / protection.** With an application writing data, demonstrate a recoverable match between its native export and persistent files. Reject stale or incomplete material. A slow destination must not extend an application pause. Keep the last verified point and restore legacy backups.
+- **#199 / integration.** Install a reviewed provider and a different synthetic integration through one unchanged core build. Verify placement, permissions, retry, protection, restore, export and removal. A missing capability must produce a clear explanation and leave existing services usable.
 
 ## Non-functional and trust requirements
 

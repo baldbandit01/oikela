@@ -1,6 +1,12 @@
 # Reference architecture
 
-**Scope:** First one-public-IP reference profile. Provider and placement choices are reference defaults with qualification gates, rather than universal architectural commitments. Approved cross-profile commitments are in [control-plane decisions](control-plane-design.md).
+## First engineering target
+
+Follow [managed family hosting](decisions/adr-managed-family-hosting.md). Bootstrap a persistent platform service on prepared Debian 13 and Incus compute with separate Debian 13 and OpenZFS storage. It provisions each home's controller, network, workloads and storage. Keep independently administered homes separate. Measure isolation and recovery before qualifying a deployment. See [control-plane decisions](control-plane-design.md) and [delivery gates](roadmap.md#managed-family-delivery).
+
+## Earlier one-public-IP reference
+
+The following placement choices document the earlier profile. They do not prescribe the new target. Cross-profile safeguards remain binding.
 
 The binding [Lake Test](decisions/adr-lake-test.md) applies to this and every
 future provider/profile. Default household management uses private HTTPS and

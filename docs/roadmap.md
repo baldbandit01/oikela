@@ -18,6 +18,16 @@ Use this roadmap for development sequencing and milestone acceptance gates.
 See [implementation status](status.md) for the latest capability and
 qualification evidence.
 
+## Managed family delivery
+
+The December 21 [decision](decisions/adr-managed-family-hosting.md) governs sequencing. [#191](https://github.com/baldbandit01/oikela/issues/191) tracks [acceptance](requirements.md#managed-family-hosting). These gates carry no release date.
+
+1. **Rehearse creation (#192).** Follow [Alex's return assignment](https://github.com/baldbandit01/oikela/issues/192). Prove safe retry with synthetic resources and re-estimate remaining work. Simulation cannot qualify a provider.
+2. **Operate one home (#193 and #194 together).** Bootstrap once. Create a core home, establish managed networking and grow storage through a browser on separate hosts. Verify effective limits and restart without manual repair.
+3. **Protect and recover (#195).** Complete branded activation #175, add optional Photos, exercise independent protection and restore under a successor. Keep #70 open until the continuous ownership journey passes.
+4. **Prove trusted family hosting (#196).** Create a second independent home, demonstrate isolation, delegation and departure, and measure resource cost. A single-home demo cannot establish v1 family readiness.
+5. **Package later.** Reproduce the deployment with another operator. Automate initial preparation as an appliance. Expand compatibility only against demonstrated needs.
+
 ## Capability readiness
 
 The [storage and protection outcomes](decisions/adr-storage-protection.md)
@@ -35,14 +45,14 @@ the exact environment, scope, failure and recovery evidence for each gate.
 | Gate | Outcome and dependencies | Exit evidence |
 |---|---|---|
 | M0 Foundation | Offline inventory, reference profile, Go controller and recovery artifacts | Deterministic plans, conflict/retry fixtures and reviewed artifact integrity; historical evidence exists. |
-| M1 Controller enrollment and browser handoff | Supported Proxmox API, eligible native storage and network, and temporary infrastructure authority | One guided CLI command on a prepared fresh site discovers choices, creates and verifies the controller VM through the API, pins its first-boot identity, and opens a trusted browser claim. Demonstrate expired or replayed claim denial and recovery from an interrupted request. Complete site setup in the app. |
-| M2 Fresh workloads | M1; owner-confirmed fresh-image ADR, approved scoped provider enrollment, storage/network availability | Independently create fresh VM and unprivileged LXC; verify exact image provenance, first boot, identity, access, denied scope, repeat/recovery, cleanup and revocation. Diskless rehearsal is not completion. |
+| M1 Managed bootstrap | Prepared dedicated pair, authorized resources and verified release | F-HOME-BOOT and F-HOME-NET. Prove fresh claim, denial of replay, recovery and handoff without workstation dependence. |
+| M2 Fresh workloads | M1, authenticated upstream images and managed storage | Qualify one Incus workload path with provenance, verified first boot, bounded authority, retry, cleanup and revocation. Prove F-HOME-SPACE. |
 | M3a Resident controller foundation | M2 evidence; evaluate existing Go controller before adding components. Start with a simple modular controller. | Minimum durable inventory and operation lifecycle, administrator OIDC linking after local authentication, independent local recovery, denied household identity and attributed sign-in audit. Qualify distinct administrator accounts, credential rotation and revocation, shared guest management identity, secret handling, and restart reconciliation before handing those capabilities to dependent applications. Evaluate embedded persistence and independent configuration recovery. Database, Git-backed desired state and permanent guest agent remain open. |
 | M3b Integrated operator experience | Overlaps M3a as controller evidence and actions become available. Extend the experimental operator preview. | Walk through setup as an operator with no provider CLI experience. Show discovered choices, plain-language guidance for unavailable prerequisites, actual progress, failure, retry and recovery. Use a lightweight disposable reference workload for the full lifecycle. Surface technical details where useful and keep the primary journey focused on household ownership and management. |
 | M4 Managed Photos | M3a and M3b demonstrated; qualified workload/config update path, selected integration/storage/identity/DNS/secrets/protection | Native AMD64 Immich database extension, service deployment, local and remote phone upload, identity/access denial, responsive health, backup and clean restore, detach/export. No production-ready result before protection. |
 | M5 Photo Import | M4 and qualified Immich-Bridge app/runner/processor images from same revision; minimum ownership demonstration #70 before household-scale qualification | Synthetic Takeout, scoped destination and read-only source, bounded staging, interruption/resume, duplicate/album/metadata and report checks. Source remains intact. Isolated disposable experiments may proceed under existing authority before #70; household-scale qualification may not. |
-| M6 Household use | M4–M5; stable identity, managed DNS, protected remote access | Invitations, groups, endpoint onboarding, service use away from home, certificate renewal, tenant separation and denied access; nontechnical usability. |
-| M7 Ownership lifecycle | All earlier capabilities; version promotion, desired state, independent configuration recovery, succession trust | Backups monitored and restored, upgrade/rollback, storage interruption, drift/adopt/restore/detach, portable export and successor recovery. Qualify specific supported profile before release approval. |
+| M6 Household use | Core onboarding and identity for membership. M4 for Photos-specific use. M5 is optional. Require stable identity, managed DNS, protected remote access | Invitations, groups, endpoint onboarding, service use away from home, certificate renewal, tenant separation and denied access; nontechnical usability. |
+| M7 Ownership lifecycle | Applicable earlier capabilities including #70, independent of optional import. Require version promotion, desired state, independent configuration recovery, succession trust | Backups monitored and restored, upgrade/rollback, storage interruption, drift/adopt/restore/detach, portable export and successor recovery. Qualify specific supported profile before release approval. |
 
 Site preparation, workload provisioning, and the controller lifecycle
 supply capabilities needed by the core household journey. The following
@@ -96,6 +106,13 @@ versions independently. The sequence below proposes how to collect evidence.
 | First application | Use #42 with its existing #61/#63 boundaries and #43 with its prerequisites. | Derive a narrow draft, examples and compatibility tests. Challenge it with an [independent reader](https://github.com/baldbandit01/oikela/issues/132) outside #70. |
 | Stability | Assess supported lifecycle and intended users under #65. | Review each contract against independent evidence, failures and migration limits before recommending a stable version. |
 
+### Application integration sequencing
+
+Apply [native capability reuse](decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](decisions/adr-application-catalog.md). Keep #192 first and preserve #175, #70 and the independent export exercise below.
+
+- Under #199, use #42 to define the smallest testable boundary before extending application-specific deployment in #193. Feed storage declarations into #194 and exercise two independent installations in #196. Continue infrastructure-only work independently.
+- Under #198, use #66 and #91 to inform #96. Require the selected Photos consistency method and availability evidence before accepting the Photos portion of #195. Keep legacy restore and independent protection requirements intact.
+
 The [one photograph experiment](one-photograph-experiment.md) under #132
 has Class C approval for P1–P3 only (December 19, 2026). Use separate
 synthetic inputs, a Peergos app and an independent offline reader and writer.
@@ -130,6 +147,8 @@ Recommended work within existing dependencies and authority:
    Participant work does not have to wait for more applications.
 
 ## M1 site preparation
+
+**Legacy Proxmox qualification only.** Retain these scenarios for regression. They do not gate the Incus profile.
 
 Qualify two starting points on a supported, already-installed Proxmox node.
 The prepared-site path discovers and reuses eligible storage, networking and
@@ -171,10 +190,7 @@ outside this gate.
 
 ## Explicitly later / candidate work
 
-- Consumer installer and bare-metal Proxmox unattended install; first target
-  is preinstalled Proxmox, Linux AMD64. Other infrastructure providers, NAS
-  (Unraid/TrueNAS), single-host Compose and hybrid/multi-node portability are
-  design candidates, not qualified offerings.
+- Appliance packaging, alternative providers, general NAS compatibility and arbitrary topology adoption follow the managed pair. Separate storage is required in the first profile.
 - Broader carrier NAT, dynamic IP, IPv6 and blocked-inbound profiles remain
   candidates. The isolated outbound relay evidence is recorded in
   [implementation status](status.md). Preserve a stable household namespace

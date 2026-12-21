@@ -2,6 +2,10 @@
 
 **Status:** Approved product architectural commitments. First-slice implementation preferences and acceptance gates are scoped to their stated workflows. Reference profiles and open decisions are in [architecture](architecture.md).
 
+## Management responsibilities
+
+For [managed family hosting](decisions/adr-managed-family-hosting.md), platform management provisions independent household controllers, private connectivity, workloads and separate storage within a bounded grant. Household management owns membership, applications, portable state and authorized departure. Keep host grants out of portable household material. Preserve a tested recovery route for legacy archives before changing formats. One operation must resume safely after a lost response or browser change. Verify actual resources before recording completion. Legacy Proxmox examples below describe existing behavior only.
+
 ## Authority and portable state
 
 Apply [Appendix I](product-specification.md#appendix-i--individual-ownership-and-contracts)
@@ -31,8 +35,7 @@ contracts remain under investigation; the product is not yet compliant.
 ## Use Go for the product control plane
 
 Go is the primary language for oikela's bootstrap, resident controller,
-CLI, recovery tooling, and future web backend. The initial tenant was the first
-tenant and Proxmox is the first provider. Keep install-specific settings
+CLI, recovery tooling, and future web backend. Under [managed family hosting](decisions/adr-managed-family-hosting.md), target Incus first. Keep install-specific settings
 in inventory and provider operations behind the controller workflow.
 
 Start with a Linux AMD64 executable built with cgo disabled. Verify the
