@@ -51,8 +51,8 @@ func TestParseIncusAllocations(t *testing.T) {
 		{"missing location", strings.Replace(instanceInventory, `"location":"compute-one"`, `"location":""`, 1), "compute-one", roster},
 		{"conflicting expanded limit", strings.Replace(instanceInventory, `"limits.cpu":"2"`, `"limits.cpu":"0","limits.cpu":"2"`, 1), "compute-one", roster},
 		{"failed API response", strings.Replace(instanceInventory, `"metadata":`, `"error_code":500,"metadata":`, 1), "compute-one", roster},
-		{"no selected server", instanceInventory, "", roster},
-		{"padded selected server", instanceInventory, "compute-one ", roster},
+		{"no selected server", instanceInventory, "", nil},
+		{"padded selected server", instanceInventory, "compute-one ", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := ParseIncusAllocations([]byte(tc.response), tc.server, tc.roster); err == nil {
