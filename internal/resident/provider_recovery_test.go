@@ -3,7 +3,9 @@ package resident
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -56,6 +58,35 @@ func TestRecoveryUsesOnlyJournaledProviderScope(t *testing.T) {
 	if err := p.recoverEnrollment(context.Background(), url.Values{"audit_id": {work + "!controller-recovery"}, "audit_value": {"sample-secret"}}); err == nil ||
 		strings.Contains(err.Error(), "sample-secret") {
 		t.Fatal("accepted another token ID or leaked its secret")
+	}
+	// Older controllers recorded preferences. Recovery must strip noncertificate
+	// content and reject a nonempty bundle with no certificate.
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	changed, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: append([]byte("fixture note\n"), cert...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), changed); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := p.recoveryPlan()
+	if err != nil || string(updated.providerCA) != string(cert) {
+		t.Fatal("legacy recovery did not isolate the public certificate")
+	}
+	changed, err = json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: []byte("fixture note")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), changed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.recoveryPlan(); err == nil {
+		t.Fatal("invalid trust accepted")
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), prefs); err != nil {
+		t.Fatal(err)
 	}
 	index := len(p.state.Enrollment) - 2
 	p.state.Enrollment[index] = strings.Replace(p.state.Enrollment[index], "/srdev", "/srprod", 1)
