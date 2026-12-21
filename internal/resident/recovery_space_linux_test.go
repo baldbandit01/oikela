@@ -136,6 +136,16 @@ func TestRecoveryReceiptRecheckedBeforePublication(t *testing.T) {
 	if _, err := os.Lstat(target); !os.IsNotExist(err) {
 		t.Fatal("corrupt point published")
 	}
+	// A damaged trailing block after the logical tar end must still be
+	// compared with the independent receipt, even if tar readers ignore it.
+	padding := append(bytes.Clone(data), make([]byte, 512)...)
+	padding[len(padding)-1] = 1
+	if err := publishRecovery(t.Context(), bytes.NewReader(padding), t.TempDir(), target, digest); err == nil || !strings.Contains(err.Error(), "temporary archive changed") {
+		t.Fatalf("corrupt trailing padding: %v", err)
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatal("padding corruption published")
+	}
 	if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), target, digest); err != nil {
 		t.Fatal(err)
 	}
