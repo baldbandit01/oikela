@@ -58,7 +58,16 @@ ref and records. Identical projected rows remain one observation, so coverage
 and attempt counts are not complete measurement claims.
 
 `python3 -m engineering.public_store --repository baldbandit01/oikela inspect`
-reads the ref without writing. `append --input /private/selected.jsonl` is a
+reads the ref without writing. For a local, sanitized checkpoint, use
+`snapshot --output /path/to/new-public-v1.jsonl`; the output path must not
+exist. Later, `replay --input /path/to/new-public-v1.jsonl` checks that the
+saved canonical LF-terminated JSONL bytes and their public references still
+match the current data-only ref, and prints only the ref, count and SHA-256 of
+those JSONL bytes. Both the saved file and the ref are rejected if line
+framing changes. A difference is
+reported as drift; this check never updates the ref, reconciles a concurrent
+append or establishes an independent off-workspace backup. Keep the saved
+file as data, never execute it. `append --input /private/selected.jsonl` is a
 separate controlled operation after exact-head review and qualification plan;
 this implementation did not run it against GitHub. Synthetic fixtures cover
 ambiguous success, racing writers, wrong scope, preservation of historical

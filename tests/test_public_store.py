@@ -1,13 +1,19 @@
 import base64
 import copy
 import hashlib
+import io
 import json
+from pathlib import Path
+import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
 from engineering.evidence import canonical, event
 from engineering.public_evidence import REPOSITORY, REPOSITORY_ID, project
-from engineering.public_store import (HISTORICAL, MARKER, MARKER_FILE, PUBLIC_FILE,
-                                      PublicAPI, append, read)
+from engineering.public_store import (HISTORICAL, LIMIT, MARKER, MARKER_FILE, PUBLIC_FILE,
+                                      PublicAPI, append, main, read, replay, snapshot)
 from engineering.retained_store import APIError
 
 NOW = "2026-12-20T10:00:00Z"
@@ -116,6 +122,78 @@ class MemoryPublic(PublicAPI):
 
 
 class PublicStoreTests(unittest.TestCase):
+    def test_read_only_snapshot_replays_from_independent_bytes(self):
+        api = MemoryPublic()
+        head = append(api, [source()])
+        writes = api.writes
+        saved_head, saved = snapshot(api)
+        self.assertEqual(saved_head, head)
+        self.assertNotIn(b"private-secret-marker", saved)
+        self.assertEqual((api.head, api.writes), (head, writes))
+
+        # Reconstruct the public Git objects from serialized bytes, not a live
+        # reference to the writer's in-memory dictionaries.
+        isolated = MemoryPublic()
+        for key in ("meta", "head", "trees", "commits", "blobs"):
+            setattr(isolated, key, json.loads(json.dumps(getattr(api, key))))
+        self.assertEqual(replay(isolated, bytes(saved)),
+                         (head, 1, hashlib.sha256(saved).hexdigest()))
+        self.assertEqual((isolated.head, isolated.writes), (head, 0))
+
+        framing = (saved + b"\n", saved.replace(b"\n", b"\r\n"), saved[:-1])
+        for changed in (*framing, saved.replace(b'"count":1', b'"count":2'),
+                        saved.replace(b'"count":1', b'"private_marker":"secret","count":1')):
+            with self.assertRaises(ValueError):
+                replay(isolated, changed)
+            self.assertEqual((isolated.head, isolated.writes), (head, 0))
+
+        tree = isolated.trees[isolated.commits[head]["tree"]["sha"]]["tree"]
+        payload = next(item for item in tree if item["path"] == PUBLIC_FILE)
+        original_blob = payload["sha"]
+        for changed in framing:
+            replace_blob(isolated, payload, changed)
+            with self.assertRaisesRegex(ValueError, "line framing"):
+                replay(isolated, saved)
+            self.assertEqual((isolated.head, isolated.writes), (head, 0))
+        payload["sha"] = original_blob
+        self.assertEqual(replay(isolated, saved)[0], head)
+
+        append(api, [source(171)])
+        advanced_head, advanced_writes = api.head, api.writes
+        with self.assertRaisesRegex(ValueError, "differs from current data ref"):
+            replay(api, saved)
+        self.assertEqual((api.head, api.writes), (advanced_head, advanced_writes))
+
+        isolated.meta["private"] = True
+        with self.assertRaises(ValueError):
+            replay(isolated, saved)
+        self.assertEqual((isolated.head, isolated.writes), (head, 0))
+
+    def test_snapshot_refuses_overwrite_and_replay_rejects_oversized_copy(self):
+        api = MemoryPublic()
+        head = append(api, [source()])
+        writes = api.writes
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "public-v1.jsonl"
+            output.write_bytes(b"existing")
+            with (patch("engineering.public_store.PublicAPI", return_value=api),
+                  patch.object(sys, "argv", ["public_store", "--repository", REPOSITORY,
+                                            "snapshot", "--output", str(output)]),
+                  redirect_stdout(io.StringIO())):
+                with self.assertRaises(FileExistsError):
+                    main()
+            self.assertEqual(output.read_bytes(), b"existing")
+            oversized = Path(tmp) / "oversized.jsonl"
+            with oversized.open("wb") as file:
+                file.truncate(LIMIT + 1)
+            with (patch("engineering.public_store.PublicAPI", return_value=api),
+                  patch.object(sys, "argv", ["public_store", "--repository", REPOSITORY,
+                                            "replay", "--input", str(oversized)]),
+                  redirect_stdout(io.StringIO())):
+                with self.assertRaisesRegex(ValueError, "reviewed size"):
+                    main()
+        self.assertEqual((api.head, api.writes), (head, writes))
+
     def test_append_readback_idempotence_and_independent_restore(self):
         api = MemoryPublic()
         self.assertEqual(read(api)[2], [])
