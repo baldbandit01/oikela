@@ -109,6 +109,27 @@ class WeeklyFallbackTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             report(PublicAPI(), START, "2026-12-22T00:00:00Z", OBSERVED)
 
+    def test_contradictory_and_missing_source_timestamps_fail_closed(self):
+        api = PublicAPI()
+        api.issues[0]["closed_at"] = START
+        with self.assertRaisesRegex(ValueError, "state and closure conflict"):
+            report(api, START, END, OBSERVED)
+        api = PublicAPI()
+        api.issues[1]["created_at"] = END
+        with self.assertRaisesRegex(ValueError, "closure time"):
+            report(api, START, END, OBSERVED)
+        api = PublicAPI()
+        api.pulls[1]["created_at"] = END
+        with self.assertRaisesRegex(ValueError, "merge time"):
+            report(api, START, END, OBSERVED)
+        api = PublicAPI()
+        del api.pulls[0]["merged_at"]
+        with self.assertRaisesRegex(ValueError, "merge field missing"):
+            report(api, START, END, OBSERVED)
+        # An explicit null is a valid observation that this PR is unmerged.
+        self.assertIsNone(PublicAPI().pulls[0]["merged_at"])
+        report(PublicAPI(), START, END, OBSERVED)
+
 
 if __name__ == "__main__":
     unittest.main()

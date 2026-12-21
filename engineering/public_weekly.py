@@ -44,14 +44,19 @@ def identity(row, kind, observed):
     if instant(created) > observed:
         raise ValueError("public item follows observation")
     if kind == "issue":
-        closed = row.get("closed_at")
-        if closed is not None and instant(timestamp(closed)) > observed:
-            raise ValueError("public issue closure follows observation")
-        if row["state"] == "closed" and closed is None:
-            raise ValueError("closed public issue lacks time")
+        if "closed_at" not in row:
+            raise ValueError("public issue closure field missing")
+        closed = row["closed_at"]
+        if (row["state"] == "open") != (closed is None):
+            raise ValueError("public issue state and closure conflict")
+        if closed is not None and not instant(created) <= instant(timestamp(closed)) <= observed:
+            raise ValueError("invalid public issue closure time")
     else:
-        merged = row.get("merged_at")
-        if merged is not None and (row["state"] != "closed" or instant(timestamp(merged)) > observed):
+        if "merged_at" not in row:
+            raise ValueError("public merge field missing")
+        merged = row["merged_at"]
+        if merged is not None and (row["state"] != "closed" or
+                                   not instant(created) <= instant(timestamp(merged)) <= observed):
             raise ValueError("invalid public merge time")
     return row["number"]
 
