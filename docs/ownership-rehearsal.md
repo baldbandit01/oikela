@@ -114,3 +114,28 @@ when several people are unavailable. Neither option implies access to
 personal content. Factor recovery, transfer rights, independent history
 custody and review of conflicting restores remain decisions under #62 and
 #63. This rehearsal adopts no role policy or persisted format.
+
+## Photos storage interruption
+
+Run `python3 -m unittest discover -s tests -p test_capture_continuity.py`
+on Linux. The guest fixture substitutes local directories and a Docker
+command stub. It uses the real capture script, GNU tar and a loopback
+handler with a synthetic access token.
+
+- A temporary directory swap during archiving must leave the replacement
+  untouched. Both Photos profiles must restore the original files under
+  `library/` and preserve their numeric owner and mode in the archive.
+  The guest holds the original directory open and reads it through
+  `/proc/self/fd`. A persistent change detected by the restart guard still
+  blocks automatic restart.
+- A full output device must fail the combined capture. The fixture checks
+  that Photos resumes, an unauthenticated read is denied, and authenticated
+  reads still work. It requests a separate core capture and then retries
+  the combined capture after removing the fault.
+
+These checks cover a directory switch within one capture and an output
+write failure. An open directory does not freeze the files inside it or
+identify the export after reboot. The tests do not qualify a missing mount
+before capture, a nested mount, root squashing, quota exhaustion, ownership
+mapping on restore, or physical separation. A core capture cannot substitute
+for a verified Photos backup. See [the storage qualification](https://github.com/baldbandit01/oikela/issues/33).

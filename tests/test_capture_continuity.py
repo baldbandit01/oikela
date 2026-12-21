@@ -390,6 +390,66 @@ class CaptureContinuity(unittest.TestCase):
         self.assertEqual(new.read_text(), "unused")
         self.assertFalse((self.home / "events").exists())
 
+    def test_library_replaced_only_while_archiving(self):
+        # A transient replacement evades checks before and after tar.
+        # Keep both paths local. The alternate tree must never enter stdout.
+        self.write("alternate/old", "unrelated")
+        photo = self.write("library/nested/with spaces", "kept")
+        photo.chmod(0o640)
+        self.write("library/.hidden", "hidden")
+        self.write("tar", """#!/bin/bash
+set -eu
+mv library original
+mv alternate library
+trap 'mv library alternate; mv original library' EXIT
+/usr/bin/tar "$@"
+""").chmod(0o700)
+        for profile in ("core-with-photos-v1", "legacy-photos"):
+            with self.subTest(profile=profile):
+                with self.start(profile) as worker:
+                    data, error = worker.communicate(timeout=15)
+                    self.assertEqual(worker.returncode, 0, error)
+                restored = self.root / profile
+                with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                    names = archive.getnames()
+                    self.assertEqual(len(names), len(set(names)))
+                    self.assertTrue(archive.getmember("library").isdir())
+                    entry = archive.getmember("library/nested/with spaces")
+                    self.assertEqual((entry.uid, entry.gid, entry.mode),
+                                     (photo.stat().st_uid, photo.stat().st_gid, 0o640))
+                    archive.extractall(restored, filter="data")
+                self.assertEqual((restored / "library/old").read_text(), "original")
+                self.assertEqual((restored / "library/nested/with spaces").read_text(), "kept")
+                self.assertEqual((restored / "library/.hidden").read_text(), "hidden")
+                self.assertEqual((restored / ".env").read_text(), "original")
+                self.assertNotIn(b"unrelated", data)
+                self.assertEqual((self.home / "alternate/old").read_text(), "unrelated")
+                self.assertEqual((self.home / "state").read_text().strip(), "running")
+        self.assert_core_after_failure()
+
+    @unittest.skipUnless(Path("/dev/full").is_char_device(), "needs Linux full device")
+    def test_archive_write_full_allows_new_core_capture(self):
+        # Real ENOSPC on tar output, without exhausting the host disk.
+        read = self.member_fixture()
+        self.write("library/new", "still readable")
+        self.write("tar", """#!/bin/bash
+touch attempted
+exec /usr/bin/tar "$@" >/dev/full
+""").chmod(0o700)
+        with self.start() as worker:
+            data, error = worker.communicate(timeout=15)
+            self.assertNotEqual(worker.returncode, 0)
+            self.assertTrue((self.home / "attempted").exists())
+            self.assertIn(b"No space left on device", error)
+            self.assertEqual(data, b"")
+        self.assertFalse((self.home / ".backup-resume").exists())
+        self.assertEqual(read("/core", auth=False)[0], 401)
+        self.assertEqual(read("/core"), (200, b"original"))
+        self.assertEqual(read("/new"), (200, b"still readable"))
+        (self.home / "tar").unlink()
+        self.assert_core_after_failure()
+        self.assertEqual(self.run_capture()["library/new"], b"still readable")
+
     def test_storage_loss_during_capture_blocks_restart(self):
         stall = self.write("stall")
         with self.start() as worker:
