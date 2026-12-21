@@ -188,7 +188,7 @@
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
         <div class="dd-intro"><h1>Choose a network for your home</h1></div>
         <p>Choose an existing network. During the connection check, you can import an address plan or enter the reserved address yourself.</p>
-        <details class="setup-details" {{if .Provider.Draft.ManagedPreview}}open{{end}}>
+        <details class="setup-details" {{if or .Provider.Draft.ManagedPreview .Provider.Draft.UnsettledManagedTrial}}open{{end}}>
           <summary>Preview a dedicated network</summary>
           <p>A reviewed host enrollment lets Oikela try a dedicated network with automatic rollback.</p>
           <form method="post" action="{{$.Provider.SetupPath}}">
@@ -214,6 +214,9 @@
           </form>{{end}}
           {{end}}
         </details>
+        {{if .Provider.Draft.UnsettledManagedTrial}}
+        <p class="dd-info">Finish or remove the unsettled trial network before choosing an ordinary network.</p>
+        {{else}}
         <form method="post" action="{{$.Provider.SetupPath}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
@@ -234,6 +237,7 @@
           </details>
           <div class="dd-actions dd-end"><button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-site">Continue with this network</button></div>
         </form>
+        {{end}}
       </section>
       {{else}}
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}"><div class="dd-intro"><h1>{{if .Provider.Draft.Target.ImageStorage}}Review how Oikela will prepare your home{{else}}Choose where setup files go{{end}}</h1></div>

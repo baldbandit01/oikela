@@ -381,10 +381,10 @@ func providerTokenID(token string) (string, string) {
 }
 
 func (d *providerDraft) CanChangeServer() bool {
-	return d != nil && d.ID != "" && !d.unsettledManagedTrial()
+	return d != nil && d.ID != "" && !d.UnsettledManagedTrial()
 }
 
-func (d *providerDraft) unsettledManagedTrial() bool {
+func (d *providerDraft) UnsettledManagedTrial() bool {
 	return d != nil && d.ManagedHostPhase != "" && d.ManagedHostPhase != "not-started" && d.ManagedHostPhase != "rolled-back"
 }
 
@@ -489,7 +489,7 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 }
 
 func loadProviderNode(ctx context.Context, draft *providerDraft, node string) error {
-	if draft.unsettledManagedTrial() {
+	if draft.UnsettledManagedTrial() {
 		return fmt.Errorf("remove the unsettled managed network trial before choosing another computer")
 	}
 	found := false
@@ -534,7 +534,7 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 	if draft == nil || !equal(draft.ID, form.Get("draft")) || draft.Target.Node == "" || draft.Target.DiskStorage != "" {
 		return fmt.Errorf("reconnect to your hardware and choose a computer before reviewing a managed network")
 	}
-	if draft.unsettledManagedTrial() {
+	if draft.UnsettledManagedTrial() {
 		return fmt.Errorf("remove the unsettled managed network trial before previewing another range")
 	}
 	prefix, err := netip.ParsePrefix(strings.TrimSpace(form.Get("delegated_network")))
@@ -543,6 +543,7 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 	}
 	id := sha256.Sum256([]byte(draft.ID))
 	operation := fmt.Sprintf("%x", id[:12])
+	phase := ""
 	var connection proxmox.ManagedHostConnection
 	if err := readPrivateJSON(p.dir, managedHostConnectionFile, &connection); err != nil {
 		return fmt.Errorf("the enrolled managed network connection requires recovery")
@@ -554,21 +555,25 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 		if err != nil {
 			return err
 		}
-		draft.ManagedHostPhase = result.Phase
+		phase = result.Phase
 		operation = connection.Intent.Operation
-		draft.ManagedOperation = operation
 		if result.Plan != (proxmox.ManagedSegment{}) {
+			draft.ManagedHostPhase, draft.ManagedOperation = phase, operation
 			draft.ManagedPreview = &result.Plan
 			return nil
 		}
-		return fmt.Errorf("the enrolled host did not return a reviewed network plan")
 	}
 	preview, err := draft.admin.ReviewManagedSegment(ctx, draft.Target.Node, operation, prefix)
 	if err != nil {
 		return err
 	}
 	draft.ManagedPreview = &preview
-	draft.ManagedHostPhase, draft.ManagedOperation = "", ""
+	draft.ManagedHostPhase = phase
+	if phase == "" {
+		draft.ManagedOperation = ""
+	} else {
+		draft.ManagedOperation = operation
+	}
 	return nil
 }
 
@@ -601,6 +606,9 @@ func (p *providerControl) selectProviderSite(ctx context.Context, form url.Value
 	draft := p.draft
 	if draft == nil || !equal(draft.ID, form.Get("draft")) {
 		return fmt.Errorf("Your temporary hardware authorization expired. Reconnect to review your saved choices against the current hardware.")
+	}
+	if draft.UnsettledManagedTrial() {
+		return fmt.Errorf("remove the unsettled managed network trial before choosing an ordinary network")
 	}
 	target := draft.Target
 	target.DiskStorage = form.Get("disk_storage")
