@@ -52,8 +52,8 @@ try {
 
   await title('Connect Oikela to your home hardware');
   await capture('direction-d-connect-authorize.png');
-  await page.getByLabel('Proxmox administrator (including realm)').fill('root@pam');
-  await page.getByLabel('Administrator password').fill('fixture-password');
+  await page.getByLabel('Proxmox administrator').fill('root@pam');
+  await page.getByLabel('Existing Proxmox password').fill('fixture-password');
   await page.getByRole('button', { name: 'Check connection', exact: true }).click();
   await title('Choose a network for your home');
   await capture('direction-d-connect-network.png');

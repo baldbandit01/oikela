@@ -380,11 +380,17 @@ func providerTokenID(token string) (string, string) {
 	return id, user
 }
 
+func (d *providerDraft) CanChangeServer() bool {
+	return d != nil && d.ID != "" && (d.ManagedHostPhase == "" || d.ManagedHostPhase == "not-started" || d.ManagedHostPhase == "rolled-back")
+}
+
 func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 	if p.credentials != nil || p.state.EnrollmentPending {
 		return fmt.Errorf("an enrollment is already recorded; reconcile it before creating identities")
 	}
-	p.draft = nil
+	if p.draft != nil {
+		return fmt.Errorf("A server is already connected. Review it before choosing another server.")
+	}
 	p.expired = nil
 	origin, err := proxmox.EnrollmentOrigin(form.Get("origin"))
 	if err != nil {
@@ -1159,6 +1165,12 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 	switch form.Get("action") {
 	case "check-site":
 		return p.checkSite(ctx, form)
+	case "change-server":
+		if p.running || p.credentials != nil || p.state.EnrollmentPending || !p.draft.CanChangeServer() || !equal(p.draft.ID, form.Get("draft")) {
+			return fmt.Errorf("The connection changed or needs attention. Review the current setup before switching servers.")
+		}
+		p.draft, p.expired = nil, nil
+		return nil
 	case "discover":
 		return p.discover(ctx, form)
 	case "select-node":
