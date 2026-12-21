@@ -9,6 +9,10 @@ and qualify the complete [loss matrix](controller-enrollment-lab.md#the-lake-tes
 Downloaded private/public release access is separate from management exposure;
 default administration is private HTTPS with guided private away access.
 
+## Managed profile
+
+Under [managed family hosting](decisions/adr-managed-family-hosting.md), separate the operator's one-time platform setup from an invited owner's first use. Oikela handles its internal addresses, controller creation and storage attachment. Ask how much space to give a home and who should own it. Verify actual service access before showing success. Existing alpha screens remain regression references.
+
 ## Independent journey assessment
 
 Evaluated the historical journey at 3346226 from the perspective of a person
