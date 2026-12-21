@@ -139,6 +139,7 @@
         <p>Copy each <code>value</code> from Proxmox into its matching field. The value is visible while you edit it and masked when you leave the field.</p>
         <form method="post" action="{{$.Provider.SetupPath}}" autocomplete="off">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="recovery_scope" value="{{.Provider.Recovery.ReviewScope}}">
           <fieldset>
             <legend>Read-only identity</legend>
             <label>Token ID <input name="audit_id" value="{{.Provider.Recovery.AuditTokenID}}" readonly></label>

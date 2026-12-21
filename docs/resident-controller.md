@@ -71,6 +71,15 @@ supplied Proxmox CA file. Use a certificate-only file. An empty CA setting
 continues to use system trust; a nonempty file without a usable certificate
 stops enrollment. This does not clean material saved by older versions.
 
+New automatic enrollments also save the approved server, site scope and
+public certificate before creating accounts. Recovery checks confirmed
+permissions against this pending record. Changing or losing setup preferences
+does not change the recovery server. The record clears after credentials are
+saved. Older journals without it still use saved preferences. Check the
+displayed server before entering replacement tokens. If the connection or
+certificate settings change after opening the form, reload and review the
+server again. Incomplete permissions still need administrator reconciliation.
+
 For an existing controller VM with an already verified SSH host key:
 
 ```sh

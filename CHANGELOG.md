@@ -4,6 +4,7 @@
 
 ### For households
 
+- If setup stops during Proxmox enrollment, recovery remembers the approved server and public certificate even if saved setup preferences change.
 - If a Photos request comes from an expired page, Oikela explains that nothing started and offers a fresh progress review.
 - A Photos backup reads the library folder it opened at the start, even if another folder briefly takes its place.
 - Before preparing a virtual machine, setup shows the selected computer and asks you to review again if it changes.
