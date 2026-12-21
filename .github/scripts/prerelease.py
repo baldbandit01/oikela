@@ -66,6 +66,13 @@ def guard():
 # Run 49091191617 lost main after uploading. Reserve its number permanently,
 # even for read-only planning tokens that cannot see unpublished releases.
 RESERVED = "v0.4.0-alpha.3"
+INTERRUPTED = "v0.4.0-alpha.13"
+RESERVATIONS = {
+    RESERVED: (480250566, "c4d99a41b24275d1fa109405b5ce77ac5a8261c0",
+               "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273"),
+    INTERRUPTED: (490583773, "2b4076cef4d2050b68a72764d00ca428381191b0",
+                  "f43d3445a5e3bae8f7b1790f931382a40dfdacb5c9e8a0ef84f3daf73579c742"),
+}
 
 
 def draft_fingerprint(release):
@@ -80,21 +87,21 @@ def allocate(tags, releases):
     numbers = [int(m[1]) for name in names if (m := PATTERN.fullmatch(name))]
     number = max(numbers, default=0)
     drafts = [r for r in releases if PATTERN.fullmatch(r["tag_name"]) and r["draft"]]
-    reserved = [r for r in releases if r["tag_name"] == RESERVED]
-    require(RESERVED not in tags and len(reserved) <= 1, "Reserved draft collision")
-    if reserved:
-        old = reserved[0]
-        require(old["draft"] and old["prerelease"] and old["id"] == 480250566
-                and old["target_commitish"] == "c4d99a41b24275d1fa109405b5ce77ac5a8261c0"
-                and draft_fingerprint(old) == "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273",
-                "Interrupted alpha.3 changed. Inspect before continuing")
-        drafts.remove(old)
+    for name, (rid, commit, fingerprint) in RESERVATIONS.items():
+        reserved = [r for r in releases if r["tag_name"] == name]
+        require(name not in tags and len(reserved) <= 1, "Reserved draft collision")
+        if reserved:
+            old = reserved[0]
+            require(old["draft"] and old["prerelease"] and old["id"] == rid
+                    and old["target_commitish"] == commit and draft_fingerprint(old) == fingerprint,
+                    f"Interrupted {name} changed. Inspect before continuing")
+            drafts.remove(old)
     if drafts:
         require(len(drafts) == 1 and drafts[0]["target_commitish"] == SHA and
                 drafts[0]["tag_name"] == f"v{TRAIN}.{number}" and drafts[0]["tag_name"] not in tags,
                 "Unresolved draft. Inspect before continuing")
         return drafts[0]["tag_name"]
-    if number == 2:
+    while f"v{TRAIN}.{number+1}" in RESERVATIONS:
         number += 1
     require(number < 999999999, "Alpha number exhausted")
     return f"v{TRAIN}.{number+1}"
@@ -170,7 +177,10 @@ def decision():
         # Only this push can make a change urgent. The nightly comparison stays cumulative.
         recent = set(changes(os.environ["BEFORE"]))
         paths = [path for path in paths if path in recent]
-    if eligible(paths, event):
+    # The recovery PR changes the shipped release guide. Catch up the pending
+    # alpha.12 delta on that push without accelerating later docs-only pushes.
+    recovery = event == "push" and tag == "v0.4.0-alpha.14" and "docs/releases.md" in paths
+    if recovery or eligible(paths, event):
         return "build", tag[1:], base
     if event == "push":
         return "test", TRAIN+".1", ""
