@@ -41,6 +41,9 @@
 
 ### Other changes
 
+- Add a read-only, allowlisted public engineering evidence preview with pinned
+  repository checks and synthetic privacy fixtures. Public writing remains gated.
+
 - Private network lab teardown checks recorded namespace identities and reports uncertain allocations, mismatches or failed cleanup; synthetic tests cover interruption and collisions.
 - Reject ambiguous Debian VM image choices and check the dated SHA-512 list before presenting a build for review.
 
