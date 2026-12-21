@@ -1,0 +1,29 @@
+{
+  "format": "experiment-1",
+  "id": "oikela-immich",
+  "capability": "photos",
+  "category": "media",
+  "name": "Photos with Immich",
+  "upstream": "Immich",
+  "documentation": "https://docs.immich.app/",
+  "license": "AGPL-3.0",
+  "support": "candidate fixture only",
+  "application_version": "3.4.2",
+  "integration_version": "0.1.0",
+  "api_version": "candidate-1",
+  "deployment": "compose",
+  "platforms": ["linux/amd64"],
+  "permissions": ["workload:manage", "identity:client", "storage:allocate", "backup:capture"],
+  "operations": ["install", "health"],
+  "volumes": [
+    {"purpose": "originals", "minimum_gib": 20, "performance": "capacity", "persistence": "durable"},
+    {"purpose": "database", "minimum_gib": 10, "performance": "low-latency", "persistence": "durable"},
+    {"purpose": "cache", "minimum_gib": 2, "performance": "capacity", "persistence": "regenerable"}
+  ],
+  "database": {"engine": "postgresql", "version": "14", "extensions": ["vectorchord", "pgvectors"]},
+  "trust": {
+    "operator_can_read": true,
+    "key_custody": "host operator can access live files; backup keys require separate qualification",
+    "limit": "A host operator may inspect application files; protection and exit are unqualified here."
+  }
+}
