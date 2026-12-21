@@ -22,7 +22,9 @@ The [fixture tests](../../internal/catalogexperiment/contract_test.go) use a
 strict, bounded decoder. Unknown fields, extra records, unsupported versions,
 platforms, deployments, permissions and volume declarations fail. A pure
 placement review refuses insufficient space and missing permissions before
-any change. This is a useful refusal shape, not an authorization or a
+any change. Tests compare the Photos sample at 31 and 32 GiB, reject an
+overflowing total, and distinguish missing declarations from withheld grants.
+This is a useful refusal shape, not an authorization or a
 resource readback. It does not execute commands from the manifest.
 
 Run `go test -count=1 ./internal/catalogexperiment` on current source.

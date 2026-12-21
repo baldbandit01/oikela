@@ -129,12 +129,15 @@ func review(m manifest, target placement) error {
 	if !slices.Contains(m.Platforms, target.Platform) {
 		return errors.New("this platform cannot run the candidate")
 	}
-	minimum := 0
-	for _, volume := range m.Volumes {
-		minimum += volume.MinimumGiB
+	remaining := target.AvailableGiB
+	if remaining < 0 {
+		return errors.New("available space is unknown")
 	}
-	if target.AvailableGiB < minimum {
-		return errors.New("the candidate needs more available space")
+	for _, volume := range m.Volumes {
+		if volume.MinimumGiB < 1 || volume.MinimumGiB > remaining {
+			return errors.New("the candidate needs more available space")
+		}
+		remaining -= volume.MinimumGiB
 	}
 	for _, permission := range m.Permissions {
 		if !slices.Contains(target.Permissions, permission) {
@@ -180,6 +183,21 @@ func TestCandidateExamplesAndPrechangeRefusal(t *testing.T) {
 			}
 		})
 	}
+	for _, tc := range []struct {
+		space int
+		allow bool
+	}{{31, false}, {32, true}} {
+		err := review(photos, placement{Platform: "linux/amd64", AvailableGiB: tc.space, Permissions: photos.Permissions})
+		if (err == nil) != tc.allow {
+			t.Fatalf("Photos at %d GiB: unexpected placement result %v", tc.space, err)
+		}
+	}
+	overflow := photos
+	overflow.Volumes = slices.Clone(photos.Volumes)
+	overflow.Volumes[0].MinimumGiB = int(^uint(0) >> 1)
+	if review(overflow, placement{Platform: "linux/amd64", AvailableGiB: 0, Permissions: photos.Permissions}) == nil {
+		t.Fatal("overflowing volume total bypassed capacity refusal")
+	}
 }
 
 func TestCandidateParserRejectsUnknownAndIncompatibleInputs(t *testing.T) {
@@ -191,7 +209,6 @@ func TestCandidateParserRejectsUnknownAndIncompatibleInputs(t *testing.T) {
 		{`"deployment": "compose"`, `"deployment": "shell"`},
 		{`"permissions": [`, `"command": "sudo anything", "permissions": [`},
 		{`"trust": {`, `"trust": {"client_secret": "synthetic-private-marker",`},
-		{`"database": {`, `"database": null, "unused": {`},
 		{`"purpose": "database"`, `"purpose": "documents"`},
 		{`"persistence": "durable"`, `"persistence": "unknown"`},
 	} {
@@ -206,7 +223,46 @@ func TestCandidateParserRejectsUnknownAndIncompatibleInputs(t *testing.T) {
 	if _, err := parse(append(data, []byte(`{"format":"experiment-1"}`)...)); err == nil {
 		t.Fatal("trailing manifest was accepted")
 	}
-	if _, err := parse(bytes.Repeat([]byte("x"), 16<<10+1)); err == nil {
-		t.Fatal("oversized candidate was accepted")
+	for _, tc := range []struct {
+		name  string
+		value any
+		omit  bool
+	}{
+		{"omitted permissions", nil, true},
+		{"empty permissions", []string{}, false},
+		{"unsupported permission", []string{"host:root"}, false},
+		{"database omitted with volume retained", nil, false},
+	} {
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(data, &raw); err != nil {
+			t.Fatal(err)
+		}
+		field := "permissions"
+		if tc.name == "database omitted with volume retained" {
+			field = "database"
+		}
+		if tc.omit {
+			delete(raw, field)
+		} else {
+			value, err := json.Marshal(tc.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw[field] = value
+		}
+		changed, err := json.Marshal(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parse(changed); err == nil {
+			t.Fatalf("%s was accepted", tc.name)
+		}
+	}
+	validButLarge := append(slices.Clone(data), bytes.Repeat([]byte(" "), 16<<10)...)
+	if !json.Valid(validButLarge) {
+		t.Fatal("oversize fixture is not valid JSON")
+	}
+	if _, err := parse(validButLarge); err == nil {
+		t.Fatal("oversized valid candidate was accepted")
 	}
 }
