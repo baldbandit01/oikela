@@ -62,5 +62,10 @@ func runHouseholdRecovery(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return resident.RecoverHouseholdArchiveWithScratch(ctx, binding, backup.Receipt{SnapshotID: *id, SHA256: *digest}, *dest, *cache, *scratch, *limit)
+	if err := resident.RecoverHouseholdArchiveWithScratch(ctx, binding, backup.Receipt{SnapshotID: *id, SHA256: *digest}, *dest, *cache, *scratch, *limit); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Archive verified and extracted. No services were started.")
+	fmt.Fprintln(os.Stderr, "An older backup may contain access for someone you removed. Keep the restored home offline until you review who should still have access.")
+	return nil
 }

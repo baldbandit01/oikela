@@ -743,6 +743,11 @@ and pass `--tool-cache`. Oikela checks the binary's compiled-in digest in both
 cases. Backup contents include private provider and application data and should
 be handled as credentials. The command stages material privately and publishes
 only to a new directory. Backed-up provider records remain inert.
+After a successful extraction, the command says no services were started and
+warns that an older backup may contain access for someone removed later. Keep
+the extracted home offline while reviewing current access before any service
+is reconnected. This message is guidance; it does not revoke access, decide
+which grants are valid or verify a working replacement.
 
 If you interrupt recovery, wait for the command to exit and check the
 requested output path. Oikela checks for cancellation between archive reads
