@@ -2,6 +2,8 @@ package resident
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -20,8 +22,15 @@ type enrollmentRecovery struct {
 	journalID                     string
 }
 
-// recoveryPlan reconstructs the scope from the confirmed old journal. Older
-// controllers did not persist a structured pending plan or the token secrets.
+// ReviewScope binds the displayed recovery form to the site, including
+// the trust material read from preferences for pre-snapshot journals.
+func (plan enrollmentRecovery) ReviewScope() string {
+	data, _ := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: plan.Target, ProviderCA: plan.providerCA})
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
+// Reconstruct confirmed grants from the journal even with a saved site.
+// Approval alone does not prove that either identity was created.
 func (p *providerControl) recoveryPlan() (*enrollmentRecovery, error) {
 	if !p.state.EnrollmentPending || p.credentials != nil || len(p.state.Enrollment) < 2 {
 		return nil, fmt.Errorf("there is no interrupted Proxmox enrollment to recover")
@@ -31,8 +40,14 @@ func (p *providerControl) recoveryPlan() (*enrollmentRecovery, error) {
 		return nil, fmt.Errorf("the recorded Proxmox identities could not be confirmed")
 	}
 	var previous proxmox.EnrollmentPreferences
-	if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err != nil || previous.Origin == "" {
+	if p.state.PendingSite != nil {
+		previous = *p.state.PendingSite
+	} else if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err != nil || previous.Origin == "" {
 		return nil, fmt.Errorf("the recorded Proxmox site address could not be confirmed")
+	}
+	publicCA, err := proxmox.PublicProviderCA(previous.ProviderCA)
+	if err != nil {
+		return nil, err
 	}
 	origin, err := proxmox.EnrollmentOrigin(previous.Origin)
 	if err != nil || origin != previous.Origin {
@@ -62,6 +77,12 @@ func (p *providerControl) recoveryPlan() (*enrollmentRecovery, error) {
 	zone, bridge, hasBridge := strings.Cut(network, "/")
 	target := proxmox.EnrollmentTarget{Origin: origin, Node: node, DiskStorage: disk, ImageStorage: image,
 		VMID: vmid, Zone: zone, Bridge: bridge}
+	if p.state.PendingSite != nil {
+		target.ISOStorage = previous.ISOStorage
+		if target != previous.EnrollmentTarget {
+			return nil, fmt.Errorf("the recorded permissions differ from the approved connection")
+		}
+	}
 	if !hasNode || !hasDisk || !hasImage || !hasVM || !hasNetwork || !hasBridge || err != nil || target.Validate() != nil ||
 		!confirmed["Approved Proxmox identity enrollment for "+node] {
 		return nil, fmt.Errorf("the reviewed Proxmox scope could not be recovered from the journal")
@@ -82,7 +103,7 @@ func (p *providerControl) recoveryPlan() (*enrollmentRecovery, error) {
 		}
 	}
 	return &enrollmentRecovery{Target: target, AuditTokenID: auditUser + "!controller-recovery",
-		WorkloadTokenID: workUser + "!controller-recovery", providerCA: previous.ProviderCA, journalID: id}, nil
+		WorkloadTokenID: workUser + "!controller-recovery", providerCA: publicCA, journalID: id}, nil
 }
 
 // Commands contain the confirmed paths and identifiers only, never token values.
@@ -117,6 +138,9 @@ func (p *providerControl) recoverEnrollment(ctx context.Context, form url.Values
 	plan, err := p.recoveryPlan()
 	if err != nil {
 		return err
+	}
+	if !equal(plan.ReviewScope(), form.Get("recovery_scope")) {
+		return fmt.Errorf("The connection details changed. Review the server again before entering replacement credentials.")
 	}
 	auditID, workloadID := strings.TrimSpace(form.Get("audit_id")), strings.TrimSpace(form.Get("workload_id"))
 	if auditID != plan.AuditTokenID || workloadID != plan.WorkloadTokenID {

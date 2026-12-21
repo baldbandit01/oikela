@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,7 @@ import (
 type homePhotosOperation struct {
 	Review, Status, Phase, Detail, CaptureID string
 	Updated                                  time.Time
+	Window                                   captureWindow
 	Receipt                                  backup.Receipt
 }
 
@@ -131,6 +133,27 @@ func (p *providerControl) installOptionalPhotos(ctx context.Context, job provide
 	return binding.EnsureIPv4(ctx, "photos."+home.Domain, net.ParseIP(identity.Address))
 }
 
+func photosCertificateError(err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 75 {
+		return errors.New("Photos setup paused. Oikela couldn’t confirm that your home and sign-in are back online. Check your home before trying again. If you can’t sign in, use recovery on your setup computer.")
+	}
+	return errors.New("Photos setup paused because Oikela couldn’t confirm a secure connection. Check that you can open your home and sign in, then resume Photos setup.")
+}
+
+// Exit 74 means the guest confirmed both core routes and the old served leaf
+// after restoring the old files. Only then may a later core renewal discard
+// the staged Photos leaf and issue for the still-current core names.
+func (p *providerControl) reconcilePhotosCertificateFailure(err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 74 {
+		if removeErr := os.Remove(filepath.Join(p.dir, nextHomeCertificateFile)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			return fmt.Errorf("Photos setup paused, but the staged certificate could not be cleared for core renewal: %w", removeErr)
+		}
+	}
+	return photosCertificateError(err)
+}
+
 func (p *providerControl) preparePhotosCertificate(ctx context.Context, job providerJob, current household.Certificate) (household.Certificate, error) {
 	var staged household.Certificate
 	if err := readPrivateJSON(p.dir, nextHomeCertificateFile, &staged); err != nil {
@@ -145,7 +168,7 @@ func (p *providerControl) preparePhotosCertificate(ctx context.Context, job prov
 		}
 	}
 	if err := p.rotateHouseholdCertificate(ctx, job, current, true); err != nil {
-		return household.Certificate{}, fmt.Errorf("could not add the reviewed Photos address to the household certificate: %w", err)
+		return household.Certificate{}, p.reconcilePhotosCertificateFailure(err)
 	}
 	var next household.Certificate
 	if err := readPrivateJSON(p.dir, householdCertificateFile, &next); err != nil || !next.SystemTrust || !next.PhotosName || next.Domain != current.Domain {
@@ -214,7 +237,7 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 			}
 		} else {
 			op.Status, op.Phase, op.Detail, op.Receipt = "ready", "complete", "Photos sign-in and its restored backup are verified.", receipt
-			p.state.HomeProtection = &householdProtection{Status: "verified", Receipt: receipt, VerifiedAt: now, NextAt: now.Add(householdBackupInterval)}
+			p.state.HomeProtection = verifiedProtection(receipt, op.Window, now)
 		}
 		_ = p.save()
 	}()
@@ -265,16 +288,33 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		return
 	}
 	model := struct {
-		Header                   homeHeader
-		Operation                *homePhotosOperation
-		CSRF, Review, URL, Error string
-		OwnerSession             bool
+		Header                      homeHeader
+		Operation                   *homePhotosOperation
+		CSRF, Review, URL, Error    string
+		OwnerSession, ReviewExpired bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if method != "OIDC" || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
+		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil {
 			http.Error(w, "Invalid Photos setup request", http.StatusForbidden)
+			return
+		}
+		if method != "OIDC" || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
+			switch {
+			case method != "OIDC":
+				model.Error = "Sign in as the household owner to check Photos. This request didn’t start any work."
+			case !equal(r.PostForm.Get("csrf"), csrf):
+				model.Error = "This page expired. This request didn’t start any work."
+			default:
+				model.Error = "Your home changed since you opened this page. This request didn’t start any work."
+			}
+			model.ReviewExpired = true
+			model.Operation = nil
+			model.CSRF, model.Review = "", ""
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
 			return
 		}
 		switch r.PostForm.Get("action") {

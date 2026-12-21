@@ -16,7 +16,7 @@
     {{template "dd-steps" "Connect"}}
     <section class="dd-panel" aria-labelledby="connection-title">
       <div class="dd-intro">
-      <h1 id="connection-title">{{if .Error}}Network check unavailable{{else if .GuestVerified}}Environment connection verified{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "review")}}Review your environment preparation{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "running")}}Verifying your environment{{else if not .Provider.CanCheckSite}}Environment verification needs attention{{else if and .Result .Result.Ready}}Connection checks passed{{else if .Result}}Your network needs a check{{else}}Hardware connection saved{{end}}</h1>
+      <h1 id="connection-title">{{if and .Error .Provider.State.Job}}Review your selection{{else if .Error}}Network check unavailable{{else if .GuestVerified}}Environment connection verified{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "review")}}Review the new virtual machine{{else if and .Provider.State.Job (eq .Provider.State.Job.Status "running")}}Verifying your environment{{else if not .Provider.CanCheckSite}}Environment verification needs attention{{else if and .Result .Result.Ready}}Connection checks passed{{else if .Result}}Your network needs a check{{else}}Hardware connection saved{{end}}</h1>
       <p>Your hardware connection is saved. You keep control of your network and firewall.</p>
       </div>
       {{if .Error}}
@@ -28,18 +28,19 @@
         {{with .Provider.State.Job}}
         {{if eq .Status "review"}}
           {{if .EnvironmentVerification}}
-          {{if .ManagedTrial}}<p>Oikela will try the reserved dedicated network and attach a verification guest. The host removes both if the trial expires.</p>{{else}}<p>Oikela will prepare a small verification environment on the hardware and network you selected. It will check that the connection works before you continue.</p>{{end}}
+          <h2>Check the computer before continuing</h2>
+          <p>Oikela will create <strong>{{.Review.Plan.Name}} (VM {{.Review.Plan.VMID}})</strong> on <strong>{{.Review.Plan.Node}}</strong> at {{.Review.Plan.Origin}}. Check that this is the computer you meant to use.</p>
           <div class="dd-options">
-            <section class="dd-option"><h2>What Oikela will do</h2><p>Download and verify a fresh system image, create an isolated guest, start it and check secure access.</p></section>
-            <section class="dd-option"><h2>Resources</h2><p>2 virtual CPUs, 2 GiB memory, system storage on {{.Review.Plan.Storage}} and the reserved address.</p></section>
-            <section class="dd-option"><h2>What stays in place</h2><p>Your existing workloads, network and firewall. Oikela records this environment for recovery and later cleanup.</p></section>
+            <section class="dd-option"><h2>What will change</h2><p>Oikela will save setup files on {{.Review.Plan.ImageStorage}}, start a new virtual machine on {{.Review.Plan.Storage}} and check access over {{.Review.Plan.Bridge}} at {{.Review.Plan.Address}}.</p></section>
+            <section class="dd-option"><h2>Who could be affected</h2><p>The new machine uses 2 virtual CPUs and 2 GiB of memory. If this computer runs other services, people using them may notice a slowdown.</p></section>
+            <section class="dd-option"><h2>Before you approve</h2><p>Choose Cancel to go back without creating the machine. {{if .ManagedTrial}}This trial also creates a dedicated network. If the trial expires, the host removes the network and its trial machine. Anyone using the trial will lose access, and data stored only there may be lost.{{else}}After setup starts, you may need help removing the new machine.{{end}} Setup files can remain on the computer.</p></section>
           </div>
           <details><summary>Technical verification plan</summary><p>Guest {{.Review.Plan.Name}} ({{.Review.Plan.VMID}}), {{.Review.Plan.Address}}, {{.Review.Plan.ImageURL}}</p><p>SHA-512 <code>{{.Review.Plan.ImageChecksum}}</code></p><p>The image stays staged until scoped image cleanup is available.</p></details>
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <div class="dd-actions">
-              <button name="action" value="discard-review" class="dd-button dd-secondary">Change details</button>
+              <button name="action" value="discard-review" class="dd-button dd-secondary">Cancel and change details</button>
               <button name="action" value="apply-environment" class="dd-button">Prepare and verify environment</button>
             </div>
           </form>
@@ -54,10 +55,12 @@
           </div>
         {{else if and .ManagedTrial (or (eq .Status "awaiting-household") (eq .Status "interrupted") (eq .Status "rolled-back"))}}
           <p>{{.Detail}}</p>
+          <p>Trial on <strong>{{.Review.Plan.Node}}</strong> at {{.Review.Plan.Origin}} for {{.Review.Plan.Name}} (VM {{.Review.Plan.VMID}}).</p>
           {{if eq .Status "awaiting-household"}}
           <p>On a separate household device, open <code>{{.ManagedDeviceURL}}</code>. Enter the code it shows here before the trial expires.</p>
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <label>Device check code <input name="device_code" required maxlength="12" autocomplete="off" spellcheck="false"></label>
             <button name="action" value="keep-managed-trial" class="dd-button">Verify and keep this network</button>
           </form>
@@ -65,12 +68,15 @@
           {{if ne .Status "rolled-back"}}
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <button name="action" value="check-managed-trial" class="dd-button dd-secondary">Check trial status</button>
+            <p>Removing the trial deletes its virtual machine and dedicated network. Anyone using the trial will lose access and data stored only there may be lost.</p>
             <button name="action" value="remove-managed-trial" class="dd-button dd-secondary">Remove trial now</button>
           </form>
           {{end}}
         {{else if eq .Status "interrupted"}}
           <p>Oikela stopped before it could finish verifying the environment. The operation record has been preserved.</p>
+          {{if .StorageAttention}}<p class="dd-alert" role="alert">{{.StorageAttention}}</p>{{end}}
           {{if .EnvironmentVerification}}
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -117,8 +123,18 @@
       <p class="dd-helper">Last checked <time datetime="{{.Checked.Format "2006-01-02T15:04:05Z07:00"}}">{{.Checked.Format "02 Jan 2006, 15:04 UTC"}}</time>.</p>
       {{end}}
       {{if and .Provider.CanCheckSite (not .Provider.ManagedPlacement)}}
-      <details{{if or (not .Result) (not .Result.Ready) .Error}} open{{end}}>
-        <summary>{{if and .Result .Result.Ready}}Update details or run the checks again{{else}}What your network owner needs to confirm{{end}}</summary>
+      {{if not (and .Result .Result.Ready)}}
+      <section class="dd-info">
+        <h2>Your home apps need their own address</h2>
+        <p>Proxmox and the Oikela controller already have addresses. Your apps will run on a separate virtual computer. Don’t reuse either address or guess which one is free.</p>
+        <p>Oikela can’t reserve an address on this network automatically. Your hardware connection is saved. You can close setup and return here later.</p>
+        <details><summary>What to ask whoever manages your router</summary>
+          <p>Please set aside one fixed IPv4 address for my home apps on {{.Provider.Target.Bridge}}, outside the automatically assigned range. Please provide the address, network prefix and gateway, and help me check the firewall settings.</p>
+        </details>
+      </section>
+      {{end}}
+      <details{{if or (and .Result (not .Result.Ready)) .Error}} open{{end}}>
+        <summary>{{if and .Result .Result.Ready}}Update details or run the checks again{{else}}Advanced network settings · Check a reserved address{{end}}</summary>
         <form action="/setup" method="post">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           {{with .Result}}<input type="hidden" name="reviewed_firewall" value="{{.Firewall}}">{{end}}
@@ -132,9 +148,9 @@
             <label class="dd-choice"><input type="checkbox" name="adopt_reserved" value="yes"{{if and (eq .Input.Mode "adopt") .Input.Reserved}} checked{{end}}> The network owner set aside the imported address and excluded it from automatic assignment.</label></div>
           </fieldset>
           <fieldset class="dd-independent-fields">
-            <legend>Fixed address for this installation</legend>
+            <legend>Reserved address for your home apps</legend>
             <p>Use a fixed address set aside for Oikela in the router or address manager. If someone else manages the network, ask them to fill in this section.</p>
-            <label>Reserved IPv4 address <input name="address" value="{{.Input.Address}}" maxlength="15" placeholder="192.0.2.20" spellcheck="false"></label>
+            <label>Reserved IPv4 address <input name="address" value="{{.Input.Address}}" maxlength="15" spellcheck="false"></label>
             <label class="dd-choice"><input type="checkbox" name="reserved" value="yes"{{if and (ne .Input.Mode "adopt") .Input.Reserved}} checked{{end}}> This address is set aside for Oikela and excluded from automatic assignment.</label>
             <details{{if or (not .Input.Subnet) (not .Input.Gateway)}} open{{end}}>
               <summary>Address range and gateway</summary>
@@ -181,8 +197,10 @@
 {{define "dd-home-header"}}
 <header class="dd-header">
   <div class="dd-header-inner">
-    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if ne .Status "ready"}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
+    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if and (ne .Status "ready") (ne .Status "attention") (ne .Status "checking")}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
     {{if eq .Status "ready"}}<span class="dd-badge">Protected &amp; ready</span>
+    {{else if eq .Status "attention"}}<span class="dd-header-status" role="status">Protection needs attention</span>
+    {{else if eq .Status "checking"}}<span class="dd-header-status" role="status">Checking protection</span>
     {{else if eq .Status "preparing"}}<span class="dd-header-status">Safe to close and resume anytime</span>
     {{else}}<span class="dd-header-status">Progress saves automatically</span>{{end}}
   </div>
@@ -344,6 +362,11 @@
 {{end}}
 
 
+{{define "backup-fields"}}
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="primary_storage" value="{{.Storage.ID}}">
+{{end}}
+
 {{define "home-storage"}}
 <!doctype html>
 <html lang="en">
@@ -365,81 +388,89 @@
         <p>Choose where your information lives and connect a backup destination before Oikela prepares your home.</p>
       </div>
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Storage.ID}}
+      <div class="dd-option"><h2>Storage for your home</h2>
+        <p>{{.Storage.FreeSpace}} · {{.Storage.ID}}</p>
+        <p>This is where your apps will keep their data. Your backup needs space of its own.</p>
+      </div>
+      {{else}}
+      <p>Oikela couldn’t confirm enough space for your home. Check your main storage and <a href="/setup/storage">try again</a>.</p>
+      {{end}}
+      {{if and .Backup (eq .Backup.Phase "verified")}}
+      <div class="dd-info"><h2>Backup destination verified</h2>
+        <p>Oikela saved a test file to <strong>{{.Backup.Destination}}</strong> and restored it successfully.</p>
+        <p>Your first household backup still needs to be created and checked during preparation. The test cannot tell whether both copies share the same equipment.</p>
+      </div>
+      {{else if and .Backup (eq .Backup.Phase "verifying")}}
+      <div class="dd-info"><h2>Finish checking your backup</h2>
+        <p>Reconnect <strong>{{.Backup.Destination}}</strong> and check its free space. Oikela will look for the previous test copy before trying again.</p>
+        {{if .Storage.ID}}
+        <form method="post" action="/setup/storage">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <button class="dd-button" name="action" value="retry-backup">Resume protection check</button>
+        </form>
+        {{end}}
+      </div>
+      {{else if .Storage.ID}}
+      <h2>Where should your backup go?</h2>
+      <p>Choose storage on separate equipment. Two copies on the same drive can disappear together, even if they have different names.</p>
+      {{if .Mounts}}
+      <p>Oikela found connected storage. It can’t tell whether it shares a physical drive with your home. If you’re unsure, check before continuing.</p>
       <form method="post" action="/setup/storage">
-        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        {{template "backup-fields" .}}
         <fieldset>
-          <legend>Primary storage</legend>
-          {{if .Storage.ID}}
-          <label class="dd-option dd-selected">
-            <span class="dd-choice"><input name="primary_storage" value="{{.Storage.ID}}" type="radio" checked required> Storage on your hardware</span>
-            <span>{{.Storage.FreeSpace}} · {{.Storage.ID}}</span>
-            <span>Oikela will check that this storage has enough room for your home.</span>
-          </label>
-          {{else}}
-          <p>Oikela could not find available storage in its approved scope. Check your hardware and try again.</p>
+          <legend>Choose connected storage</legend>
+          {{range .Mounts}}
+          <label class="dd-choice"><input type="radio" name="backup_mount" value="{{.Key}}" required> {{.Label}} · {{.Path}}</label>
           {{end}}
         </fieldset>
-        <fieldset>
-          <legend>Backup protection (required)</legend>
-          {{if and .Backup (eq .Backup.Phase "verified")}}
-            <div class="dd-info"><h2>Backup destination verified</h2><p>Oikela stored a verification file and restored its contents successfully. Your household data will be protected after your home is prepared and its first backup has been verified.</p></div>
-            <p>{{.Backup.Destination}}</p>
-          {{else}}
-            <div class="dd-option dd-selected"><h2>Connect an existing backup service</h2><p>Use a backup service you control. Oikela will save and restore a test copy before continuing. Ask the person who manages the service for the connection details below.</p></div>
-            {{if and .Backup (eq .Backup.Phase "verifying")}}
-            <p>Oikela saved an unfinished verification. It will check the recorded snapshot before retrying.</p>
-            {{else}}
-            {{if .Mounts}}
-            <details>
-              <summary>Use storage already attached to Oikela</summary>
-              <p>Oikela found these mounted filesystems. It will create an encrypted backup repository on your chosen storage and restore a test copy. Separate physical equipment has to be confirmed independently.</p>
-              <label>Backup storage <select name="backup_mount"><option value="">Choose storage</option>{{range .Mounts}}<option value="{{.Path}}">{{.Path}} · {{.Filesystem}}</option>{{end}}</select></label>
-              <label>Backup password <input name="mount_password" type="password" autocomplete="new-password"></label>
-              <label>Confirm backup password <input name="mount_password_confirm" type="password" autocomplete="new-password"></label>
-              <label class="dd-choice"><input type="checkbox" name="mount_password_saved" value="yes"> I have saved the backup password separately from this computer.</label>
-              <button class="dd-button" name="action" value="verify-mounted-backup" formnovalidate>Verify this storage</button>
-            </details>
-            {{end}}
-            <details open>
-              <summary>Advanced connection details (Kopia)</summary>
-              <label>Backup server address <input name="backup_url" type="url" {{with .Backup}}value="{{.Destination}}"{{end}} required></label>
+        <p>Oikela will create an encrypted backup folder on the selected storage and restore a test file. It won’t format the drive.</p>
+        <p>Choose a password of at least 16 characters to unlock the backup if you lose this computer. Save it somewhere else.</p>
+        <label>Backup password <input name="mount_password" type="password" autocomplete="new-password" minlength="16" required></label>
+        <label>Confirm backup password <input name="mount_password_confirm" type="password" autocomplete="new-password" required></label>
+        <label class="dd-choice"><input type="checkbox" name="mount_password_saved" value="yes" required> I saved the password separately.</label>
+        <button class="dd-button" name="action" value="verify-mounted-backup">Create backup folder and test restore</button>
+      </form>
+      {{else if .DiscoveryFailed}}
+      <p>Oikela couldn’t check for connected drives. Make sure the drive is available to Oikela and try again.</p>
+      {{else}}
+      <p>Oikela can’t see a usable backup drive yet. Connect a separate drive or network folder and make sure the Oikela controller can save files there. If the drive is plugged in but missing here, ask whoever set up your hardware to make it available to the Oikela controller.</p>
+      {{end}}
+      <p><a href="/setup/storage">Check for drives again</a></p>
+      <p>Protection is incomplete. Your home details are saved. You can close setup and come back here later.</p>
+      <details>
+        <summary>What can each kind of backup protect?</summary>
+        <ul>
+          <li>A separate internal drive can survive failure of the main drive. Losing the computer could take both copies.</li>
+          <li>An external drive or separate network device can survive losing the main computer. A fire or flood at home could still take both copies.</li>
+          <li>An off-site service can survive loss of your home. It may charge for storage or recovery and depends on the provider. Setup can connect to an existing Kopia service.</li>
+        </ul>
+      </details>
+      <details{{if eq .Action "verify-backup"}} open{{end}}>
+        <summary>Advanced · Connect an existing Kopia backup service</summary>
+        <p>Ask your service administrator for the address and backup account details. Oikela will save the connection details, write a test file and restore it.</p>
+        <form method="post" action="/setup/storage">
+          {{template "backup-fields" .}}
+              <label>Backup server address <input name="backup_url" type="url" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Destination}}"{{end}} required></label>
               <details><summary>Use a private server certificate</summary>
                 <p>Leave this blank to check the server’s certificate automatically. For a private certificate, use a fingerprint supplied by its administrator. If the server changes its certificate, backup will pause rather than silently trusting a different one.</p>
                 <label>Trusted certificate fingerprint <input name="backup_fingerprint" spellcheck="false"></label>
               </details>
               <div class="dd-pairs">
-                <label>Backup account name <input name="backup_username" {{with .Backup}}value="{{.Username}}"{{end}} required></label>
-                <label>Backup account device <input name="backup_hostname" {{with .Backup}}value="{{.Hostname}}"{{end}} required></label>
+                <label>Backup account name <input name="backup_username" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Username}}"{{end}} required></label>
+                <label>Backup account device <input name="backup_hostname" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Hostname}}"{{end}} required></label>
               </div>
               <label>Backup account password <input name="backup_password" type="password" required autocomplete="off"></label>
-            </details>
-            {{end}}
-            <p class="dd-helper">A copy on the same physical equipment does not protect against loss of that equipment. Choose an independent destination for the protection you need.</p>
-            <details>
-              <summary>Other places you will be able to keep a backup</summary>
-              <p>Additional connection methods depend on the storage already available to your controller.</p>
-              <ul>
-                <li><strong>Online backup:</strong> a separate off-site copy can survive loss of equipment or the home, subject to provider availability.</li>
-                <li><strong>Separate internal drive:</strong> can protect against a main drive failure, but not loss of the computer.</li>
-                <li><strong>External drive:</strong> can protect against loss of the main drive or computer; if kept at home, it may not survive theft, fire or flood.</li>
-                <li><strong>Network drive or NAS:</strong> can protect against loss of the main computer; same-location equipment may fail together in a disaster.</li>
-              </ul>
-              <p>Every option requires a verified backup and restore. A second copy elsewhere may be needed for whole-location loss. If the destination fails or is unavailable, new backups must be retried and checked.</p>
-            </details>
-          {{end}}
-        </fieldset>
-        <p class="dd-helper">You can choose optional household apps after setup is complete.</p>
-        <div class="dd-actions">
-          <a href="/setup/home">Back</a>
-          {{if and .Backup (eq .Backup.Phase "verified")}}
-            {{if eq .Home.Access "private"}}<a class="dd-button" href="/setup/prepare">Review your home</a>{{else}}<p>Remote access preparation is pending. <a href="/setup/home">Review access choices</a></p>{{end}}
-          {{else if and .Backup (eq .Backup.Phase "verifying")}}
-            <button class="dd-button" name="action" value="retry-backup">Resume protection check</button>
-          {{else if .Storage.ID}}
-            <button class="dd-button" name="action" value="verify-backup">Verify backup destination</button>
-          {{end}}
-        </div>
-      </form>
+          <button class="dd-button" name="action" value="verify-backup">Test backup service and restore</button>
+        </form>
+      </details>
+      {{end}}
+      <div class="dd-actions">
+        <a href="/setup/home">Back</a>
+        {{if and .Storage.ID .Backup (eq .Backup.Phase "verified")}}
+          {{if eq .Home.Access "private"}}<a class="dd-button" href="/setup/prepare">Review your home</a>{{else}}<p>Remote access preparation is pending. <a href="/setup/home">Review access choices</a></p>{{end}}
+        {{end}}
+      </div>
     </section>
   </main>
 </body>
@@ -644,14 +675,44 @@
   {{template "dd-home-header" .Header}}
   <main class="dd-main dd-setup">
     <section class="dd-panel">
-      <div class="dd-intro"><h1>Household protection</h1><p>Oikela backs up your photos, sign-in and home settings every day.</p></div>
+      <div class="dd-intro"><h1>Household protection</h1><p>Daily backup of sign-in and home settings{{if .Protection.IncludesPhotos}} and Photos{{end}}.</p></div>
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
-      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. Your last verified copy is still available. Oikela will try again at {{.Next}}.</p>{{end}}
-      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home. Photos may briefly pause.</p>{{end}}
-      <div class="dd-status-list"><div><span>Most recent verified backup</span><strong>{{.Verified}}</strong></div><div><span>Next automatic backup</span><span>{{.Next}}</span></div></div>
-      {{if eq .Protection.Status "interrupted"}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
+      {{if .Protection.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
+      {{if and (not .SaveFailed) (eq .Protection.Status "interrupted")}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else if not .PhotosUnavailable}}Retry when ready.{{end}}</p>{{end}}
+      {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time.{{end}}</p>{{end}}
+      {{with .Protection.Control}}{{if .Status}}
+        <h2>Photos availability</h2>
+        {{if eq .Status "unknown"}}<p role="alert">Could not confirm the Photos controls. Check your connection and reload this page.</p>
+        {{else}}
+          <form method="post" action="/home/photos/service">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <input type="hidden" name="server" value="{{.Server}}">
+            {{if eq .Status "stopped"}}
+              <p role="status">Photos is stopped by the owner. It will stay off across restarts. Combined backups cannot finish while Photos is off.</p>
+              <p>After starting Photos, open a photo to check your access. Then run a new backup.</p>
+              <input type="hidden" name="stop" value="{{.Stop}}">
+              <button class="dd-button" name="action" value="start">Start Photos</button>
+            {{else if and (eq .Status "offline") (ne $.Protection.Status "running")}}
+              <p role="alert">Photos is off. If a backup just ended, wait a moment and reload this page.</p>
+              <p>If Photos stays off and you want to restart it, first confirm the stop. This keeps Photos off for everyone until you choose Start Photos.</p>
+              <button class="dd-button dd-secondary" name="action" value="confirm-offline">Confirm stop</button>
+            {{else}}
+              {{if eq .Status "busy"}}<p role="status">Photos is paused. Wait for the backup to finish and reload this page.</p>{{end}}
+              {{if eq .Status "pending"}}<p role="alert">A stop was requested but is unconfirmed. Stop Photos again to finish.</p>{{end}}
+              <p>Stopping Photos affects everyone and interrupts combined backups. Photos will stay off until you start it again.</p>
+              <button class="dd-button dd-secondary" name="action" value="stop">Stop Photos</button>
+            {{end}}
+          </form>
+        {{end}}
+      {{end}}{{end}}
+      {{if and .Protection.IncludesPhotos .PhotosUnavailable}}<p role="status">You can still download the receipt for your last verified backup. Another backup that includes Photos can start after Photos is available again.</p>{{end}}
+      <p>Most recent verified backup</p>
+      <p><strong>{{.Protection.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
+      <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div>{{if not .SaveFailed}}<div><span>Next scheduled attempt</span><span>{{.Next}}</span></div>{{end}}</div>
+      <p>This checks the archive. It does not test signing in to restored apps.</p>
+      {{if and (eq .Protection.Status "interrupted") (not .Protection.DriveFull)}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
       <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
-      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
+      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if and (not .SaveFailed) (not .PhotosUnavailable) (ne .Protection.Status "running")}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
     </section>
   </main>
 </body>
@@ -674,12 +735,15 @@
   <main class="dd-main dd-setup">
     <section class="dd-panel">
       <div class="dd-intro"><h1>Photos</h1><p>Add a private photo library to {{.Header.Name}}.</p></div>
-      {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+      {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{with .Operation}}
         {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
         {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
       {{end}}
-      {{if and .Operation (eq .Operation.Status "ready")}}
+      {{if .ReviewExpired}}
+        <p>You can leave this page. Reviewing Photos again checks current progress without starting anything.</p>
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if .OwnerSession}}<a class="dd-button" href="/home/photos">Review Photos again</a>{{else}}<a class="dd-button" href="/auth/oidc">Sign in as owner</a>{{end}}</div>
+      {{else if and .Operation (eq .Operation.Status "ready")}}
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="{{.URL}}">Open Photos</a></div>
       {{else if and .Operation (eq .Operation.Status "running")}}
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a></div>

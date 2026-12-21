@@ -8,6 +8,22 @@ Use supported connectors, APIs or CLI throughout this project. Do not use a brow
 
 Demonstrate the household outcome, including failure and recovery. Preserve privacy, accessibility, control, safe defaults, independent recovery and exit. Distinguish simulations from real use. Keep detailed evidence in the PR or private records as appropriate.
 
+## Preserve work across runs
+
+An explicit pause or withdrawal overrides instructions to continue. Check current authority and the latest handoff before starting or resuming. A running goal grants no permission. If status is uncertain, reconcile it before making changes. Use one active assignment per writer unless parallel work is explicitly assigned.
+
+Before editing, verify the repository, base, destination visibility, effective author and committer identities, and an authorized way to save the work outside the workspace. Use an approved privacy-safe identity. Never change account privacy or invent attribution. Treat every branch in a public repository as public, including drafts. Use public task branches and draft PRs by default for Oikela work in progress. Check for private material before pushing. Engineering review can happen in public. Keep sensitive reports, personal data, secrets and private operational records out of public history. Use an approved private destination for work that cannot safely be shared.
+
+In the issue or PR, link the human request or summarize it with permission. Distinguish owner decisions, agent choices, AI contributions and actual human review. Show what failed, what changed and which checks passed on which revision. Label experiments and outstanding questions. Preserve the correction trail without publishing private conversations or claiming approvals that did not happen.
+
+At each completed unit, before changing assignments and before yielding, preserve pending work within scope. Check the outgoing files, history and metadata for private material. Verify the remote branch head against the full local commit ID, or verify an approved private archive by restoring a downloaded copy into an empty repository and matching the expected refs. A local commit, a successful upload or a lookup by hash alone is insufficient.
+
+Record the assignment, base, verified refs and full hashes, pending changes, checks and gaps, decisions, pause state and next action in the authorized handoff location. Keep private evidence separate. If preservation fails, stop taking new work, retain originals and report the gap. Never force, rewrite, delete or switch destinations as a workaround.
+
+On return, compare the handoff with actual branches, worktrees and open PRs. Resolve drift and unknown outcomes before retrying. Preservation does not authorize review acceptance, integration, deployment or release.
+
+## Communicate clearly
+
 Use plain American English. Lead with the result and any decision needed. Aim for under 200 words. Link evidence.
 
 You are permitted to have a personality. Humor does not require owner authorization. Sarcasm is a routine, reversible Class A activity. Read the room.

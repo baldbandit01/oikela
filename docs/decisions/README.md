@@ -11,9 +11,17 @@ approval source/date, validation and supersession.
 
 | Decision | Evidence / scope | Alternatives and implications |
 |---|---|---|
-| Bounded engineering delegation | [Accepted direction](adr-bounded-delegation.md), owner decision 2026-12-12 | Per-outcome A/B authority after qualification. Human Ready and paused dispatch remain in force. |
-| Minimum household ownership before household-scale Photo Import | [Accepted ADR](adr-minimum-household-ownership.md), direct Class C owner approval 2026-12-12; demonstration remains open in #70. | Adds a narrow continuous ownership gate before household-scale M5 qualification; preserves isolated importer experiments and full M4–M7 obligations. |
-| Private prereleases | [Accepted ADR](adr-private-prereleases.md), owner decision 2026-12-12. | Governance v4 supersedes automatic RC issuance with private alpha distribution. Stable publication retains individual approval. |
+| Bounded engineering delegation | [Accepted direction](adr-bounded-delegation.md), owner decision 2026-12-12; [standing A/B amendment](https://github.com/baldbandit01/oikela/issues/67#issuecomment-7900613236), 2026-12-20 | In-turn A/B selection is active under the owner mandate. Unattended dispatch and automatic Ready remain paused pending #58/#67 qualification and activation. |
+| [Individual ownership across households](adr-individual-sovereignty.md) | Class C, 2026-12-18 · F-PEOPLE, R-EXIT-001, R-PORTABILITY-001 | Membership changes leave personal ownership intact. |
+| [Identity independent of sign-in and placement](adr-identity-independence.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-PORTABILITY-001 | Verify sign-in bindings independently of person and placement. |
+| [Separate administration, access and delegated recovery](adr-separate-authority.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-SUCCESSION-001, N-SEC | Distinguish grants, assistance and succession. |
+| [Personal resources, sharing and copies](adr-personal-resource-lifecycle.md) | Class C, 2026-12-18 · F-APPS, F-PEOPLE, R-EXIT-001 | Separate removal, revocation, giving a copy, transfer and deletion. |
+| [Disclose application and storage trust](adr-integration-trust.md) | Class C, 2026-12-18 · F-APPS, N-SEC, R-SECRETS-001, R-EXIT-001 | Declare actual privacy, custody and recovery limits. |
+| [Recovery with current authorization](adr-recovery-authority.md) | Class C, 2026-12-18 · R-BACKUP-001, R-BACKUP-002, R-CONFIGREC-001, F-PEOPLE, N-SEC | Restrict uncertain grants when restoring prior state. |
+| [Replaceable infrastructure and application bindings](adr-integration-independence.md) | Class C, 2026-12-18 · R-PROVIDER-001, R-PORTABILITY-001, F-APPS, F-MANAGE | Keep intent independent of provider-specific bindings. |
+| [Versioned contracts for independent implementation](adr-versioned-contracts.md) | Class C, 2026-12-18 · F-APPS, F-MANAGE, R-CONFIGREC-001, R-UPGRADE-001, R-EXIT-001 | Version externally relied-on meanings and evidence separately from application builds. |
+| Minimum household ownership before household-scale Photo Import | [Accepted ADR](adr-minimum-household-ownership.md), direct Class C owner approval 2026-12-12 and installation-first qualification refinement approved 2026-12-16; demonstration remains open in #70. | Adds a narrow continuous ownership gate before household-scale M5 qualification; preserves isolated importer experiments and full M4–M7 obligations. |
+| Experimental distribution | [Accepted ADR](adr-private-prereleases.md), amended 2026-12-20. | Public v0.4.0 alpha delivery after qualification. Stable and Latest retain separate approval. |
 | Authorized project development | [Accepted ADR](adr-authorized-development.md), owner amendment effective 2026-12-12. | Retain external DCO certification and document assignment evidence for direct agent work. |
 | Core household readiness and onboarding refinement | [Accepted ADR](adr-onboarding-refinement.md); owner assignment and explicit confirmation 2026-12-09. | Supersedes Photos-required setup and public-domain-ownership implication, preserves security/protection and the five-stage design; provider strategies remain open. |
 | Fresh upstream image provisioning | [Fresh-image ADR](adr-fresh-image-infrastructure-provisioning.md); direct owner statement in *Codex Governance Advice*, 2026-12-01 (purposefully create both VM/LXC from scratch, latest upstream rather than outdated templates). | Reject persistent preconfigured templates and clone shortcuts. Verified upstream caches/archives are not golden templates. Historical template experiments remain evidence only. |
@@ -22,7 +30,12 @@ approval source/date, validation and supersession.
 | Disposable imports | [Control-plane decisions](../control-plane-design.md#run-imports-in-disposable-workers). | Don't embed import parsing in controller or couple worker runtime to Go; persist reports/checkpoints outside disposable worker, protect source and controller responsiveness. |
 | Target-local confirmed management rollback | [Control-plane decisions](../control-plane-design.md#require-target-side-rollback-for-management-changes). | Reject controller-dependent rollback or atomic apply alone; independent rollback survives path loss, verify fresh intended access, no fixed 60-second requirement. |
 | Seamless controller enrollment | [Approved installer milestone](../controller-bootstrap.md#approved-installer-milestone-complete-single-command-enrollment); owner-approved controller enrollment milestone. | Reject manual multi-step orchestration as normal experience; dynamic publisher/latest discovery resolves exact artifact, support staged offline recovery; human review of actual change. |
+| Storage and protection | [Accepted outcomes](adr-storage-protection.md), owner approval 2026-12-13 Mountain. | Requires verified protection off the primary pool and enforced core reserves. Placement, mechanisms and numeric targets remain open. |
+| Photos owner stop | [Accepted ADR](adr-photos-owner-stop.md), owner approval 2026-12-13. | A durable owner stop overrides backup recovery until the owner explicitly starts Photos. |
 | Resident state and independent recovery | [Resident state ADR](adr-resident-state-and-recovery.md), owner approval 2026-12-04. | Local transactional authority, versioned configuration export, optional Git history backup. |
+| Ownership without a required operator | [Household independence](adr-household-independence.md), owner direction 2026-12-17 | Delegate routine work while preserving recovery and exit even if the operator disappears. No hosting business required. |
+| Installation workstation independence — The Lake Test | [Binding owner decision](adr-lake-test.md), 2026-12-12. | Disposable installation client even during enrollment; guided private HTTPS, authorized private remote access, ordinary phone administration, server-owned continuation and independent loopback rescue across every provider. |
+| Routine operation — The Six-Month Test | [Owner-directed outcome](adr-six-month-test.md), 2026-12-17 | Observe actual effort and protection for both owner profiles. Protocol proposed, evidence open and separate from #70. |
 | Administrator SSO and independent recovery | [Administrator access ADR](adr-administrator-access-and-recovery.md), owner approval 2026-12-04. | An administrator can link SSO to an Oikela account and retain a separate local recovery login. |
 | Operator review of managed drift | [Original discovery §19](../../brand/reference/Product-discovery-draft-original.md#19-managed-state-customization-and-drift), [reference architecture](../architecture.md#household-rollout), and owner confirmation 2026-12-04. | M3 shows changes to managed settings and offers explicit adopt, restore, or detach. Preserve unknown configuration and leave the workload intact on detach. |
 | Provider credential boundaries | [Provider credential ADR](adr-provider-credential-boundaries.md), owner approval 2026-12-04. | Separate inspection and workload identities, end enrollment authority at enrollment completion, recover credentials independently. |
@@ -70,9 +83,21 @@ See [roadmap](../roadmap.md#explicitly-later--candidate-work).
 
 ## Architectural questions for owner review
 
+The [Lake Test](adr-lake-test.md) is binding across enrollment, management and
+all providers. Separate private HTTPS with narrow management routes and
+independent loopback rescue is accepted. Choose installer reachability separately from household access
+after setup. Keep administration private by default. Remaining decisions concern
+bootstrap trust, pre-controller state and server/private-connectivity authority;
+do not seek reapproval of the accepted direction.
+
 The [household addressing and trusted HTTPS comparison](adr-household-addressing-candidates.md)
 records candidate strategies and the recommended incremental qualification
 path for Q5; provider selection remains open.
+
+The [durable management investigation and executable experiment](https://github.com/baldbandit01/oikela/pull/89)
+addresses the installer/workstation dependency across Q3, Q5 and Q8. The
+implementation is isolated on a research branch. The exact trust and
+provider contracts remain open.
 
 | ID / Priority | Question | Recommendation or alternatives; consequences |
 |---|---|---|

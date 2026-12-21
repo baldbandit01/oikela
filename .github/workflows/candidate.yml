@@ -31,6 +31,8 @@ on:
       - 'tests/windows-candidate.ps1'
       - 'docs/installation-experience.md'
       - 'docs/prerelease.md'
+      - 'docs/prerelease-details.md'
+      - 'CHANGELOG.md'
   push:
     branches: [main]
     paths: *inputs
@@ -39,7 +41,7 @@ permissions:
   pull-requests: read
   actions: read
 concurrency:
-  group: candidate-${{ github.event_name == 'pull_request' && github.ref || 'private-main' }}
+  group: candidate-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   source:
@@ -51,6 +53,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       mode: ${{ steps.version.outputs.mode }}
+      notes_base: ${{ steps.version.outputs.notes_base }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -60,6 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
+          OIKELA_PUBLIC_ALPHA: ${{ vars.OIKELA_PUBLIC_ALPHA }}
           CRON: ${{ github.event.schedule }}
         run: python3 -I .github/scripts/prerelease.py plan
 
@@ -67,6 +71,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.mode == 'build' || needs.plan.outputs.mode == 'test'
     env:
+      NOTES_BASE: ${{ needs.plan.outputs.notes_base }}
       VERSION: ${{ needs.plan.outputs.version }}
     outputs:
       manifest: ${{ steps.build.outputs.manifest }}
@@ -77,12 +82,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: bash tests/cloud-development.sh setup
       - run: bash tests/extended-fixtures.sh
       - name: Rehearse stable upgrades and rollback
         run: bash tests/cloud-development.sh qualify
       - id: build
-        name: Build and verify private candidate
+        name: Build and verify candidate
         run: |
           bash tests/candidate.sh "$RUNNER_TEMP/kit" "$VERSION"
           echo "manifest=$(sha256sum "$RUNNER_TEMP/kit/SHA256SUMS" | cut -d " " -f1)" >> "$GITHUB_OUTPUT"
@@ -139,12 +145,17 @@ jobs:
           test "$(./oikela-linux-amd64 resident --state "$RUNNER_TEMP/state" version)" = "$VERSION"
 
   publish:
-    if: needs.plan.outputs.mode == 'build' && github.repository == 'baldbandit01/oikela' && github.ref == 'refs/heads/main' && github.event.repository.private && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    if: >-
+      needs.plan.outputs.mode == 'build' && vars.OIKELA_PUBLIC_ALPHA == 'v0.4.0-alpha' &&
+      github.repository == 'baldbandit01/oikela' && github.repository_id == '1473505382' &&
+      github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    environment: public-alpha
     needs: [source, plan, qualify, windows, workstation]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
       actions: read
       pull-requests: read
     steps:
@@ -157,9 +168,20 @@ jobs:
           artifact-ids: ${{ needs.qualify.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/kit
+      - name: Obtain a repository-only publisher token
+        id: publisher
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ALPHA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ALPHA_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-actions: read
+          permission-pull-requests: read
       - name: Publish qualified bytes without Latest
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          NOTES_BASE: ${{ needs.plan.outputs.notes_base }}
+          OIKELA_PUBLIC_ALPHA: ${{ vars.OIKELA_PUBLIC_ALPHA }}
           VERSION: ${{ needs.plan.outputs.version }}
           BEFORE: ${{ github.event.before }}
           MANIFEST: ${{ needs.qualify.outputs.manifest }}
@@ -174,14 +196,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Exercise authenticated bootstrap with read-only access
+      - name: Verify the inventory and anonymous Linux downloads
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
           EXPECTED: ${{ needs.plan.outputs.mode == 'retry' && 'retry' || needs.qualify.outputs.manifest }}
         run: |
           python3 -I .github/scripts/prerelease.py retrieve "$VERSION" "$EXPECTED"
-          bash bootstrap/select.sh "v$VERSION" --verify-only
+          OIKELA_PUBLIC=1 bash bootstrap/select.sh "v$VERSION" --verify-only
           python3 -I .github/scripts/verify_setup.py
   retrieve-windows:
     needs: [retrieve, plan]
@@ -199,7 +221,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          ./bootstrap/select.ps1 -Channel "v$env:VERSION" -VerifyOnly
+          ./bootstrap/select.ps1 -Public -Channel "v$env:VERSION" -VerifyOnly
           python -I .github/scripts/verify_setup.py
           if ($LASTEXITCODE) { throw 'Published setup retrieval failed' }
   delivered:
@@ -209,4 +231,19 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
-      - run: echo 'Verified both workstation paths.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Record verified public delivery
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: echo "Verified public Windows and Linux downloads for [v$VERSION](https://github.com/baldbandit01/oikela/releases/tag/v$VERSION)." >> "$GITHUB_STEP_SUMMARY"
+  delivery-check:
+    needs: [plan, delivered]
+    if: >-
+      !cancelled() && (needs.plan.outputs.mode == 'build' || needs.plan.outputs.mode == 'retry') &&
+      needs.delivered.result != 'success'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Flag incomplete delivery
+        run: |
+          echo "::error::Alpha delivery incomplete. Check qualification, tag protection and both public downloads before retrying."
+          exit 1

@@ -40,6 +40,49 @@ retain failures. Current blockers include trusted independent management,
 member lifecycle and complete replacement recovery; repository checks cannot
 substitute for this journey.
 
+## Installation-first run and lab boundaries
+
+The first live work in the existing #70 assignment exercises ordinary household
+installation using the distributed, verified Linux AMD64 kit. Use one
+management workstation and two independent nested Proxmox hosts on an isolated
+development network. Verify the actual allocation and unique host identities.
+Start on the first host and reserve the second as a clean replacement. Record
+the exact kit digest and provider preparation before the first run, including
+network, addressing, DNS, routing, trust, storage and backup dependencies. Report
+lab allocation and measured workload needs separately. This profile starts with
+Proxmox installed. Physical platform and intended-household evaluation remain
+in [#13](https://github.com/baldbandit01/oikela/issues/13) and #52.
+
+Before live work, verify the named allocation, allowed operations, interruption
+window, independent backup destination, recovery custody and cleanup under
+existing grants. Keep sensitive lab details and raw evidence in the private
+handoff and run record. Limit work to allocated resources. Preserve the physical
+host, source template, production and unrelated machines. The engineering
+connection must stay out of the household access path.
+
+Complete Establish and Return before Share. Run the first attempt with ordinary
+device trust. At the first failure, capture expected and observed behavior,
+evidence and every intervention. Stop the affected run, fix in scope, add
+regression coverage and rerun from a clean baseline as appropriate. Keep
+engineering-assisted comparisons distinct in the evidence and flag dependencies
+on the setup workstation separately against
+[The Lake Test](https://github.com/baldbandit01/oikela/issues/88). Parallel
+recovery work under the existing assignment can continue when it does not delay
+installation.
+
+Take the source nested host offline intact within the authorized interruption
+window. Restore on the second host from the verified post-revocation backup.
+The backup must be encrypted and off the primary physical pool under
+[#61](decisions/adr-storage-protection.md), with recovery material independently
+accessible. Confirm working owner access and application reads alongside the
+three denial checks. Keep the evidence bounded to the nested rehearsal.
+
+After the first attempt, report the last verified step, the first failure or next
+untested step, assistance, proposed fix and impact on the December 31, 2026
+Mountain time target in one private checkpoint. Keep #70 open until the
+continuous journey passes on one candidate and #35, #38 and #43 are satisfied.
+Keep bulk import, real libraries and discretionary Photos work outside this run.
+
 ## Older-backup safety review
 
 The handoff also proposes restoring a backup captured before revocation when

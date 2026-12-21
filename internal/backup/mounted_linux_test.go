@@ -126,3 +126,119 @@ func TestMountedBackupLifecycle(t *testing.T) {
 		t.Fatal("backup repository appeared on the system disk")
 	}
 }
+
+func TestMountedSetupCapacityAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	mount, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mount.Close()
+	fd := int(mount.Fd())
+	if _, err := mountStats(fd); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mountStats(-1); err == nil {
+		t.Fatal("unavailable storage returned capacity")
+	}
+	const name = "oikela-backup-test"
+	available := unix.Statfs_t{Bsize: 4096, Blocks: 100, Bfree: 50, Bavail: 25, Files: 100, Ffree: 10}
+	for test, change := range map[string]func(*unix.Statfs_t){
+		"reserved blocks only":                    func(s *unix.Statfs_t) { s.Bavail = 0 },
+		"no available entries":                    func(s *unix.Statfs_t) { s.Ffree = 0 },
+		"no room for marker":                      func(s *unix.Statfs_t) { s.Ffree = 1 },
+		"missing block size":                      func(s *unix.Statfs_t) { s.Bsize = 0 },
+		"impossible free space":                   func(s *unix.Statfs_t) { s.Bfree = s.Blocks + 1 },
+		"negative available reported as unsigned": func(s *unix.Statfs_t) { s.Bavail = ^uint64(0) },
+		"unknown size":                            func(s *unix.Statfs_t) { s.Blocks = 0 },
+	} {
+		t.Run(test, func(t *testing.T) {
+			stats := available
+			change(&stats)
+			if created, err := createBackupDirectory(fd, name, stats); created || err == nil || !strings.Contains(err.Error(), "try again") {
+				t.Fatalf("unexpected result %v %v", created, err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+				t.Fatal("capacity denial left a folder behind")
+			}
+		})
+	}
+	available.Files, available.Ffree = 0, 0 // File counts unavailable on some mounts.
+	if created, err := createBackupDirectory(fd, name, available); !created || err != nil {
+		t.Fatalf("retry failed %v", err)
+	}
+	if created, err := createBackupDirectory(fd, name, available); created || err != nil {
+		t.Fatal("existing folder treated as newly owned")
+	}
+}
+
+func TestMountedSetupRefusesUnavailableDestination(t *testing.T) {
+	path := t.TempDir()
+	absent := MountedDestination{Path: path, Device: "8:3", Filesystem: "ext4", Source: "/dev/fixture", Root: "/"}
+	if err := CheckMountedSpace(absent); err == nil {
+		t.Fatal("checked capacity on underlying directory")
+	}
+	if err := PrepareMountedRepository(Binding{Mount: &absent, RepositoryID: "0123456789abcdef01234567"}); err == nil {
+		t.Fatal("created a repository outside a reviewed mount")
+	}
+	if entries, err := os.ReadDir(path); err != nil || len(entries) != 0 {
+		t.Fatal("changed the underlying directory")
+	}
+}
+
+// Run genuine Kopia commands against a private temporary directory. Only the
+// full filesystem report is synthetic. No loop device or actual disk filling.
+func TestFullDriveReconcilesCommittedCapture(t *testing.T) {
+	binary := os.Getenv("OIKELA_TEST_KOPIA")
+	if binary == "" {
+		t.Skip("requires the pinned Kopia fixture")
+	}
+	if !digestMatches(binary, binaryDigest) {
+		t.Fatal("unexpected Kopia fixture")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	c, err := NewClient(binary, t.TempDir(), Binding{Password: "synthetic-local-repository"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.repository, err = os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.InitializeMounted(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const id = "0123456789abcdef01234567"
+	const series = "fedcba9876543210fedcba98"
+	const archive = "household fixture"
+	produced, verified, checks := 0, 0, 0
+	produce := func(w io.Writer) error { produced++; _, err := io.WriteString(w, archive); return err }
+	verify := func(r io.Reader) error {
+		verified++
+		b, err := io.ReadAll(r)
+		if err == nil && string(b) != archive {
+			t.Error("unexpected household data")
+		}
+		return err
+	}
+	full := func(f *os.File) error {
+		checks++
+		if f != c.repository {
+			t.Error("checked a different filesystem")
+		}
+		return checkWriteCapacity(unix.Statfs_t{Bsize: 4096, Blocks: 100, Bfree: 5, Bavail: 0})
+	}
+	if receipt, err := c.capture(ctx, id, series, produce, verify, full); err != ErrDestinationFull || receipt != (Receipt{}) || checks != 1 || produced != 0 || verified != 0 {
+		t.Fatalf("full drive did not stop new capture: %v", err)
+	}
+	first, err := c.Capture(ctx, id, series, produce, verify)
+	if err != nil || first.SnapshotID == "" || produced != 1 || verified != 1 {
+		t.Fatalf("retry: %v", err)
+	}
+	again, err := c.capture(ctx, id, series, produce, verify, full)
+	if err != nil || again != first || checks != 1 || produced != 1 || verified != 2 {
+		t.Fatalf("reconciliation: %v", err)
+	}
+}

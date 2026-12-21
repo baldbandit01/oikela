@@ -37,11 +37,25 @@ class Policy(unittest.TestCase):
         with self.assertRaises(SystemExit):
             rc.notes("0.4.0")
 
-    def test_private_main_only(self):
+    def test_reserved_draft(self):
+        previous = ["v0.4.0-alpha.2"]
+        self.assertEqual(rc.allocate(previous, []), "v0.4.0-alpha.4")
+        old = dict(tag_name=rc.RESERVED, draft=True, prerelease=True, id=480250566,
+                   target_commitish="c4d99a41b24275d1fa109405b5ce77ac5a8261c0", assets=[], body="")
+        for tags, releases in ((previous, [old]), ([rc.RESERVED], []), ([], [old, old])):
+            with self.assertRaises(SystemExit):
+                rc.allocate(tags, releases)
+        with patch.object(rc, "draft_fingerprint", return_value=
+                          "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273"):
+            self.assertEqual(rc.allocate(previous, [old]), "v0.4.0-alpha.4")
+            with self.assertRaises(SystemExit):
+                rc.allocate(previous, [old, dict(old, tag_name="v0.4.0-alpha.4", target_commitish="wrong")])
+
+    def test_main_only_and_disabled_by_default(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
-                        GITHUB_REF="refs/heads/main"), patch.object(rc, "RUN", "1"), patch.object(
+                        GITHUB_REF="refs/heads/main", OIKELA_PUBLIC_ALPHA=""), patch.object(rc, "RUN", "1"), patch.object(
                             rc, "SHA", "a"*40), patch.object(rc, "api", return_value={"visibility":"public"}):
-            with self.assertRaisesRegex(SystemExit, "Private"):
+            with self.assertRaisesRegex(SystemExit, "disabled"):
                 rc.guard()
             os.environ["GITHUB_REF"] = "refs/heads/other"
             with self.assertRaisesRegex(SystemExit, "integrated"):
@@ -148,22 +162,22 @@ esac
                 patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}), \
                 patch.object(rc, "changes", return_value=["go.sum"]) as diff, \
                 patch.dict(os.environ, GITHUB_EVENT_NAME="push"):
-            self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1"))
+            self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", ""))
             with patch.dict(os.environ, BEFORE="b"*40):
                 diff.side_effect = [["bootstrap/select.sh"], []]
-                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1"))
+                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", ""))
                 diff.side_effect = None
             os.environ["GITHUB_EVENT_NAME"] = "schedule"
-            self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.1"))
+            self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.1", "a"*40))
             diff.assert_called_with("a"*40)
             releases.append(dict(historical, tag_name="v0.4.0-alpha.1"))
             done.return_value = False
-            self.assertEqual(rc.decision(), ("retry", "0.4.0-alpha.1"))
+            self.assertEqual(rc.decision(), ("retry", "0.4.0-alpha.1", ""))
             done.return_value = True
             diff.return_value = []
             for event in ("schedule", "push", "workflow_dispatch"):
                 os.environ["GITHUB_EVENT_NAME"] = event
-                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1") if event == "push" else ("skip", ""))
+                self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", "") if event == "push" else ("skip", "", ""))
 
     def test_success_without_both_downloads_is_not_a_receipt(self):
         release = dict(tag_name="v0.4.0-alpha.1", body="<!-- oikela-run 123 -->",
@@ -213,10 +227,14 @@ esac
             state[0]["assets"].append(dict(name=path.name, digest="sha256:hash", state="uploaded"))
 
         with patch.object(rc, "api", side_effect=api), patch.object(rc, "guard"), \
-                patch.object(rc, "decision", return_value=("build", version)) as plan, \
+                patch.object(rc, "public_alpha", return_value=True), patch.dict(os.environ, NOTES_BASE=sha), \
+                patch.object(rc, "decision", return_value=("build", version, sha)) as plan, \
                 patch.object(rc, "pages", return_value=state), patch.object(rc, "SHA", sha), \
                 patch.object(rc, "RUN", "1"), patch.object(rc, "upload", side_effect=upload), \
+                patch.object(rc, "notes", return_value="Original notes"), \
                 patch.object(rc, "inspect", return_value={"SHA256SUMS":"hash", "kit":"hash"}):
+            with patch.dict(os.environ, NOTES_BASE="b"*40), self.assertRaisesRegex(SystemExit, "Plan changed"):
+                rc.publish(ROOT, version, "hash")
             with self.assertRaises(SystemExit):
                 rc.publish(ROOT, version, "wrong")
             self.assertEqual(writes, [])
@@ -230,7 +248,7 @@ esac
             rc.publish(ROOT, version, "hash")
             self.assertFalse(state[0]["draft"])
             self.assertEqual(state[0]["tag_name"], tag)
-            plan.return_value = ("skip", "")
+            plan.return_value = ("skip", "", "")
             with self.assertRaises(SystemExit):
                 rc.publish(ROOT, version, "hash")
             self.assertEqual(len(writes), 2)
@@ -238,39 +256,124 @@ esac
 
     def test_public_qualification_and_failed_gates(self):
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, GITHUB_EVENT_NAME="push",
-                GITHUB_REPOSITORY=rc.REPO, GITHUB_OUTPUT=work+"/out"), \
+                GITHUB_REPOSITORY=rc.REPO, GITHUB_OUTPUT=work+"/out", OIKELA_PUBLIC_ALPHA=""), \
                 patch.object(rc, "api", return_value={"visibility":"public"}):
             rc.plan()
             self.assertIn("mode=test", Path(work, "out").read_text())
         workflow = (ROOT/".github/workflows/candidate.yml").read_text()
         self.assertIn("needs: [source, plan, qualify, windows, workstation]", workflow)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
-        self.assertEqual(workflow.count("contents: write"), 1)
+        self.assertNotIn("\n      contents: write", workflow)
+        self.assertEqual(workflow.count("permission-contents: write"), 1)
+        self.assertEqual(workflow.count("secrets.ALPHA_APP_PRIVATE_KEY"), 1)
+        publisher = workflow.split("\n  publish:\n")[1].split("\n  retrieve:\n")[0]
+        for gate in ("environment: public-alpha", "github.ref == 'refs/heads/main'",
+                     "github.repository_id == '1473505382'", "github.event.repository.visibility == 'public'",
+                     "vars.OIKELA_PUBLIC_ALPHA == 'v0.4.0-alpha'", "secrets.ALPHA_APP_PRIVATE_KEY",
+                     "GH_TOKEN: ${{ steps.publisher.outputs.token }}"):
+            self.assertIn(gate, publisher)
+        self.assertIn("OIKELA_PUBLIC=1 bash bootstrap/select.sh", workflow)
+        self.assertIn("select.ps1 -Public", workflow)
+        self.assertIn("needs.delivered.result != 'success'", workflow)
+
+    def test_public_alpha_requires_explicit_line_and_exact_repository(self):
+        repo = dict(full_name=rc.REPO, id=rc.REPO_ID, visibility="public", default_branch="main")
+        line = "v0.4.0-alpha"
+        for event, name, ref, switch, metadata, allowed in [
+                ("push", rc.REPO, "main", line, repo, True),
+                ("workflow_dispatch", rc.REPO, "main", line, repo, True),
+                ("schedule", rc.REPO, "main", line, repo, True),
+                ("push", rc.REPO, "main", "", repo, False),
+                ("push", rc.REPO, "main", "v0.4.0", repo, False),
+                ("push", rc.REPO, "main", line, dict(repo, visibility="private"), False),
+                ("push", rc.REPO, "main", line, dict(repo, id=1), False),
+                ("push", rc.REPO, "main", line, dict(repo, default_branch="other"), False),
+                ("push", rc.REPO, "main", line, dict(repo, full_name="other/oikela"), False),
+                ("workflow_dispatch", rc.REPO, "other", line, repo, False),
+                ("pull_request", rc.REPO, "main", line, repo, False),
+                ("pull_request_target", rc.REPO, "main", line, repo, False),
+                ("push", "fixture/fork", "main", line, repo, False)]:
+            with (self.subTest(event=event, name=name, ref=ref, switch=switch, metadata=metadata),
+                    tempfile.TemporaryDirectory() as work,
+                    patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=name,
+                               GITHUB_REF="refs/heads/"+ref, OIKELA_PUBLIC_ALPHA=switch,
+                               GITHUB_OUTPUT=work+"/out", CRON="test"),
+                    patch.object(rc, "scheduled", return_value=True),
+                    patch.object(rc, "decision", return_value=("build", "0.4.0-alpha.5", "a"*40)) as decision,
+                    patch.object(rc, "api", return_value=metadata)):
+                rc.plan()
+                self.assertEqual(decision.call_count, int(allowed))
+                self.assertEqual(Path(work, "out").read_text().splitlines(),
+                                 ["notes_base="+"a"*40, "mode=build", "version=0.4.0-alpha.5"] if allowed else
+                                 ["mode=test", "version=0.4.0-alpha.1"])
+
+    def test_guard_requires_current_merged_revision(self):
+        sha = "a"*40
+        repo = dict(full_name=rc.REPO, id=rc.REPO_ID, visibility="public", default_branch="main")
+        with (patch.dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY=rc.REPO,
+                         GITHUB_REF="refs/heads/main", OIKELA_PUBLIC_ALPHA="v0.4.0-alpha"),
+              patch.object(rc, "SHA", sha), patch.object(rc, "RUN", "42"),
+              patch.object(rc, "api") as api, patch.object(rc, "pages") as prs):
+            api.side_effect = [repo, {"object": {"sha": "b"*40}}]
+            with self.assertRaisesRegex(SystemExit, "Main changed"):
+                rc.guard()
+            prs.assert_not_called()
+            for merged in (False, True):
+                api.side_effect = [repo, {"object": {"sha": sha}}]
+                prs.return_value = [dict(merged_at=merged, merge_commit_sha=sha, base={"ref":"main"})]
+                if merged:
+                    rc.guard()
+                else:
+                    with self.assertRaisesRegex(SystemExit, "merged main PR"):
+                        rc.guard()
 
     def test_setup_executable_verified_before_execution(self):
         verifier = script("verify_setup")
         payload = b"fixture executable"
+        name = "Oikela-Setup.exe" if os.name == "nt" else "oikela-setup-linux-amd64"
         release = dict(tag_name="v0.4.0-alpha.2", draft=False, prerelease=True,
-                       immutable=True, published_at="today", assets=[dict(
-                           name="oikela-setup-linux-amd64", state="uploaded",
-                           digest="sha256:"+hashlib.sha256(payload).hexdigest())])
-        for damaged in (False, True):
-            with tempfile.TemporaryDirectory() as temp:
+                       immutable=True, target_commitish="a"*40, published_at="today", assets=[dict(
+                           name=name, state="uploaded", digest="sha256:"+hashlib.sha256(payload).hexdigest())])
+        for failure in ("digest mismatch", "different release", None):
+            with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, GH_TOKEN="fixture"):
                 dest = Path(temp)/"setup"
                 calls = []
+
                 def run(args, **kwargs):
                     calls.append(args)
-                    if args[0] == "gh":
-                        (dest/"oikela-setup-linux-amd64").write_bytes(b"bad" if damaged else payload)
-                with patch.object(subprocess, "check_output", return_value=json.dumps(release).encode()), \
-                        patch.object(subprocess, "run", side_effect=run):
-                    if damaged:
-                        with self.assertRaisesRegex(SystemExit, "digest mismatch"):
+                    if args[0] == "curl":
+                        self.assertTrue(args[-1].endswith("/releases/download/v0.4.0-alpha.2/"+name))
+                        (dest/name).write_bytes(b"bad" if failure == "digest mismatch" else payload)
+                    else:
+                        self.assertNotIn("GH_TOKEN", kwargs["env"])
+                        self.assertEqual(args[1:], ["-public", "-channel", "experimental", "-verify-only"])
+                        revision = "b"*40 if failure else "a"*40
+                        return subprocess.CompletedProcess(args, 0, f"Selected v0.4.0-alpha.2 (commit {revision}).")
+
+                with (patch.object(subprocess, "check_output", return_value=json.dumps(release).encode()),
+                      patch.object(subprocess, "run", side_effect=run)):
+                    if failure:
+                        with self.assertRaisesRegex(SystemExit, failure):
                             verifier.verify("0.4.0-alpha.2", dest)
-                        self.assertEqual(len(calls), 1)
                     else:
                         verifier.verify("0.4.0-alpha.2", dest)
-                        self.assertEqual(calls[-1][1:], ["-channel", "v0.4.0-alpha.2", "-verify-only"])
+                    self.assertEqual(len(calls), 1 if failure == "digest mismatch" else 2)
+
+    def test_release_notes_include_only_unshipped_household_changes(self):
+        with (tempfile.TemporaryDirectory() as temp, patch.object(rc, "ROOT", Path(temp)),
+              patch.dict(os.environ, NOTES_BASE="a"*40),
+              patch.object(subprocess, "check_output") as previous):
+            (rc.ROOT/".github").mkdir()
+            (rc.ROOT/".github/alpha.md").write_text("# v@VERSION@\n@CHANGES@")
+            old = "# Changes\n### For households\n- Earlier fix\n### Other changes\n- Internal"
+            previous.return_value = old.encode()
+            current = rc.ROOT/"CHANGELOG.md"
+            current.write_text(old)
+            with self.assertRaisesRegex(SystemExit, "new household"):
+                rc.notes("0.4.0-alpha.5")
+            current.write_text(old.replace("- Earlier", "- New fix\n- Earlier"))
+            self.assertEqual(rc.notes("0.4.0-alpha.5"), "# v0.4.0-alpha.5\n- New fix")
+            previous.assert_called_with(["git", "show", "a"*40+":CHANGELOG.md"], cwd=rc.ROOT)
 
     def test_download_bound_to_qualification(self):
         version = "0.4.0-alpha.1"

@@ -9,6 +9,9 @@ preserves exact requirements, rationale and open questions (§9, §11, §24–26
 - It just works. Routine technical complexity is the platform's responsibility.
 - It is protected. Protection is integral to managed production readiness.
 - It is yours. Users can inspect, modify, extend, export, migrate, detach and leave.
+- Personal ownership survives changes of login, operator and household.
+  Membership, custody and administration alone confer no personal rights.
+  See the [Class C decisions](product-specification.md#appendix-i--individual-ownership-and-contracts).
 - Free means free. Safe ownership capabilities must remain available without a paid tier.
 - No economic lock-in. Hosted offerings must preserve self-managed viability and exit.
 - Ownership must not require vigilance. Automate safe maintenance and recovery.
@@ -20,7 +23,7 @@ preserves exact requirements, rationale and open questions (§9, §11, §24–26
 | Requirement | Status and outcome |
 |---|---|
 | R-DOMAIN-001, R-DNS-001 | Required stable namespace and managed DNS for production. The [approved clarification](product-specification.md#r-domain-001--domain-required) allows private access without household ownership of a public domain. |
-| R-BACKUP-001, R-BACKUP-002 | Minimum backup required for production; actively operate, validate and verify recovery. |
+| R-BACKUP-001, R-BACKUP-002 | Require [independent protection off the primary pool](decisions/adr-storage-protection.md) for production. Actively operate, validate and verify recovery. |
 | R-SECRETS-001, R-UPGRADE-001 | Non-negotiable built-in secrets management and tested upstream promotion. |
 | R-NONTECH-001 | Non-negotiable nontechnical normal operation. |
 | R-CONFIGREC-001, R-REMOTE-001 | Decided capabilities: recover managed configuration independently; prove end-to-end remote access. |

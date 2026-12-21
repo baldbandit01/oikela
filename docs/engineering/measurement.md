@@ -1,5 +1,98 @@
 # Engineering measurement and metric dictionary
 
+## Public projection pilot (December 2026)
+
+The owner approved sanitized telemetry in the existing public Oikela repository
+under [#69](https://github.com/baldbandit01/oikela/issues/69). The historical
+private retained-store description below records the earlier pilot; its writer
+still refuses public repositories. Do not send its raw batches to the public
+data ref.
+
+[`public_evidence.py`](../../engineering/public_evidence.py) is a separate,
+read-only version 1 projection. It pins repository ID `1473505382`, rejects a
+fork or private destination, checks public issue/PR numbers and revision IDs
+through the pinned repository API, and constructs a record only from fixed
+fields. Private details, source IDs and proof are discarded. Unknown, mixed-scope
+and malformed input fail the entire replay. The fixed record has UTC event and
+observation times, cohort/event/result codes, public references, a bounded count
+and an explicit unknown duration. Identical projected rows deduplicate
+deterministically. This deliberately does not count multiple indistinguishable
+private attempts as separate public events. A later persistence unit must define
+stable public identities before making per-attempt or completeness claims.
+
+To rehearse from a **locally held** private JSONL export:
+
+```sh
+python3 -m engineering.public_evidence --repository baldbandit01/oikela \
+  --input /private/pilot/events.jsonl --output /private/pilot/public-preview.jsonl
+```
+
+The command only reads the GitHub API. Inspect the new preview before sharing;
+the output is local and no Git ref is changed. Inputs containing historical
+fixture/import events fail closed. Replay only a separately selected, verified
+`github_rest` cohort, and record coverage gaps. The event schema and source
+identifier format must match its event kind and public references before any projection;
+the only silently excluded capture
+row is the recognized private open-work snapshot. Timestamps are bounded UTC
+with canonical whole-second or microsecond serialization. A `success` result
+describes only the observed checks in that source event, not the required set,
+first-pass CI or a complete run. The public projection grants no
+authorization, locking or execution capability. The subsequent adapter and
+[one-record controlled append](https://github.com/baldbandit01/oikela/issues/69#issuecomment-7901935509)
+qualified a narrow public write/readback and local independent restore.
+Off-workspace retention, scheduled observation and live capture remain open.
+
+## Controlled public store adapter (implementation only)
+
+[`public_store.py`](../../engineering/public_store.py) adds a separate
+fast-forward-only adapter for the existing data-only ref. Its read-only preflight
+requires public non-fork repository ID `1473505382` and the historical
+`events.jsonl` and `metadata.json` blob IDs at the owner-approved ref. It does
+not parse or rewrite those historical files. New sanitized records use
+`public-v1.jsonl` and a versioned marker while the old tree is retained.
+Only a selected local `github_rest` source export can be projected for append;
+raw private rows are never written. The adapter validates every public row,
+rejects unknown paths and duplicate fields, deduplicates canonical records,
+retries competing fast-forward writes after readback, and confirms the resulting
+ref and records. Identical projected rows remain one observation, so coverage
+and attempt counts are not complete measurement claims.
+
+`python3 -m engineering.public_store --repository baldbandit01/oikela inspect`
+reads the ref without writing. `append --input /private/selected.jsonl` is a
+separate controlled operation after exact-head review and qualification plan;
+this implementation did not run it against GitHub. Synthetic fixtures cover
+ambiguous success, racing writers, wrong scope, preservation of historical
+blob identities and restore/readback in an independent in-memory clone. A
+separate local Git backup/restore was demonstrated for the controlled append;
+durable off-workspace retention and observed scheduled capture remain open #69 gates.
+
+## Read-only weekly public fallback
+
+[`public_weekly.py`](../../engineering/public_weekly.py) reads the pinned public
+repository's current Issue and PR lists. It never reads raw historical files on
+the data ref, writes a Git ref, infers a Ready mandate, or starts work. For a
+completed UTC week, run:
+
+```sh
+python3 -m engineering.public_weekly --repository baldbandit01/oikela \
+  --start 2026-12-14T00:00:00Z --end 2026-12-21T00:00:00Z \
+  --format markdown
+```
+
+The same command supports `json`, `jsonl` and `csv`, with `--output` creating
+a new local file. It reports issue intake, each issue's *current* closure time,
+merged PRs and current open counts. The window end is exclusive. Its observed
+denominator is the number of current public items returned by paginated reads;
+those reads are not atomic and concurrent changes may be missed. Reopened and
+transient states are not reconstructed. Open counts are near observation, not a
+historical end-of-window inventory. The output marks original Ready cycles,
+unfinished age from Ready, accepted outcomes, first-pass checks, execution
+attempts and all four engineering cohorts unknown. It is a fallback scorecard,
+not verified continuous measurement. CSV carries these coverage and cohort
+markers alongside its numeric counts so a separate export does not imply more
+than the source proves. Scheduling, durable checkpoints, authenticated live
+events and independent off-workspace recovery still require separate evidence.
+
 The December 12 measurement addendum applies before the first live dispatch.
 The implementation uses Python’s standard library, JSONL and SQLite; optional
 provider metadata is not required. GitHub is one read-only source adapter.

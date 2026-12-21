@@ -30,13 +30,25 @@ def verify(version, destination):
             not re.fullmatch(r"sha256:[a-f0-9]{64}", assets[0].get("digest", ""))):
         raise SystemExit("Unexpected published setup asset")
     destination.mkdir(mode=0o700, parents=True)
-    subprocess.run(["gh", "release", "download", tag, "--repo", repo,
-                    "--pattern", name, "--dir", destination], check=True)
+    revision = release["target_commitish"]
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise SystemExit("Expected a release bound to a commit")
     path = destination/name
+    # Follow the signed-out README path. Ignore curl configuration and never
+    # pass API credentials into the downloaded program.
+    subprocess.run(["curl", "-qfsSL", "--proto", "=https", "--proto-redir", "=https",
+                    "--output", path, f"https://github.com/{repo}/releases/download/{tag}/{name}"],
+                   check=True)
     if "sha256:"+hashlib.sha256(path.read_bytes()).hexdigest() != assets[0]["digest"]:
         raise SystemExit("Setup executable digest mismatch")
     path.chmod(0o700)
-    subprocess.run([path, "-channel", tag, "-verify-only"], check=True)
+    clean = {k: v for k, v in os.environ.items()
+             if k.upper() not in {"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}}
+    result = subprocess.run([path, "-public", "-channel", "experimental", "-verify-only"],
+                            check=True, capture_output=True, text=True, env=clean)
+    if f"Selected {tag} (commit {revision})." not in result.stdout.splitlines():
+        raise SystemExit("Experimental channel selected a different release")
+    print("Verified anonymous Experimental download", tag, name)
 
 
 if __name__ == "__main__":

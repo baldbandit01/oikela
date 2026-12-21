@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"net/http"
@@ -198,6 +199,7 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var server *httptest.Server
+	var unavailable atomic.Bool
 	var orderMu sync.Mutex
 	accountRegistrations, orders := 0, 0
 	valid := map[string]bool{}
@@ -212,7 +214,7 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(value)
 		}
 		names := []string{domain, "auth." + domain}
-		if orders >= 3 {
+		if orders == 3 && req.URL.Path != "/new-order" {
 			names = append(names, "photos."+domain)
 		}
 		order := func(status string) map[string]any {
@@ -225,6 +227,10 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 		}
 		switch req.URL.Path {
 		case "/directory":
+			if unavailable.Load() {
+				http.Error(w, "fixture authority offline", http.StatusServiceUnavailable)
+				return
+			}
 			write(200, map[string]any{"newNonce": server.URL + "/nonce", "newAccount": server.URL + "/account", "newOrder": server.URL + "/new-order"})
 		case "/nonce":
 			w.WriteHeader(http.StatusNoContent)
@@ -371,6 +377,31 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 	if err := readPrivateJSON(dir, homeACMEFile, &saved); err != nil || saved.AccountID != server.URL+"/account/1" {
 		t.Fatalf("account identifier missing: %v", err)
 	}
+	unavailable.Store(true)
+	outage, stop := context.WithTimeout(ctx, time.Second)
+	_, renewalErr := p.issueHomeACME(outage, domain, saved, false)
+	stop()
+	if renewalErr == nil {
+		t.Fatal("renewed while authority was unavailable")
+	}
+	verifyEndpoint(first)
+	// The same chain must stop working after expiry even during an outage.
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", endpoint.Listener.Addr().String(), &tls.Config{
+		ServerName: domain, Time: func() time.Time { return leaf.NotAfter.Add(time.Second) },
+	})
+	if err == nil {
+		conn.Close()
+		t.Fatal("expired certificate accepted")
+	}
+	var invalid x509.CertificateInvalidError
+	if !errors.As(err, &invalid) || invalid.Reason != x509.Expired {
+		t.Fatalf("expected expiry, got %v", err)
+	}
+	unavailable.Store(false)
 	second, err := (&providerControl{dir: dir}).issueHomeACME(ctx, domain, saved, false)
 	if err != nil || !second.SystemTrust || first.Leaf == second.Leaf || first.LeafKey == second.LeafKey {
 		t.Fatalf("restarted issuer did not renew: %v", err)
@@ -391,10 +422,36 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 	}
 	deployed.Store(&expandedPair)
 	verifyEndpoint(expanded)
+	// A confirmed Photos rollback must leave the core issuer usable after
+	// restart, without asking for or reusing the staged Photos expansion.
+	deployed.Store(&renewed)
+	verifyEndpoint(second)
+	staged, err := json.Marshal(expanded)
+	if err != nil || atomicWrite(filepath.Join(dir, nextHomeCertificateFile), staged) != nil {
+		t.Fatal("could not stage Photos certificate", err)
+	}
+	reopened := &providerControl{dir: dir}
+	if err := reopened.reconcilePhotosCertificateFailure(exec.Command("sh", "-c", "exit 74").Run()); err == nil {
+		t.Fatal("confirmed rollback did not pause Photos")
+	}
+	var pending household.Certificate
+	if err := readPrivateJSON(dir, nextHomeCertificateFile, &pending); err != nil || pending.Domain != "" {
+		t.Fatal("confirmed rollback left a staged Photos leaf blocking core renewal", err)
+	}
+	coreRenewed, err := reopened.issueHomeACME(ctx, domain, saved, false)
+	if err != nil || !coreRenewed.SystemTrust || coreRenewed.PhotosName || coreRenewed.Leaf == second.Leaf {
+		t.Fatalf("core renewal after Photos rollback failed: %v", err)
+	}
+	corePair, err := tls.X509KeyPair([]byte(coreRenewed.Leaf), []byte(coreRenewed.LeafKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deployed.Store(&corePair)
+	verifyEndpoint(coreRenewed)
 	orderMu.Lock()
 	defer orderMu.Unlock()
-	if accountRegistrations != 1 || orders != 3 {
-		t.Fatalf("expected one account and three orders, got %d and %d", accountRegistrations, orders)
+	if accountRegistrations != 1 || orders != 4 {
+		t.Fatalf("expected one account and four orders, got %d and %d", accountRegistrations, orders)
 	}
 	mu.Lock()
 	defer mu.Unlock()

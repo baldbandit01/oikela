@@ -47,14 +47,12 @@ func TestReplacementRejectsUnsafeArchiveEntries(t *testing.T) {
 	}
 }
 
-func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
+func disposableRepository(t *testing.T, ctx context.Context, lab string) (string, backup.Binding, func() func(), func()) {
+	t.Helper()
 	release := os.Getenv("OIKELA_TEST_KOPIA")
 	if release == "" {
 		t.Skip("set OIKELA_TEST_KOPIA to the pinned Kopia release executable")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	lab := t.TempDir()
 	repository := filepath.Join(lab, "repository")
 	if err := os.Mkdir(repository, 0700); err != nil {
 		t.Fatal(err)
@@ -149,6 +147,14 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return binary, binding, startRepository, stopRepository
+}
+
+func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	lab := t.TempDir()
+	binary, binding, startRepository, stopRepository := disposableRepository(t, ctx, lab)
 	source := filepath.Join(lab, "original-controller")
 	client, err := backup.NewClient(binary, source, binding)
 	if err != nil {
@@ -206,7 +212,7 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 		t.Helper()
 		root := t.TempDir()
 		destination := filepath.Join(root, "replacement")
-		err := RecoverHouseholdArchive(ctx, binding, receipt, destination, filepath.Dir(pinned), maxBytes)
+		err := RecoverHouseholdArchive(ctx, binding, receipt, destination, filepath.Dir(binary), maxBytes)
 		if want == "" {
 			if err != nil {
 				t.Fatal(err)
@@ -252,7 +258,7 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 		}
 		t.Log("replayed both PostgreSQL custom-format dumps into a distinct empty cluster")
 	}
-	if err := RecoverHouseholdArchive(ctx, binding, receipt, recovered, filepath.Dir(pinned), 1<<20); err == nil {
+	if err := RecoverHouseholdArchive(ctx, binding, receipt, recovered, filepath.Dir(binary), 1<<20); err == nil {
 		t.Fatal("existing destination was accepted")
 	}
 	mismatch := receipt

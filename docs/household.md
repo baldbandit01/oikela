@@ -1,9 +1,12 @@
-# Operate a household
+# Set up and use your home
 
-This guide describes the development candidate after [controller
-enrollment](install-controller.md). Check [implementation status](status.md)
-for the profiles exercised and their limits. To explore the interface without
-a real household, [run the local preview](operator-preview.md).
+Start here when [Setup](prerelease.md) shows a browser address and a code.
+Use sample files while you try Oikela. You can finish without adding any apps.
+
+Keep the computer you started with and leave Setup open. If you close it,
+your home can keep running while you lose the connection you need to
+manage it. [Reconnect from the original computer](troubleshooting.md#claim-or-setup-was-interrupted)
+before starting over.
 
 ## Finish household setup
 
@@ -19,6 +22,11 @@ Use the household portal for daily use. Select **Manage Home** to return to
 household management. The controller's **Account** area manages controller
 access and recovery. An independently verified recovery sign-in is useful
 when the ordinary household identity service is unavailable.
+
+Use **Manage Home** and **Set up Photos** on the computer you started
+with. Copying the address to your phone won’t open the same connection.
+Keep your recovery instructions and a separate way to reach your server.
+If you can’t get back in, [follow the recovery steps](troubleshooting.md#claim-or-setup-was-interrupted).
 
 - To change the controller recovery password, use **Account** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
 - Use **Account → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.
@@ -36,7 +44,10 @@ and [current status](status.md).
 From a core home, choose **Set up Photos** in the household portal or open
 **Photos** from **Welcome**. Sign in as the household owner, then choose
 **Authorize Photos installation**. If setup stops and offers **Resume Photos
-setup**, continue the recorded operation.
+setup**, check [secure connection troubleshooting](troubleshooting.md#photos-setup-paused-during-a-secure-connection-check)
+before continuing the recorded operation. If an earlier page expires or your
+home changes, choose **Review Photos again**. That checks current progress
+without starting another installation. Sign in again if asked.
 
 When asked, open Photos in a new tab and use your household sign-in. Return
 to Oikela and select **Verify and protect Photos**. When it is ready, use

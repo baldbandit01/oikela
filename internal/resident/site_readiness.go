@@ -76,7 +76,7 @@ func (p *providerControl) checkSite(ctx context.Context, form url.Values) error 
 			input.OwnerChecked = false
 		}
 	}
-	next := p.credentials.assessSite(ctx, input, reviewedFirewall)
+	next := p.credentials.assessSite(ctx, input, reviewedFirewall, false)
 	if ctx.Err() == context.Canceled {
 		return ctx.Err()
 	}
@@ -88,7 +88,7 @@ func (p *providerControl) checkSite(ctx context.Context, form url.Values) error 
 	return nil
 }
 
-func (c *providerCredentials) assessSite(ctx context.Context, input readinessInput, reviewedFirewall string) siteReadiness {
+func (c *providerCredentials) assessSite(ctx context.Context, input readinessInput, reviewedFirewall string, uploaded bool) siteReadiness {
 	result := siteReadiness{Input: input, Target: c.Target, Checked: time.Now().UTC()}
 	add := func(name, status, detail string) {
 		result.Checks = append(result.Checks, readinessCheck{name, status, detail})
@@ -102,9 +102,12 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 
 	stores, storeErr := audit.NodeStorage(ctx, c.Target.Node)
 	visible, visibleErr := workload.NodeStorage(ctx, c.Target.Node)
-	disks := proxmox.RecommendStorage(stores).Disks
-	storageOK := storeErr == nil && visibleErr == nil && proxmox.HasStorage(disks, c.Target.DiskStorage) &&
-		proxmox.HasStorage(eligibleStorage(visible, c.Target), c.Target.ImageStorage)
+	choose := proxmox.RecommendStorage
+	if uploaded {
+		choose = proxmox.StorageAfterUpload
+	}
+	storageOK := storeErr == nil && visibleErr == nil && choose(stores).CheckSetup(c.Target.DiskStorage, c.Target.ImageStorage) == nil &&
+		choose(visible).CheckSetup(c.Target.DiskStorage, c.Target.ImageStorage) == nil
 	if storageOK {
 		add("Storage", "Checked", "The selected system and setup file storage are still available.")
 	} else {
@@ -155,7 +158,9 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 	var addressOK bool
 	switch {
 	case !input.Reserved || input.Address == "":
-		add("Reserved address", "Needs attention", "Ask the person who manages this network to reserve a fixed address for Oikela in their address manager. Enter that address and confirm the reservation.")
+		add("Reserved address", "Needs attention", "Oikela can’t confirm a reservation for your new home apps. Your hardware connection is saved. Get a reservation from whoever manages your router, then return here to check it.")
+	case visibleProxmoxHostAddress(c.Target.Origin, hints.BridgeAddress, input.Address):
+		add("Reserved address", "Needs attention", "This address belongs to Proxmox. Ask for a separate address for your home apps, then check again.")
 	case (hints.CIDR != "" && hints.CIDR != result.Input.Subnet) || (hints.Gateway != "" && hints.Gateway != result.Input.Gateway):
 		add("Reserved address", "Needs attention", "The network details you entered differ from what Proxmox reports. Ask your network owner to verify the address range and gateway.")
 	default:
@@ -182,8 +187,29 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 		result.Address = address
 		add("Reserved address", "Checked", "You confirmed the reservation. Oikela found no clash with the address ranges and guest configurations it could read.")
 	}
+	if !addressOK {
+		result.Input.Reserved = false
+		result.Input.OwnerChecked = false
+		for i := range result.Checks {
+			if result.Checks[i].Name == "Firewall and recovery" && result.Checks[i].Status == "Owner confirmed" {
+				result.Checks[i].Status = "Owner review"
+				result.Checks[i].Detail = "The address check did not pass. Ask your network owner to reconfirm private management and console recovery for a corrected address."
+			}
+		}
+	}
 	result.Ready = storageOK && networkOK && result.Firewall != "" && result.Input.OwnerChecked && addressOK
 	return result
+}
+
+func visibleProxmoxHostAddress(origin, bridgeAddress, address string) bool {
+	if address == "" {
+		return false
+	}
+	if bridgeAddress != "" && address == bridgeAddress {
+		return true
+	}
+	server, err := url.Parse(origin)
+	return err == nil && address == server.Hostname()
 }
 
 func (r *siteReadiness) confirmsJob(plan proxmox.WorkloadPlan) bool {
@@ -199,15 +225,20 @@ func (r *siteReadiness) reservation() string {
 	return ""
 }
 
-func (c *providerCredentials) recheckSite(ctx context.Context, site *siteReadiness) error {
+func (c *providerCredentials) recheckSite(ctx context.Context, site *siteReadiness, uploaded bool) error {
 	if site == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
-	current := c.assessSite(ctx, site.Input, site.Firewall)
+	current := c.assessSite(ctx, site.Input, site.Firewall, uploaded)
 	if !current.Ready || current.Address != site.Address || current.Firewall != site.Firewall {
-		return fmt.Errorf("the network or firewall changed after review. Recheck your network in Guided Setup before creating the test workload")
+		for _, check := range current.Checks {
+			if check.Name == "Storage" && check.Status != "Checked" {
+				return &proxmox.StorageCheckError{Message: "The selected storage needs attention. Check that both locations are online, have enough free space and still allow the selected files. Return to Guided Setup before trying again."}
+			}
+		}
+		return fmt.Errorf("The storage, network or firewall check no longer passes. Return to Guided Setup and check the connection again.")
 	}
 	return nil
 }

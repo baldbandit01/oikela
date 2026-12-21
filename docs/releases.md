@@ -91,7 +91,7 @@ equivalent access when distributing modifications.
 
 There is no legacy bridge. Archive earlier packages separately. Repository
 visibility and publisher credentials stay outside the installed product.
-Use [standalone Setup](prerelease.md) with workstation-only authentication,
+Use [standalone Setup](prerelease.md) with anonymous public downloads,
 or [staged artifacts](install-controller.md#verify-and-stage-the-release). A trusted maintainer may obtain the
 exact assets through their existing authenticated GitHub session. Setup accepts a hidden token or an existing workstation session, without
 saving it or passing it to enrollment. Do not embed credentials into a
@@ -167,7 +167,47 @@ version, hashes and results for the following cases on authorized targets.
    Confirm source availability and compatibility separately for workstation
    and controller versions before advertising support.
 
-## Private candidate rehearsal
+## Public alpha activation
+
+The [owner grant](decisions/adr-private-prereleases.md) covers one repository and
+one release line. Keep `OIKELA_PUBLIC_ALPHA` unset until the reviewed workflow
+is merged and the controls below are verified. Pull requests always qualify
+without publishing. Never upload a PR artifact as a release.
+
+1. Verify the exact repository ID (1473505382), public visibility, protected
+   main, immutable releases, restricted fork workflows and read-only default
+   token. Reconcile any outstanding runs, drafts, prior delivery and the
+   approved source, rights, security contact and asset inventory in
+   [#74](https://github.com/baldbandit01/oikela/issues/74) and
+   [#76](https://github.com/baldbandit01/oikela/issues/76).
+2. Use a dedicated GitHub App installed only on this repository. Grant
+   Contents write, Actions read and Pull requests read. No administration
+   or workflow write access. Create the `public-alpha` environment restricted
+   to the branch `main` only. Put `ALPHA_APP_CLIENT_ID` in its variables and
+   `ALPHA_APP_PRIVATE_KEY` in its secrets. Keep the key out of repository-wide
+   secrets, logs and local configuration. Verify the pinned token action is allowed.
+3. Preserve protection across the transition. First enforce a separate rule
+   blocking updates, deletions and force pushes for all `v*` and `latest`
+   tags with no bypass. Add a creation-only rule for `v0.4.0-alpha.*`
+   with only the dedicated App allowed to bypass creation. Verify both rules
+   before excluding that prefix from the original combined rule. Leave
+   creation of all other versions and `latest` restricted. The publisher
+   also enforces a positive numeric suffix and refuses existing tags.
+   If these controls cannot be scoped, keep publication off.
+4. Verify a read-only PR run, including the negative release tests, both
+   platforms and the exact merged revision on main. Set the repository
+   Actions variable `OIKELA_PUBLIC_ALPHA` to `v0.4.0-alpha` last. Dispatch
+   **Candidate qualification** on main to process pending package changes.
+   Check the first real delivery before circulating a link. Do not recreate
+   builds merely to test the switch.
+
+To pause, unset the repository variable and stop outstanding publishing
+runs. The switch is sampled per run. Reconcile the release, draft and tag
+before retrying. A failed or missing delivery after a planned build or
+verification retry is an engineering defect. Record the run, failing step
+and exact version. Keep previously verified releases available.
+
+## Alpha candidate rehearsal
 
 [Policy and authority](release-policy.md) · [Workstation walkthrough](prerelease.md)
 
@@ -183,9 +223,16 @@ bash tests/candidate.sh "$(mktemp -d)/kit" 0.4.0-alpha.1
 
 The build verifies modules, tagged tests and credential scans on tracked and vendored source. Review new dependencies and secrets manually.
 
-Both platform builds, native Windows extraction and help, independent Linux staging, interruption, claim replay denial, recovery, notices, authenticated source and offline byte-identical rebuilds must pass. The hosted jobs do not prove full hardware or household usability. The seven-day artifact ID and manifest digest bind publication to tested bytes. Only the main publisher has contents write. It checks exact inventory, revision, notes and sidecars, uploads a draft, verifies GitHub digests, then publishes with a permanent tag, prerelease true and make_latest false. Read-only jobs compare every download to the qualified manifest and exercise both authenticated selectors. Inspect the run, tag, checksums and retrieval before using the build.
+Both platform builds, native Windows extraction and help, independent Linux staging, interruption, claim replay denial, recovery, notices, authenticated source and offline byte-identical rebuilds must pass. The hosted jobs do not prove full hardware or household usability. The seven-day artifact ID and manifest digest bind publication to tested bytes. Only the protected publisher job obtains a short-lived App token for writes. It checks exact inventory, revision, notes and sidecars, uploads a draft, verifies GitHub digests, then publishes with a permanent tag, prerelease true and make_latest false. Read-only jobs compare every download to the qualified manifest and exercise signed-out Linux and Windows selectors. Each native runner downloads the public Setup executable without credentials, verifies it before running it and checks that Experimental resolves to the exact version and commit. Inspect the run, tag, checksums and retrieval before using the build.
 
 ### Interrupted publication
+
+The unpublished v0.4.0-alpha.3 belongs to [run 49091191617](https://github.com/baldbandit01/oikela/actions/runs/49091191617).
+Main advanced during upload. Preserve that draft and skip its number. The
+allocator checks the reviewed revision, release ID, notes and asset digests
+when visible. A tag collision or changed draft requires investigation.
+Subsequent builds still qualify current main from scratch.
+
 
 Use **Re-run failed jobs** on the same run with the original artifact. An owned draft must match run ID, commit, version, notes and manifest. Only missing assets can be added. An already published match is verified again. Never replace bytes, reuse tags or delete a release to retry. On mismatch, stale main, incomplete upload or expired artifact, preserve evidence and inspect the release and tag. Stop for review if the draft cannot be matched. If publication succeeded but retrieval failed, retry the read-only jobs or dispatch main to verify the existing release before claiming availability. Never promote an experimental build.
 

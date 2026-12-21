@@ -2,14 +2,52 @@ set -euo pipefail
 umask 077
 cd /opt/oikela-household
 test "$(cat operation)" = "$OIKELA_OPERATION"
+exec 8>.photos-control.lock
+flock -n 8
+[[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
+# A completed step must still have its prerequisites. Missing state after
+# setup is not permission to bootstrap a new owner or replace credentials.
+for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+  [[ ! -L $record ]]
+  if [[ -e $record ]]; then [[ -f $record && -s $record ]]; fi
+done
+if [[ -e identity/routes.before-photos.yaml ]]; then [[ -e compose.access.yaml ]]; fi
+if [[ -e compose.access.yaml ]]; then [[ -e photos-config.json ]]; fi
+if [[ -e photos-config.json ]]; then [[ -e photos-owner-confirmed ]]; fi
+if [[ -e photos-owner-confirmed ]]; then
+  [[ -e .photos-admin.json && $(cat photos-owner-confirmed) == "$OIKELA_OPERATION" ]]
+fi
+[[ -f identity/routes.yaml && ! -L identity/routes.yaml ]]
+if grep -Fq '    household-photos:' identity/routes.yaml; then
+  # A published Photos route is proof of prior access setup even when its
+  # marker files have disappeared. Never restart base Compose in that case.
+  for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+    [[ -e $record ]]
+  done
+fi
 test "$(df -B1 --output=avail / | tail -1)" -ge 3000000000 || test -e compose.yaml
+# Once Compose has been prepared, a missing path may mean lost storage.
+# Never create a replacement library, database or password on retry.
+[[ ! -L compose.yaml && ! -L library && ! -L database && ! -L .env ]]
+if [[ -e compose.yaml ]]; then
+  [[ -f compose.yaml && -d library && -d database && -s .env && -f .env ]]
+else
+  [[ ! -e compose.access.yaml && ! -e .photos-admin.json ]]
+  for dir in library database; do
+    if [[ -e $dir ]]; then
+      [[ -d $dir ]]
+      contents=$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)
+      [[ -z $contents ]]
+    fi
+  done
+  install -d -m 0700 library database
+fi
 # The official application images are pinned to their release manifest digests.
 if [ ! -e .env ]; then
   secret=$(openssl rand -hex 32)
   printf 'DB_PASSWORD=%s\nDB_USERNAME=postgres\nDB_DATABASE_NAME=immich\n' "$secret" >.env.new
   mv .env.new .env
 fi
-install -d -m 0700 library database
 # The service remains loopback-only during bootstrap. Household access is
 # enabled separately after the owner account and trusted access are verified.
 cat >compose.yaml.new <<'COMPOSE'
@@ -50,6 +88,10 @@ if [ -e compose.yaml ]; then
 else
   mv compose.yaml.new compose.yaml
 fi
+# Once the owner has been confirmed, only connect.sh may start the
+# application. It compares the reviewed configuration and applies both
+# Compose files together. Base-only startup would drop household sign-in.
+if [[ -e photos-owner-confirmed ]]; then exit 0; fi
 docker compose pull --quiet
 docker compose up -d --wait --wait-timeout 240
 for attempt in $(seq 1 60); do

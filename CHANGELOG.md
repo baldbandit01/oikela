@@ -2,11 +2,98 @@
 
 ## Unreleased
 
+### For households
+
+- Household protection keeps the last verified receipt available when Photos is off or paused, and waits to offer another combined backup until Photos is available.
+- The recovery guide explains that an older receipt verifies only its saved
+  backup, even when the backup service lists newer copies.
+
+- Setup checks storage again before sending the installer and creating the virtual machine. It stops if a selected location goes offline, runs short of space or no longer allows the selected files.
+- When Photos expands the certificate, Oikela checks home health and sign-in discovery, reports uncertain rollback, and keeps core renewal available after a confirmed rollback.
+- If a new automatic Proxmox enrollment stops, recovery remembers the approved server and public certificate even if saved setup preferences change.
+- If a Photos request comes from an expired page, Oikela explains that nothing started and offers a fresh progress review.
+- A Photos backup reads the library folder it opened at the start, even if another folder briefly takes its place.
+- Before preparing a virtual machine, setup shows the selected computer and asks you to review again if it changes.
+- If saving backup progress fails, Oikela keeps the previous recovery receipt selected and asks you to check controller storage before trying again.
+- When saving a Proxmox connection, setup keeps only valid public certificates from a supplied certificate file. It refuses a file with no usable certificate.
+- If publisher image lists conflict or repeat a candidate, setup stops before choosing an image. After you review a valid image, a retry keeps that choice.
+- A backup marked core-only now rejects files reserved for Photos during capture and before recovery publication, so it cannot silently include Photos settings.
+- If a connected backup drive fills up, Household protection explains how
+  to retry. You can still download the previous recovery receipt. Oikela
+  checks for an existing copy before starting another backup.
+- Household protection shows that attention is needed while a backup is
+  interrupted or overdue, and shows a checking status during a new backup.
+- If a connected backup drive reports no usable space, setup asks you to
+  free space and try again before creating the backup folder.
+- Setup shows connected backup storage first and explains how to check
+  again if a drive is missing. You can still connect a Kopia service under
+  Advanced. Setup shows when a test restore succeeds and what remains
+  before your first household backup.
+- The recovery guide explains why a receipt cannot restore a deleted backup and why an older protected copy matters.
+- Choose **Keep working** before setup expires to stay on the form; reconnect to review saved choices if the hardware check has expired.
+- If **Keep working** stops responding, setup warns you and checks the connection again. Your form stays open without submitting your changes.
+- Setup explains how to get a separate address for home apps and rejects visible Proxmox host addresses.
+- If you stop recovery before Oikela finishes checking a backup, it leaves the recovery folder unpublished.
+- If Oikela can’t read the sign-in or Photos database dump, it stops before sending the new backup.
+- If your Proxmox connection expires while choosing where your home will run, Oikela keeps your saved choices and asks you to sign in again before checking the hardware.
+- If Photos stays off after a backup, Household protection now explains
+  how to restart it and check access before backing up again.
+- You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
+- Retrying Photos setup keeps household sign-in in place. Oikela stops if required access records or existing storage are missing.
+- If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.
+- Oikela checks that you’re still signed in to the same administrator account when you finish linking your sign-in.
+
+### Other changes
+
+- Add a read-only weekly public GitHub metadata report with explicit missing
+  Ready, acceptance and execution evidence; it does not schedule or dispatch work.
+- Add a controlled public evidence store adapter that appends only validated
+  sanitized records and preserves the older evidence tree. Live capture is still gated.
+
+- Add a read-only, allowlisted public engineering evidence preview with pinned
+  repository checks and synthetic privacy fixtures. Public writing remains gated.
+
+- Private network lab teardown checks recorded namespace identities and reports uncertain allocations, mismatches or failed cleanup; synthetic tests cover interruption and collisions.
+- Reject ambiguous Debian VM image choices and check the dated SHA-512 list before presenting a build for review.
+
+- Rehearse losing the VM start response during installation. The synthetic
+  coordinator verifies the original task and guest without starting it twice.
+
+- Test that a delayed creation response and a stale retry preserve the
+  second device’s progress in the synthetic enrollment coordinator.
+
+- Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
+
+- Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.
+
+- Require the same active local administrator session to finish linking a sign-in account.
+
+- Stop Photos setup retries when established data paths are missing. Refuse an automatic restart if the storage directories change during backup.
+
+- Check that the linked administrator still matches when sign-in completes and whenever a single sign-on session is used.
+
+- Keep the previous recovery point when a backup contains duplicate files or conflicting paths that would prevent restoration.
+
+- Separate the developer preview from experimental setup and document exact Setup checksums. Retire the completed design handoff and superseded logo studies.
+
+- Clarify that a same-pool copy alone cannot meet managed production backup requirements. The capacity experiment now treats unknown physical backing separately from available space.
+
 - Keep engineering integrations off the browser and document Issue-based dispatch alternatives that do not require Projects access. Live dispatch remains paused.
+
+- Show when a backup was captured separately from when its archive was checked. Delayed checks no longer postpone a fresh backup. Keep the previous receipt on interruption.
 
 - Require a continuous minimum household ownership demonstration before household-scale Photo Import qualification, while preserving protected zero-app setup and independent synthetic importer experiments.
 
+- Keep Photos stopped across backup interruptions and restarts when the owner chooses Stop Photos in Household protection. Recover the original running service after capture worker loss and report unconfirmed recovery.
+
 - Establish a traced GitHub backlog and a paused engineering pilot with private, provider-independent evidence tools and reproducible scorecards.
+
+- Adopt The Lake Test as a binding, provider-independent requirement from
+  enrollment onward. Reconcile specification, requirements, backlog and loss
+  qualification; record the current workstation-only enrollment gap.
+
+- Document the installer connection currently needed for manual management
+  and reproduce loss of the enrollment files and loopback connection.
 
 - Download a standalone Windows or Linux setup program without cloning source or installing development tools. Choose stable, experimental or an exact version, verify release files, retry interrupted transfers and retain an offline recovery kit.
 

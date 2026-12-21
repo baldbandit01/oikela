@@ -15,10 +15,20 @@ const householdBackupInterval = 24 * time.Hour
 const householdBackupRetry = 30 * time.Minute
 
 type householdProtection struct {
+	Window, Pending    captureWindow
+	Control            photoControl `json:"-"`
+	ServiceDetail      string       `json:"-"`
+	IncludesPhotos     bool         `json:"-"`
 	CaptureID          string
 	Status, Detail     string
 	Receipt            backup.Receipt
 	VerifiedAt, NextAt time.Time
+}
+
+// Display only the known space warning inline. Other stored diagnostic
+// details remain in the activity panel and never control retry behavior.
+func (h householdProtection) DriveFull() bool {
+	return h.Detail == backup.ErrDestinationFull.Error()
 }
 
 func (p *providerControl) backupSchedule(access *identityAccess) {
@@ -43,44 +53,64 @@ func (p *providerControl) backupSchedule(access *identityAccess) {
 }
 
 func (p *providerControl) startScheduledBackup(access *identityAccess, requested bool) error {
+	return p.scheduleBackup(access, requested, time.Now, p.captureHousehold)
+}
+
+type captureFunc func(context.Context, providerJob, homeBackupOperation, string, string, string, householdArchiveProfile) (backup.Receipt, error)
+
+func (p *providerControl) scheduleBackup(access *identityAccess, requested bool, clock func() time.Time, capture captureFunc) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	op := p.state.HomePreparation
-	if p.fatal != nil || p.running || p.ctx == nil || p.ctx.Err() != nil || op == nil || !op.complete() || p.state.Job == nil || p.state.HomeBackup == nil || p.state.HomeBackup.Phase != "verified" {
+	if p.fatal != nil || p.running || p.ctx == nil || p.ctx.Err() != nil || op == nil || !op.complete() {
 		return fmt.Errorf("household protection is busy or unavailable")
 	}
-	now := time.Now().UTC()
+	now := clock().UTC()
 	protection := p.state.HomeProtection
 	if protection == nil {
-		protection = &householdProtection{Status: "verified", Receipt: op.Receipt, VerifiedAt: op.BackupVerifiedAt, NextAt: op.BackupVerifiedAt.Add(householdBackupInterval)}
+		protection = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
 		p.state.HomeProtection = protection
-		if err := p.save(); err != nil {
+		if err := p.saveBackupProgress(*protection); err != nil {
 			return err
 		}
 	}
-	if !requested && now.Before(protection.NextAt) {
+	if !requested && now.Before(protection.NextAt) && (protection.Status != "verified" || protection.Window.known(protection.VerifiedAt)) {
 		return nil
+	}
+	previous := *protection
+	blocked := func(reason string) error {
+		protection.Status, protection.Detail, protection.NextAt = "interrupted", reason, now.Add(householdBackupRetry)
+		if err := p.saveBackupProgress(previous); err != nil {
+			return err
+		}
+		return errors.New(reason)
+	}
+	if p.state.Job == nil || p.state.HomeBackup == nil || p.state.HomeBackup.Phase != "verified" {
+		return blocked("The backup destination or home is unavailable. Check the connection before retrying.")
 	}
 	var update updateState
 	if err := readPrivateJSON(p.dir, updateStateFile, &update); err != nil || update.busy() {
-		return fmt.Errorf("wait for the controller update before backing up your home")
+		return blocked("wait for the controller update before backing up your home")
 	}
 	if protection.CaptureID == "" {
 		id, err := secret()
 		if err != nil {
-			return err
+			return blocked("A backup operation could not be created.")
 		}
 		protection.CaptureID = id[:24]
 	}
 	verifier, err := access.controller.recoveryVerifier()
 	if err != nil {
-		return fmt.Errorf("the independent recovery record was unavailable")
+		return blocked("the independent recovery record was unavailable")
 	}
-	protection.Status, protection.Detail = "running", "Capturing and verifying the household backup. Photos may briefly pause."
-	if err := p.save(); err != nil {
+	protection.Status, protection.Detail = "running", "Capturing and verifying the household backup."
+	if err := p.saveBackupProgress(previous); err != nil {
 		return err
 	}
 	p.running = true
+	// Reconciliation reuses the snapshot ID but never a worker's authority.
+	attempt := &backupAttempt{id: protection.CaptureID}
+	p.attempt = attempt
 	job, destination, id := *p.state.Job, *p.state.HomeBackup, protection.CaptureID
 	profile := op.Plan.archiveProfile()
 	if p.state.HomePhotos != nil && p.state.HomePhotos.Status == "ready" {
@@ -91,21 +121,8 @@ func (p *providerControl) startScheduledBackup(access *identityAccess, requested
 		defer p.jobs.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, 45*time.Minute)
 		defer cancel()
-		receipt, err := p.captureHousehold(ctx, job, destination, id, destination.ID, verifier, profile)
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		p.running = false
-		now := time.Now().UTC()
-		if err == nil {
-			protection.Receipt, protection.VerifiedAt, protection.NextAt = receipt, now, now.Add(householdBackupInterval)
-			protection.Status, protection.Detail, protection.CaptureID = "verified", "The latest household backup was restored and checked.", ""
-		} else {
-			protection.Status, protection.Detail, protection.NextAt = "interrupted", err.Error(), now.Add(householdBackupRetry)
-			if errors.Is(err, errInvalidHouseholdArchive) {
-				protection.CaptureID = ""
-			}
-		}
-		_ = p.save()
+		receipt, err := capture(ctx, job, destination, id, destination.ID, verifier, profile)
+		p.finishBackup(attempt, receipt, err, clock().UTC())
 	}()
 	return nil
 }
@@ -139,13 +156,48 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 	}
 	protection := view.State.HomeProtection
 	if protection == nil {
-		protection = &householdProtection{Status: "verified", Receipt: op.Receipt, VerifiedAt: op.BackupVerifiedAt, NextAt: op.BackupVerifiedAt.Add(householdBackupInterval)}
+		protection = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	protection.IncludesPhotos = !op.Plan.CoreOnly || (view.State.HomePhotos != nil && view.State.HomePhotos.Status == "ready")
+	// Service changes belong to the resident owner route. A separate
+	// management listener must opt into its own route and origin checks.
+	if protection.IncludesPhotos && r.TLS == nil && photosOwner(access, r) {
+		control, err := p.controlPhotos(r.Context(), "status", "", "")
+		if err != nil {
+			control.Status = "unknown"
+		}
+		protection.Control = control
+	}
+	// A saved receipt describes a previous capture, not current service
+	// availability for another combined backup.
+	photosUnavailable := false
+	switch protection.Control.Status {
+	case "offline", "busy", "stopped", "pending", "unknown":
+		photosUnavailable = true
+	}
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && !photosUnavailable {
+		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
+	}
+	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
+	if view.SaveFailed {
+		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
+	}
+	if message != "" || protection.Status == "interrupted" || protection.Due() || photosUnavailable {
+		header.Status = "attention"
+	} else if protection.Status != "verified" {
+		header.Status = "checking"
 	}
 	model := struct {
-		Header                      homeHeader
-		Protection                  *householdProtection
-		CSRF, Error, Verified, Next string
-	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")}
+		SaveFailed, PhotosUnavailable bool
+		Header                        homeHeader
+		Protection                    *householdProtection
+		CSRF, Error, Verified, Next   string
+	}{
+		SaveFailed: view.SaveFailed, PhotosUnavailable: photosUnavailable, Header: header, Protection: protection, CSRF: csrf, Error: message,
+		Verified: protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+		Next:     protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -165,9 +217,9 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 		http.NotFound(w, r)
 		return
 	}
-	receipt, verifiedAt := op.Receipt, op.BackupVerifiedAt
+	receipt, verifiedAt, window := op.Receipt, op.BackupVerifiedAt, op.Window
 	if protection := view.State.HomeProtection; protection != nil && !protection.VerifiedAt.IsZero() {
-		receipt, verifiedAt = protection.Receipt, protection.VerifiedAt
+		receipt, verifiedAt, window = protection.Receipt, protection.VerifiedAt, protection.Window
 	}
 	if receipt.SnapshotID == "" || receipt.SHA256 == "" || verifiedAt.IsZero() {
 		http.NotFound(w, r)
@@ -179,9 +231,16 @@ func (p *providerControl) serveRecoveryReceipt(w http.ResponseWriter, r *http.Re
 	result := struct {
 		backup.Receipt
 		VerifiedAt         time.Time
+		CaptureInterval    *captureWindow `json:",omitempty"`
+		Coverage           string
 		MountedDestination string `json:",omitempty"`
 		RepositoryID       string `json:",omitempty"`
 	}{Receipt: receipt, VerifiedAt: verifiedAt}
+	result.Coverage = "Capture time unknown. Archive checked only. Coverage of later changes is unknown."
+	if window.known(verifiedAt) {
+		result.CaptureInterval = &window
+		result.Coverage = "Archive checked only. This copy may miss later changes made during capture. It excludes changes made after capture ended."
+	}
 	if destination := view.State.HomeBackup; destination != nil && destination.Mount != nil {
 		result.MountedDestination = destination.Mount.Path
 		result.RepositoryID = destination.ID

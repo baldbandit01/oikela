@@ -184,7 +184,18 @@ func (p *providerControl) captureHousehold(ctx context.Context, job providerJob,
 		return backup.Receipt{}, err
 	}
 	defer client.Close()
-	return client.Capture(ctx, id, series, func(w io.Writer) error { return p.streamHouseholdCapture(ctx, w, job, id, verifier, profile) }, func(r io.Reader) error {
+	return client.Capture(ctx, id, series, func(w io.Writer) error {
+		// Only a new producer may replace the pending interval. A reconciliation
+		// that finds an existing snapshot skips this callback entirely.
+		if err := p.recordWindow(id, captureWindow{}); err != nil {
+			return err
+		}
+		start := time.Now().UTC()
+		if err := p.streamHouseholdCapture(ctx, w, job, id, verifier, profile); err != nil {
+			return err
+		}
+		return p.recordWindow(id, captureWindow{start, time.Now().UTC()})
+	}, func(r io.Reader) error {
 		return verifyHouseholdArchiveProfile(r, id, verifier, identity.Clients.PortalID != "", profile)
 	})
 }
@@ -308,17 +319,25 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 		return fmt.Errorf("could not start household capture over its trusted connection")
 	}
 	archive := tar.NewWriter(destination)
-	err = appendGuestCapture(archive, remote, id)
+	err = appendGuestCapture(archive, remote, id, profile)
 	if err != nil {
 		_ = cmd.Process.Kill()
 	}
 	_, readErr := io.Copy(io.Discard, remote)
 	waitErr := cmd.Wait()
+	if exit, ok := waitErr.(*exec.ExitError); ok && profile != coreOnlyArchive {
+		switch exit.ExitCode() {
+		case 76:
+			return fmt.Errorf("Photos was stopped by its owner. Start Photos before retrying this backup")
+		case 75:
+			return fmt.Errorf("backup interrupted. Photos recovery was not confirmed. Check access and the managed service before retrying")
+		}
+	}
 	if err != nil {
 		return err
 	}
 	if readErr != nil || waitErr != nil {
-		return fmt.Errorf("the household capture was interrupted or Photos could not be restarted")
+		return fmt.Errorf("the household capture was interrupted. Check service access separately before retrying")
 	}
 	records := []string{providerStateFile, providerSecretsFile, oidcSettingsFile, householdCertificateFile, householdIdentityFile, dnsCredentialsFile}
 	var certificate household.Certificate
@@ -354,7 +373,7 @@ func (p *providerControl) streamHouseholdCapture(ctx context.Context, destinatio
 	return archive.Close()
 }
 
-func appendGuestCapture(archive *tar.Writer, source io.Reader, id string) error {
+func appendGuestCapture(archive *tar.Writer, source io.Reader, id string, profile householdArchiveProfile) error {
 	reader := tar.NewReader(source)
 	sawMarker := false
 	for {
@@ -369,6 +388,9 @@ func appendGuestCapture(archive *tar.Writer, source io.Reader, id string) error 
 		if name == "" || path.Clean(name) != name || strings.HasPrefix(name, "/") || name == ".." || strings.HasPrefix(name, "../") ||
 			(entry.Typeflag != tar.TypeReg && entry.Typeflag != tar.TypeDir) {
 			return fmt.Errorf("unexpected file in the household workload capture")
+		}
+		if profile.excludesPhotosPath("guest/" + name) {
+			return errInvalidHouseholdArchive
 		}
 		if name == "guest-capture" {
 			marker, err := io.ReadAll(io.LimitReader(reader, 64))
@@ -414,18 +436,69 @@ const (
 	coreWithPhotosArchive householdArchiveProfile = "core-with-photos-v1"
 )
 
+// The same Photos paths drive required entries and core exclusions.
+// Legacy archives did not require the three additional access files.
+func photosArchiveFiles(includeAccess bool) []string {
+	files := []string{"guest/photos.dump", "guest/library", "guest/compose.yaml", "guest/compose.access.yaml", "guest/photos-config.json"}
+	if includeAccess {
+		files = append(files, "guest/.env", "guest/.photos-admin.json", "guest/oauth-ca.pem")
+	}
+	return files
+}
+
+func (profile householdArchiveProfile) excludesPhotosPath(name string) bool {
+	if profile != coreOnlyArchive {
+		return false
+	}
+	for _, root := range photosArchiveFiles(true) {
+		if name == root || strings.HasPrefix(name, root+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // Legacy archives remain readable with the original required Photos entries.
 // Core-only is explicit and must never be inferred from missing app data.
 func verifyHouseholdArchive(source io.Reader, id, verifier string, portal bool) error {
 	return verifyHouseholdArchiveProfile(source, id, verifier, portal, legacyPhotosArchive)
 }
 
+// Recovery creates parent directories as needed and never replaces files.
+// Validate the same tree during readback, before advancing the good receipt.
+type recoveryTree map[string]byte
+
+func (tree recoveryTree) add(entry *tar.Header) (string, error) {
+	const implicitDir = 1
+	name := strings.TrimSuffix(entry.Name, "/")
+	if !filepath.IsLocal(name) || path.Clean(name) != name || name == "." ||
+		(name != "capture-complete" && !strings.HasPrefix(name, "guest/") && !strings.HasPrefix(name, "controller/")) ||
+		(entry.Typeflag != tar.TypeReg && entry.Typeflag != tar.TypeDir) {
+		return "", errInvalidHouseholdArchive
+	}
+	if previous, exists := tree[name]; exists && !(previous == implicitDir && entry.Typeflag == tar.TypeDir) {
+		return "", errInvalidHouseholdArchive
+	}
+	for parent := path.Dir(name); parent != "."; parent = path.Dir(parent) {
+		if previous, exists := tree[parent]; exists {
+			if previous == tar.TypeReg {
+				return "", errInvalidHouseholdArchive
+			}
+			break
+		}
+		tree[parent] = implicitDir
+	}
+	tree[name] = entry.Typeflag
+	return name, nil
+}
+
 func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal bool, profile householdArchiveProfile) error {
 	reader := tar.NewReader(source)
+	tree := recoveryTree{}
 	required := map[string]bool{"guest/identity.dump": false, "guest/identity/compose.yaml": false, "guest/identity/.env": false, "guest/login-client.pat": false, "guest/guest-capture": false, "controller/" + providerStateFile: false, "controller/" + providerSecretsFile: false, "controller/" + oidcSettingsFile: false, "controller/" + householdCertificateFile: false, "controller/" + householdIdentityFile: false, "controller/" + dnsCredentialsFile: false, "controller/recovery.sha256": false, "capture-complete": false}
 	switch profile {
 	case legacyPhotosArchive, coreWithPhotosArchive:
-		for _, file := range []string{"guest/photos.dump", "guest/library", "guest/compose.yaml", "guest/compose.access.yaml", "guest/photos-config.json"} {
+		for _, file := range photosArchiveFiles(profile == coreWithPhotosArchive) {
 			required[file] = false
 		}
 	case coreOnlyArchive:
@@ -437,11 +510,6 @@ func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal
 			return errInvalidHouseholdArchive
 		}
 		for _, file := range []string{"guest/archive-profile", "guest/identity/routes.yaml", "guest/identity/ca.pem", "guest/identity/tls.pem", "guest/identity/tls.key", "guest/oikela-home-portal/operation"} {
-			required[file] = false
-		}
-	}
-	if profile == coreWithPhotosArchive {
-		for _, file := range []string{"guest/.env", "guest/.photos-admin.json", "guest/oauth-ca.pem"} {
 			required[file] = false
 		}
 	}
@@ -459,15 +527,15 @@ func verifyHouseholdArchiveProfile(source io.Reader, id, verifier string, portal
 		if err != nil {
 			return errInvalidHouseholdArchive
 		}
+		name, err := tree.add(entry)
+		if err != nil {
+			return err
+		}
 		if profile == legacyPhotosArchive && entry.Name == "guest/archive-profile" {
 			return errInvalidHouseholdArchive
 		}
-		if profile == coreOnlyArchive {
-			name := strings.TrimSuffix(entry.Name, "/")
-			if name == "guest/photos.dump" || name == "guest/compose.yaml" || name == "guest/compose.access.yaml" ||
-				name == "guest/photos-config.json" || name == "guest/library" || strings.HasPrefix(name, "guest/library/") {
-				return errInvalidHouseholdArchive
-			}
+		if profile.excludesPhotosPath(name) {
+			return errInvalidHouseholdArchive
 		}
 		if entry.Name == "controller/"+homeACMEFile {
 			if acmeCredentials || entry.Typeflag != tar.TypeReg || entry.Size < 1 || entry.Size > 1<<20 {

@@ -2,6 +2,13 @@
 
 **Scope:** First one-public-IP reference profile. Provider and placement choices are reference defaults with qualification gates, rather than universal architectural commitments. Approved cross-profile commitments are in [control-plane decisions](control-plane-design.md).
 
+The binding [Lake Test](decisions/adr-lake-test.md) applies to this and every
+future provider/profile. Default household management uses private HTTPS and
+guided, explicitly authorized private remote connectivity; the reference
+public address does not imply public administration. Preserve stable service
+identities and independent loopback rescue. Workstation-exclusive enrollment
+authority is an implementation defect, not a permitted profile limitation.
+
 ## Decisions
 
 | Area | Reference default | Evidence or remaining qualification |
@@ -15,6 +22,13 @@
 | Providers | Inventory supplies placement, DNS, storage, backup destination, and service bindings | Single-host local datasets and a qualified NAS export are supported design profiles. Unraid and TrueNAS are candidates for bring-your-own NAS. |
 
 ## Service placement
+
+Apply the [storage decision](decisions/adr-storage-protection.md) across
+profiles. Select compute, primary data and protection independently. Keep
+local disks, separate storage servers, NAS and cloud options available for
+qualification. Verify application semantics and physical backing. Moving
+compute off a storage server does not make a backup on its primary pool
+independent. Enforce reserves across shared resources.
 
 Name each Proxmox guest for the service it runs. The foundation uses Traefik
 and NetBird VMs and separate unprivileged LXCs for Zitadel and
@@ -75,6 +89,8 @@ first-profile topology above without assuming every provider has the same
 network, guest type, storage or credential model.
 
 ### Responsibility and trust boundaries
+
+See the [defensive evidence review](defensive-evidence.md) for synthetic denial checks and remaining recovery gaps.
 
 | Boundary | Responsibility and constraints |
 |---|---|

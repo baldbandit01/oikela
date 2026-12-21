@@ -3,7 +3,9 @@ package resident
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -53,13 +55,59 @@ func TestRecoveryUsesOnlyJournaledProviderScope(t *testing.T) {
 		strings.Count(assign, "pveum acl modify") != 8 || strings.Contains(assign, "$") {
 		t.Fatal("recovery instructions did not include the exact token and ACL commands")
 	}
-	if err := p.recoverEnrollment(context.Background(), url.Values{"audit_id": {work + "!controller-recovery"}, "audit_value": {"sample-secret"}}); err == nil ||
+	if err := p.recoverEnrollment(context.Background(), url.Values{"recovery_scope": {plan.ReviewScope()}, "audit_id": {work + "!controller-recovery"}, "audit_value": {"sample-secret"}}); err == nil ||
 		strings.Contains(err.Error(), "sample-secret") {
 		t.Fatal("accepted another token ID or leaked its secret")
+	}
+	// Older controllers recorded preferences. Recovery must isolate the public
+	// certificate and reject stale forms when the reviewed trust changes.
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	changed, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: append([]byte("fixture note\n"), cert...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), changed); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := p.recoveryPlan()
+	if err != nil || string(updated.providerCA) != string(cert) {
+		t.Fatal("legacy recovery did not isolate the public certificate")
+	}
+	if err := p.recoverEnrollment(t.Context(), url.Values{"recovery_scope": {plan.ReviewScope()}}); err == nil || !strings.Contains(err.Error(), "Review the server") {
+		t.Fatal("stale trust accepted")
+	}
+	changed, err = json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: []byte("fixture note")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), changed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.recoveryPlan(); err == nil {
+		t.Fatal("invalid trust accepted")
+	}
+	if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), prefs); err != nil {
+		t.Fatal(err)
 	}
 	index := len(p.state.Enrollment) - 2
 	p.state.Enrollment[index] = strings.Replace(p.state.Enrollment[index], "/srdev", "/srprod", 1)
 	if _, err := p.recoveryPlan(); err == nil {
 		t.Fatal("accepted a mismatched user and token scope")
+	}
+}
+
+func TestRecoveryFormBindsReviewedSite(t *testing.T) {
+	for _, guided := range []bool{false, true} {
+		var page strings.Builder
+		plan := &enrollmentRecovery{}
+		view := providerView{State: providerState{EnrollmentPending: true}, Recovery: plan}
+		if err := providerPage.Execute(&page, map[string]any{"Provider": view, "Guided": guided, "CSRF": "fixture", "Nav": adminNav{}}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(page.String(), `name="recovery_scope" value="`+plan.ReviewScope()+`"`) {
+			t.Fatal("recovery form omitted the reviewed site scope")
+		}
 	}
 }

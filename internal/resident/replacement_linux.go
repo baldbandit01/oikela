@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -23,6 +22,9 @@ var captureID = regexp.MustCompile("^[a-f0-9]{24}$")
 // RecoverHouseholdArchive retrieves a recovery point onto a clean machine.
 // The output is private recovery material for review and rebinding, never live state.
 func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receipt backup.Receipt, destination, toolCache string, maxBytes int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if !filepath.IsAbs(destination) || !archiveDigest.MatchString(receipt.SHA256) || maxBytes <= 0 {
 		return fmt.Errorf("recovery requires an absolute destination, verified SHA-256 and positive size limit")
 	}
@@ -61,6 +63,28 @@ func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receip
 	if hex.EncodeToString(hash.Sum(nil)) != receipt.SHA256 {
 		return fmt.Errorf("recovered archive did not match the independently held receipt")
 	}
+	return publishRecovery(ctx, file, scratch, destination)
+}
+
+// Preserve seek-based tar skipping while checking for cancellation between reads.
+type recoveryReader struct {
+	io.ReadSeeker
+	ctx context.Context
+}
+
+func (r recoveryReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.ReadSeeker.Read(p)
+}
+
+// The caller owns the private scratch directory and removes it on return.
+func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destination string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	file := recoveryReader{source, ctx}
 	output := filepath.Join(scratch, "recovered")
 	if err := os.Mkdir(output, 0700); err != nil {
 		return err
@@ -104,7 +128,13 @@ func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receip
 	} else if !os.IsNotExist(profileErr) {
 		return profileErr
 	}
-	if err := verifyHouseholdArchiveProfile(file, strings.TrimSuffix(string(marker), "\n"), string(verifier), portal, profile); err != nil {
+	err = verifyHouseholdArchiveProfile(file, strings.TrimSuffix(string(marker), "\n"), string(verifier), portal, profile)
+	// Verification normalizes read failures to an invalid archive. A cancelled
+	// operation says nothing about the health of the backup.
+	if cancelled := ctx.Err(); cancelled != nil {
+		return cancelled
+	}
+	if err != nil {
 		return err
 	}
 	return unix.Renameat2(unix.AT_FDCWD, output, unix.AT_FDCWD, destination, unix.RENAME_NOREPLACE)
@@ -135,7 +165,7 @@ func (w *limitedArchiveWriter) Write(p []byte) (int, error) {
 
 func extractRecovery(source io.Reader, destination string) error {
 	reader := tar.NewReader(source)
-	seen := map[string]bool{}
+	tree := recoveryTree{}
 	for {
 		entry, err := reader.Next()
 		if err == io.EOF {
@@ -144,12 +174,10 @@ func extractRecovery(source io.Reader, destination string) error {
 		if err != nil {
 			return err
 		}
-		name := strings.TrimSuffix(entry.Name, "/")
-		if !filepath.IsLocal(name) || path.Clean(name) != name || name == "." || seen[name] ||
-			(name != "capture-complete" && !strings.HasPrefix(name, "guest/") && !strings.HasPrefix(name, "controller/")) {
-			return fmt.Errorf("unexpected recovery archive path")
+		name, err := tree.add(entry)
+		if err != nil {
+			return err
 		}
-		seen[name] = true
 		target := filepath.Join(destination, name)
 		switch entry.Typeflag {
 		case tar.TypeDir:

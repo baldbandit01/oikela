@@ -244,13 +244,26 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			}
 			return
 		}
-		if r.URL.Path == "/auth/session-status" && r.Method == http.MethodGet {
-			remaining := identity.sessionRemaining(r)
+		if r.URL.Path == "/auth/session-status" {
+			switch r.Method {
+			case http.MethodGet:
+			case http.MethodPost:
+				r.Body = http.MaxBytesReader(w, r.Body, 1024)
+				if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || r.PostForm.Get("action") != "continue" || !equal(r.PostForm.Get("csrf"), csrf) {
+					http.Error(w, "Invalid session request", http.StatusForbidden)
+					return
+				}
+			default:
+				w.Header().Set("Allow", "GET, POST")
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+			status := identity.setupSessionStatus(r, r.Method == http.MethodPost)
 			w.Header().Set("Content-Type", "application/json")
-			if remaining == 0 {
+			if status.RemainingSeconds == 0 {
 				w.WriteHeader(http.StatusUnauthorized)
 			}
-			_ = json.NewEncoder(w).Encode(struct{ RemainingSeconds int64 }{int64(remaining / time.Second)})
+			_ = json.NewEncoder(w).Encode(status)
 			return
 		}
 		method := identity.session(r)
@@ -267,6 +280,20 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 					w.WriteHeader(http.StatusUnauthorized)
 					renderIdentity(w, "local", csrf, host, "")
 				}
+				return
+			}
+			if r.Method == http.MethodPost && r.URL.Path == "/home/photos" && provider != nil && linked {
+				r.Body = http.MaxBytesReader(w, r.Body, 4096)
+				if r.Header.Get("Origin") != "http://"+host || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" || r.ParseForm() != nil ||
+					len(r.PostForm["csrf"]) != 1 || len(r.PostForm["review"]) != 1 || len(r.PostForm["action"]) != 1 ||
+					(r.PostForm.Get("action") != "install" && r.PostForm.Get("action") != "protect") {
+					http.Error(w, "Administrator authentication required", http.StatusUnauthorized)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(http.StatusUnauthorized)
+				renderIdentity(w, "photos-sign-in", csrf, host, "Sign in as the household owner to review Photos. This request didn’t start any work.")
 				return
 			}
 			http.Error(w, "Administrator authentication required", http.StatusUnauthorized)
@@ -357,6 +384,10 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		}
 		if r.URL.Path == "/home/photos" && provider != nil {
 			provider.serveHouseholdPhotos(w, r, host, csrf, method, identity)
+			return
+		}
+		if r.URL.Path == "/home/photos/service" && provider != nil {
+			provider.servePhotoControl(w, r, host, csrf, identity)
 			return
 		}
 		if r.URL.Path == "/home/remote" && provider != nil {

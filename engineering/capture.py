@@ -22,7 +22,8 @@ class GitHub:
 
     def get(self, path):
         # No credentials in arguments or output; gh uses its existing identity.
-        return json.loads(subprocess.check_output(["gh", "api", "repos/" + self.repository + "/" + path], text=True, stderr=subprocess.PIPE))
+        suffix = "/" + path if path else ""
+        return json.loads(subprocess.check_output(["gh", "api", "repos/" + self.repository + suffix], text=True, stderr=subprocess.PIPE))
 
     def pages(self, path, key=None):
         values = []

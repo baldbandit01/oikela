@@ -14,19 +14,47 @@ relay="oikela-relay-$suffix"
 device="oikela-device-$suffix"
 rogue="oikela-rogue-$suffix"
 
+declare -a owned=()
+declare -A identities=()
+pending=""
+namespace_id() {
+  stat -Lc '%d:%i' -- "/run/netns/$1"
+}
+
 cleanup() {
-  for namespace in "$rogue" "$device" "$relay" "$nat" "$home"; do
-    if ip netns list | cut -d' ' -f1 | grep -qx "$namespace"; then
-      ip netns pids "$namespace" | xargs -r kill || true
-      ip netns del "$namespace"
+  local result=$? namespace current i pid
+  trap - EXIT
+  trap '' HUP INT TERM
+  # Only the two fixture servers run in the background. Never signal
+  # arbitrary processes found through a reused namespace name.
+  for pid in $(jobs -p); do
+    kill "$pid" 2>/dev/null || true
+  done
+  if [[ -n $pending ]]; then
+    printf 'Cleanup unresolved for %s. Verify ownership before retrying.\n' "$pending" >&2
+    result=1
+  fi
+  for ((i=${#owned[@]}-1; i>=0; i--)); do
+    namespace=${owned[i]}
+    if ! current=$(namespace_id "$namespace") ||
+       [[ -z $current || $current != "${identities[$namespace]:-}" ]] ||
+       ! ip netns del "$namespace"; then
+      printf 'Cleanup unresolved for %s. Verify ownership before retrying.\n' "$namespace" >&2
+      result=1
     fi
   done
-  rm -rf -- "$work"
+  rm -rf -- "$work" || result=1
+  exit "$result"
 }
 trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 for namespace in "$home" "$nat" "$relay" "$device" "$rogue"; do
+  pending=$namespace
   ip netns add "$namespace"
+  identities[$namespace]=$(namespace_id "$namespace")
+  owned+=("$namespace")
+  pending=""
   ip -n "$namespace" link set lo up
 done
 link() {

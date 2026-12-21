@@ -253,8 +253,13 @@ func TestNativeVMChecksStoppedConfigurationBeforeStart(t *testing.T) {
 				w := httptest.NewRecorder()
 				var data any
 				switch req.URL.Path {
+				case "/api2/json/nodes/node/storage":
+					data = preparedVMStores()
 				case "/api2/json/nodes/node/storage/staging/content":
 					data = []any{}
+					if phase == "waiting-upload" {
+						data = []map[string]string{{"volid": review.ImageVolume}}
+					}
 				case "/api2/json/nodes/node/storage/staging/upload":
 					if phase != "uploading" {
 						t.Fatal("upload was not checkpointed")
@@ -493,5 +498,25 @@ func TestControllerEnrollmentDiscoveryUsesNativeProviderSession(t *testing.T) {
 	id, err := reader.NextVMID(ctx)
 	if err != nil || id != 100 {
 		t.Fatalf("unexpected provider VM ID %d: %v", id, err)
+	}
+}
+
+func TestDiscoverNetworkDistinguishesBridgeAddressFromSubnet(t *testing.T) {
+	r := &Reader{origin: "https://provider.example", ticket: "PVE:fixture", client: &http.Client{
+		Transport: rehearsalTransport(func(req *http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteString(`{"data":[{"iface":"vmbr0","cidr":"192.0.2.30/24","gateway":"192.0.2.1"}]}`)
+			return w.Result(), nil
+		}),
+	}}
+	for zone, want := range map[string]string{"localnetwork": "192.0.2.30", "zone": ""} {
+		got := r.DiscoverNetwork(t.Context(), "home", GuestNetwork{Zone: zone, Bridge: "vmbr0"})
+		if got.CIDR != "192.0.2.0/24" || got.BridgeAddress != want {
+			t.Fatalf("%s discovery: %+v", zone, got)
+		}
+		if b, err := json.Marshal(got); err != nil || strings.Contains(string(b), "192.0.2.30") {
+			t.Fatal("the live interface address must stay out of stored hints")
+		}
 	}
 }

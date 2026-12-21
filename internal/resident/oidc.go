@@ -29,6 +29,7 @@ type identityLink struct {
 }
 
 type identityFlow struct {
+	linkSession     string
 	link            identityLink
 	linking         bool
 	nonce, verifier string
@@ -37,9 +38,10 @@ type identityFlow struct {
 }
 
 type loginSession struct {
-	method       string
-	expires      time.Time
-	lastActivity time.Time
+	issuer, subject string
+	method          string
+	expires         time.Time
+	lastActivity    time.Time
 }
 
 const setupInactivityTimeout = 45 * time.Minute
@@ -64,27 +66,50 @@ func (a *identityAccess) record() (identityLink, error) {
 }
 
 func (a *identityAccess) signIn(w http.ResponseWriter, method string) error {
+	return a.signInAs(w, method, identityLink{})
+}
+
+// Compare the principal independently of client credentials. Management and
+// setup can use separate clients for the same administrator.
+func (a *identityAccess) currentPrincipal(session loginSession) bool {
+	if session.method != "OIDC" {
+		return true
+	}
+	link, err := a.record()
+	return err == nil && session.issuer != "" && session.subject != "" &&
+		link.Issuer == session.issuer && link.Subject == session.subject
+}
+
+func (a *identityAccess) signInAs(w http.ResponseWriter, method string, link identityLink) error {
 	id, err := secret()
 	if err != nil {
 		return err
 	}
 	now := time.Now()
+	session := loginSession{method: method, issuer: link.Issuer, subject: link.Subject, expires: now.Add(8 * time.Hour), lastActivity: now}
+	if !a.currentPrincipal(session) {
+		return fmt.Errorf("the linked administrator changed. Sign in again")
+	}
 	if err := a.controller.recordAdministratorSignIn(method, now); err != nil {
 		return err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for key, value := range a.sessions {
-		if !now.Before(value.expires) || now.Sub(value.lastActivity) >= setupInactivityTimeout {
+		if !value.active(now) {
 			delete(a.sessions, key)
 		}
 	}
 	if len(a.sessions) >= 64 {
 		return fmt.Errorf("too many open administrator sessions")
 	}
-	a.sessions[id] = loginSession{method: method, expires: now.Add(8 * time.Hour), lastActivity: now}
+	a.sessions[id] = session
 	http.SetCookie(w, &http.Cookie{Name: "oikela_session", Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 8 * 60 * 60})
 	return nil
+}
+
+func (s loginSession) active(now time.Time) bool {
+	return now.Before(s.expires) && now.Sub(s.lastActivity) < setupInactivityTimeout
 }
 
 func (a *identityAccess) session(r *http.Request) string {
@@ -96,7 +121,7 @@ func (a *identityAccess) session(r *http.Request) string {
 	defer a.mu.Unlock()
 	session := a.sessions[cookie.Value]
 	now := time.Now()
-	if !now.Before(session.expires) || now.Sub(session.lastActivity) >= setupInactivityTimeout {
+	if !session.active(now) || !a.currentPrincipal(session) {
 		delete(a.sessions, cookie.Value)
 		return ""
 	}
@@ -110,29 +135,37 @@ func (a *identityAccess) session(r *http.Request) string {
 	return session.method
 }
 
-// sessionRemaining reads the current server-side deadlines without renewing
-// activity, including when queried by background browser status polling.
-func (a *identityAccess) sessionRemaining(r *http.Request) time.Duration {
+type setupSessionStatus struct {
+	RemainingSeconds int64
+	CanContinue      bool
+}
+
+// Polls only observe the session. A validated click may reset the idle timer
+// during the warning period, but cannot move the absolute deadline.
+func (a *identityAccess) setupSessionStatus(r *http.Request, extend bool) setupSessionStatus {
 	cookie, err := r.Cookie("oikela_session")
 	if err != nil {
-		return 0
+		return setupSessionStatus{}
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s, ok := a.sessions[cookie.Value]
-	if !ok {
-		return 0
-	}
-	deadline := s.expires
-	if idle := s.lastActivity.Add(setupInactivityTimeout); idle.Before(deadline) {
-		deadline = idle
-	}
-	remaining := time.Until(deadline)
-	if remaining <= 0 {
+	now := time.Now()
+	if !ok || !s.active(now) || !a.currentPrincipal(s) {
 		delete(a.sessions, cookie.Value)
-		return 0
+		return setupSessionStatus{}
 	}
-	return remaining
+	const warning = 5 * time.Minute
+	idle := s.lastActivity.Add(setupInactivityTimeout)
+	canContinue := idle.Sub(now) <= warning && s.expires.Sub(now) > warning
+	if extend && canContinue {
+		s.lastActivity = now
+		a.sessions[cookie.Value] = s
+		idle = now.Add(setupInactivityTimeout)
+		canContinue = false
+	}
+	remaining := min(idle.Sub(now), s.expires.Sub(now))
+	return setupSessionStatus{RemainingSeconds: int64((remaining + time.Second - 1) / time.Second), CanContinue: canContinue}
 }
 
 func (a *identityAccess) logout(w http.ResponseWriter, r *http.Request) {
@@ -218,7 +251,16 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 		a.mu.Unlock()
 		return fmt.Errorf("too many pending sign-in attempts")
 	}
-	a.flows[state] = identityFlow{link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview}
+	var linkSession string
+	if linking {
+		cookie, err := r.Cookie("oikela_session")
+		if err != nil || !a.canLink(cookie.Value, now) {
+			a.mu.Unlock()
+			return fmt.Errorf("sign in locally before linking your account")
+		}
+		linkSession = cookie.Value
+	}
+	a.flows[state] = identityFlow{linkSession: linkSession, link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: "oikela_oidc", Value: state, Path: "/auth/callback", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: 30 * 60})
@@ -231,6 +273,13 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 	}
 	http.Redirect(w, r, client.AuthCodeURL(state, opts...), http.StatusSeeOther)
 	return nil
+}
+
+// Caller holds a.mu. Recheck after the issuer round trip under the same
+// lock that serializes sign-out and writing the administrator link.
+func (a *identityAccess) canLink(id string, now time.Time) bool {
+	session := a.sessions[id]
+	return id != "" && session.method == "local recovery" && session.active(now)
 }
 
 func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, householdPath string, ownerReady func(), authorizePhotos func(string, string, identityLink) error) error {
@@ -275,6 +324,11 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 			return fmt.Errorf("sign in with the recorded household owner account")
 		}
 		a.mu.Lock()
+		cookie, err := r.Cookie("oikela_session")
+		if err != nil || !equal(cookie.Value, flow.linkSession) || !a.canLink(flow.linkSession, time.Now()) {
+			a.mu.Unlock()
+			return fmt.Errorf("your original sign-in ended. Sign in locally and start linking again")
+		}
 		current, readErr := a.record()
 		if readErr != nil || current.Subject != "" {
 			a.mu.Unlock()
@@ -300,13 +354,13 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 		if err := authorizePhotos(flow.photosReview, token.AccessToken, current); err != nil {
 			return err
 		}
-		if err := a.signIn(w, "OIDC"); err != nil {
+		if err := a.signInAs(w, "OIDC", flow.link); err != nil {
 			return err
 		}
 		http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 		return nil
 	}
-	if err := a.signIn(w, "OIDC"); err != nil {
+	if err := a.signInAs(w, "OIDC", flow.link); err != nil {
 		return err
 	}
 	destination := "/proxmox"

@@ -42,6 +42,49 @@ def overlaps(left, right):
     return any(a == "*" or b == "*" or a == b or a.startswith(b + "/") or b.startswith(a + "/") for a in left for b in right)
 
 
+def standing_screen(work, mandate, current, *, now, dependencies, claims, busy):
+    """Screen a synthetic in-turn A/B choice; never authorize or launch it.
+
+    ``current`` is an independently supplied issue snapshot. A standing mandate
+    covers a class and repository, not a preapproved list of issue fingerprints.
+    All authentication assertions here are fixture inputs, not live proof.
+    """
+    if not isinstance(mandate, dict) or mandate.get("owner_verified") is not True:
+        return "unauthorized"
+    if (mandate.get("owner"), mandate.get("planner"), mandate.get("executor")) != (
+            "owner", "planner", "engineer"):
+        return "unauthorized"
+    start, expiry = mandate.get("start"), mandate.get("expiry")
+    if (mandate.get("revoked") is not False or type(now) is not int
+            or type(start) is not int or type(expiry) is not int
+            or not start <= now < expiry):
+        return "stop and reconcile"
+    if not isinstance(work, dict) or not isinstance(current, dict):
+        return "scope mismatch"
+    if work.get("repository") != mandate.get("repository") or fingerprint(work) != fingerprint(current):
+        return "scope mismatch"
+    if work.get("risk") not in {"A", "B"} or work.get("effect") not in {"document", "fixture"}:
+        return "reserved"
+    classes, effects = mandate.get("classes"), mandate.get("effects")
+    if (not isinstance(classes, (list, tuple, set))
+            or not isinstance(effects, (list, tuple, set))
+            or work.get("risk") not in classes or work.get("effect") not in effects):
+        return "reserved"
+    if not work.get("issue") or not work.get("criteria") or not work.get("base"):
+        return "scope mismatch"
+    if not work.get("paths"):
+        return "hold"
+    try:
+        locks = paths({"paths": work.get("paths")})
+    except Ineligible:
+        return "hold"
+    if work["issue"] in claims:
+        return "duplicate"
+    if dependencies is not True or claims or overlaps(locks, busy):
+        return "hold"
+    return "candidate only"
+
+
 class FixtureCoordinator:
     def __init__(self, path, limit=2):
         if type(limit) is not int or not 1 <= limit <= 2:

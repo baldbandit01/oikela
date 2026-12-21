@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
@@ -31,6 +32,34 @@ type Reader struct {
 	ticket   string
 	csrf     string
 	username string
+}
+
+// PublicProviderCA keeps only the certificate blocks accepted by
+// x509.CertPool.AppendCertsFromPEM. A file can also contain notes or keys.
+// Only an absent bundle allows the system trust store.
+func PublicProviderCA(data []byte) ([]byte, error) {
+	if len(data) == 0 {
+		return nil, nil
+	}
+	var public []byte
+	for len(data) > 0 {
+		block, rest := pem.Decode(data)
+		if block == nil {
+			break
+		}
+		data = rest
+		if block.Type != "CERTIFICATE" || len(block.Headers) != 0 {
+			continue
+		}
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			continue
+		}
+		public = append(public, pem.EncodeToMemory(block)...)
+	}
+	if len(public) == 0 {
+		return nil, fmt.Errorf("CA file contains no valid certificate")
+	}
+	return public, nil
 }
 
 func NewReader(origin, token string, ca []byte) (*Reader, error) {

@@ -122,7 +122,7 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 	appListener := loopbackTestListener(t)
 	dir := filepath.Join(t.TempDir(), "controller")
 	controller := openFixture(t, dir)
-	defer controller.Close()
+	defer func() { controller.Close() }()
 	claim, err := PrepareClaim(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 		Handler: handlerWithIdentity(controller, &providerControl{}, access, host, "", "test-csrf", "", nil),
 	}}
 	app.Start()
-	defer app.Close()
+	defer func() { app.Close() }()
 	newBrowser := func() *http.Client {
 		jar, _ := cookiejar.New(nil)
 		return &http.Client{Jar: jar, Transport: provider.Client().Transport,
@@ -202,15 +202,69 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 		}
 	}
 	linkForm := url.Values{"csrf": {"test-csrf"}, "issuer": {provider.URL}, "client_id": {"example"}, "client_secret": {"fixture-client-secret"}}
+	// A new local sign-in must start its own link, even on the same device.
+	abandoned := send(browser, "POST", app.URL+"/auth/settings", linkForm, "")
+	logout := send(browser, "POST", app.URL+"/auth/logout", url.Values{"csrf": {"test-csrf"}}, "")
+	logout.Body.Close()
+	if logout.StatusCode != http.StatusSeeOther {
+		t.Fatal("could not end the linking session")
+	}
+	resumed := send(browser, "POST", app.URL+"/auth/local", url.Values{"csrf": {"test-csrf"}, "password": {recovery}}, "")
+	resumed.Body.Close()
+	if resumed.StatusCode != http.StatusSeeOther {
+		t.Fatal("could not resume local administration")
+	}
+	complete(browser, abandoned, http.StatusForbidden)
+	if link, err := access.record(); err != nil || link.Subject != "" {
+		t.Fatal("abandoned linking changed the recorded identity")
+	}
 	complete(browser, send(browser, "POST", app.URL+"/auth/settings", linkForm, ""), 303)
 	browser = newBrowser()
 	complete(browser, send(browser, "GET", app.URL+"/auth/oidc", nil, ""), 303)
+	// A callback in flight and an existing session must both lose authority
+	// when the controller changes its recorded administrator.
+	pendingBrowser := newBrowser()
+	pendingLogin := send(pendingBrowser, "GET", app.URL+"/auth/oidc", nil, "")
+	settings := filepath.Join(dir, oidcSettingsFile)
+	original, err := os.ReadFile(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := access.record()
+	if err != nil || link.Subject != "owner" {
+		t.Fatal("missing original link")
+	}
+	link.Subject = "replacement"
+	replacement, err := json.Marshal(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(settings, replacement); err != nil {
+		t.Fatal(err)
+	}
+	status := func(want int) {
+		t.Helper()
+		res := send(browser, "GET", app.URL+"/auth/session-status", nil, "")
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Errorf("session status %d, want %d", res.StatusCode, want)
+		}
+	}
+	status(http.StatusUnauthorized)
+	complete(pendingBrowser, pendingLogin, http.StatusForbidden)
+	if err := atomicWrite(settings, original); err != nil {
+		t.Fatal(err)
+	}
+	status(http.StatusUnauthorized)
+	previousDevice := newBrowser()
+	complete(previousDevice, send(previousDevice, "GET", app.URL+"/auth/oidc", nil, ""), http.StatusSeeOther)
 	mu.Lock()
 	subject = "household-only"
 	mu.Unlock()
 	browser = newBrowser()
 	complete(browser, send(browser, "GET", app.URL+"/auth/oidc", nil, ""), 403)
 	provider.Close()
+	browser = newBrowser()
 	response = send(browser, "GET", app.URL+"/auth/local", nil, "")
 	body, readErr = io.ReadAll(response.Body)
 	response.Body.Close()
@@ -223,9 +277,59 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 	if response.StatusCode != 303 {
 		t.Fatal("local recovery did not work during identity provider outage")
 	}
+	// Rotate independently while the issuer stays offline. An existing
+	// administrator device must lose access before the process restarts.
+	check := func(client *http.Client, path string, form url.Values, want int) {
+		t.Helper()
+		method := http.MethodGet
+		if form != nil {
+			method = http.MethodPost
+		}
+		res := send(client, method, app.URL+path, form, "")
+		res.Body.Close()
+		if res.StatusCode != want {
+			t.Fatalf("%s returned HTTP %d, want %d", path, res.StatusCode, want)
+		}
+	}
+	const fresh = "fixture independent recovery 41"
+	checkManagement := func(client *http.Client) {
+		t.Helper()
+		res := send(client, http.MethodGet, app.URL+"/proxmox", nil, "")
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusOK ||
+			!strings.Contains(string(body), `<h1 class="setup-title">Proxmox</h1>`) {
+			t.Fatalf("authenticated Proxmox management page unavailable: status %d, read: %v", res.StatusCode, err)
+		}
+	}
+	check(previousDevice, "/auth/session-status", nil, http.StatusOK)
+	checkManagement(previousDevice)
+	check(browser, "/auth/password", url.Values{"csrf": {"test-csrf"}, "current": {recovery},
+		"password": {fresh}, "confirm": {fresh}}, http.StatusSeeOther)
+	check(previousDevice, "/auth/session-status", nil, http.StatusUnauthorized)
+	status(http.StatusUnauthorized)
+
+	app.Close()
+	if err := controller.Close(); err != nil {
+		t.Fatal(err)
+	}
+	controller = openFixture(t, dir)
+	listener := loopbackTestListener(t)
+	app = &httptest.Server{Listener: listener, Config: &http.Server{
+		Handler: handlerWithIdentity(controller, &providerControl{}, newIdentityAccess(controller),
+			listener.Addr().String(), "", "restart-csrf", "", nil),
+	}}
+	app.Start()
+	check(previousDevice, "/auth/session-status", nil, http.StatusUnauthorized)
+	clean := newBrowser()
+	check(clean, "/auth/local", url.Values{"csrf": {"restart-csrf"}, "password": {recovery}}, http.StatusUnauthorized)
+	check(clean, "/auth/local", url.Values{"csrf": {"restart-csrf"}, "password": {fresh}}, http.StatusSeeOther)
+	check(clean, "/auth/session-status", nil, http.StatusOK)
+	checkManagement(clean)
+
 	audit, err := os.ReadFile(filepath.Join(dir, "administrator-access.jsonl"))
 	if err != nil || !strings.Contains(string(audit), `"method":"OIDC"`) || !strings.Contains(string(audit), `"method":"local recovery"`) ||
-		strings.Contains(string(audit), "household-only") || strings.Contains(string(audit), recovery) {
+		strings.Contains(string(audit), "household-only") || strings.Contains(string(audit), recovery) || strings.Contains(string(audit), fresh) {
 		t.Fatalf("missing or unsafe administrator audit record: %v", err)
 	}
 }

@@ -224,7 +224,26 @@ It should not become a prerequisite for owning the user's own environment.
 
 # 4. Primary User
 
-The primary user is a person who comfortably uses consumer technology but has little or no systems-administration knowledge.
+The primary user wants to own their digital life without taking on a systems
+administration job. Design the same guided experience for two people.
+
+- **An owner unfamiliar with administration** can use everyday apps and follow a
+  wizard. When a drive fills up, they want to understand what is safe and which
+  choice will give them more space.
+- **A technically capable owner who declines routine administration** could
+  replace a drive or diagnose a network fault. They may keep paying for an
+  existing service if ownership means spending weekends maintaining it.
+
+The first owner sets the comprehension bar. The second exposes work that a
+skilled tester might do without mentioning it. Both must be able to decline
+advanced controls and get the same protection. An enthusiast may inspect,
+customize, export or detach by choice. Keep that freedom without making
+enthusiast behavior the default.
+
+People can change their appetite for maintenance over time. Ability, willingness
+and authority are independent. An expert household member gains no administrative
+rights through skill. A successor needs explicit authority even if they helped
+set up the household. These are design hypotheses to validate under §31.
 
 They may know how to:
 
@@ -259,9 +278,11 @@ means.
 
 And they should not have to learn.
 
-Technical administrators, developers, architects, and open-source contributors are not the primary UX persona.
+Designing for someone acting as a technical administrator, developer, architect
+or contributor is a separate concern. The same person may want a completely
+ordinary household experience at home.
 
-They already have tools.
+When they choose to customize, they already have tools.
 
 They have source code.
 
@@ -549,6 +570,11 @@ Success should eventually be measurable partly through:
 
 **How rarely does a normal administrator need to interact with the administration interface?**
 
+Count the work outside the interface too. A family member who renews a certificate,
+a support engineer who silently restarts a service and an owner who replaces an
+expired credential all spent time keeping the home running. A quiet dashboard
+can hide failure. Confirm outcomes independently under Appendix H.
+
 
 
 
@@ -596,7 +622,11 @@ Normal users should not manually create and maintain DNS records for individual 
 
 A managed production environment may not complete normal setup with zero backup protection.
 
-At least one valid backup destination must be configured.
+At least one valid backup destination must be configured. Under the
+[storage and protection decision](decisions/adr-storage-protection.md),
+verify an encrypted, separately addressable recovery point outside the
+primary physical pool and preserve independent recovery access. A same-pool
+copy alone cannot satisfy this requirement, even on a separate compute host.
 
 The target user may not understand the consequences of operating without backup. Making ownership accessible includes establishing a minimum recoverability baseline.
 
@@ -626,6 +656,14 @@ It should, where technically practical:
 - and notify the user only when intervention is required.
 
 Ownership must not require the user to remember to back up their data.
+
+Enforce core reserves and preserve essential operations during optional
+workload failure within qualified conditions. With healthy core and backup
+dependencies, a failed app capture must still allow new core protection.
+Preserve the last verified point, report exclusions and distinguish capture
+from verification. Bound routine interruption independently of accumulated
+media. Check compatibility and authorization before combining points.
+See the [approved outcomes](decisions/adr-storage-protection.md).
 
 
 
@@ -674,6 +712,11 @@ Normal:
 - and routine recovery
 
 must not require systems-administration knowledge.
+
+A capable owner must also be free to decline routine technical work. Offer
+plain-language outcomes and safe defaults. Explain costs, risks, exclusions
+and choices with real consequences. Make technical details available on
+request. Evaluate the first attempt under §5 and ongoing effort under Appendix H.
 
 
 
@@ -798,6 +841,7 @@ Its existence must not cripple the self-managed version.
 Migration between hosted and self-managed environments must remain a product goal.
 
 The project should optimize a future hosted offering for sustainability rather than extraction.
+A complete self-managed path must remain available even if no such service launches.
 
 Pricing and operating economics are intentionally unresolved.
 
@@ -817,6 +861,11 @@ For example:
 **Primary copy only**
 
 Not permitted as a normal managed configuration.
+
+**Primary copy + snapshot on the same pool**
+
+Useful for some mistakes. Losing that pool loses both copies, so this alone
+does not qualify for managed production.
 
 **Primary copy + local external backup**
 
@@ -1042,6 +1091,10 @@ The platform should:
 6. validate the resulting state;
 7. and notify the user only if meaningful action is required.
 
+For managed Photos, an explicit owner stop overrides automatic recovery,
+including during backup and after restart. Only a fresh owner start may
+release that stop. See the [owner decision](decisions/adr-photos-owner-stop.md).
+
 The normal user should receive:
 
 **“Your backup drive needs to be reconnected.”**
@@ -1066,6 +1119,20 @@ The user:
 7. and validates the environment.
 
 The recovery experience should assume that the person performing it may not be the person who originally built the environment.
+
+From a fresh verified download or a retained offline kit, offer **Recover my
+household** alongside new setup. With the controller offline, guide an authorized
+person through independent recovery access. Explain what was captured, when it
+was checked, what might be missing, which storage must be preserved and whether
+the target fits. If evidence is missing, explain how to get it before any
+destructive step. Preserve newer surviving files and the last usable backup.
+
+Recreate services, settings and relationships on suitable resources. Show what
+works now, what is still returning and what remains unprotected. Confirm sign-in,
+authorized use, denied access and a new verified backup. Automate technical steps
+without concealing a decision about trust, spending or data loss. A bootable
+image is one possible delivery method. This is the target journey, not a claim
+that today's installer prepares blank hardware.
 
 
 
@@ -1169,6 +1236,8 @@ It is:
 
 # 16. Identity, People, and Groups
 
+The person retains ownership when a household relationship or sign-in provider changes. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
+
 Identity should exist at the ecosystem level.
 
 Users should not need to understand that individual applications may have independent internal identity mechanisms.
@@ -1224,6 +1293,8 @@ The goal is integration, not unnecessary homogenization.
 
 
 # 18. Integration and Provider Contract
+
+The approved external contract boundaries apply while the concrete schema remains open. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
 
 The project will eventually require an integration contract capable of accommodating applications with substantially different architectures.
 
@@ -1421,6 +1492,14 @@ Specific technologies remain implementation choices.
 
 # 23. Hosted Service Principles
 
+Household ownership must work even if the project never operates a hosting
+business. The household can rent every machine and delegate every routine
+task. It must retain a usable way to keep or recover its home and leave
+without the operator's permission. Show who can read data, who controls keys
+and copies, what costs money and what happens when a dependency disappears.
+Test planned migration separately from abrupt provider loss, including loss
+of project services. See the [ownership decision](decisions/adr-household-independence.md).
+
 A future hosted offering is compatible with the project's philosophy.
 
 Some users will want ownership and portability without owning or maintaining physical hardware.
@@ -1567,6 +1646,8 @@ Its value is making them behave like an ecosystem.
 
 
 # 27. What Stable 1.0 Means
+
+Product readiness and independent contract maturity have separate evidence. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
 
 Draft 0.1.0 does not define 1.0 as:
 
@@ -1735,6 +1816,14 @@ The product must eliminate that dependency.
 
 The product hypothesis should be tested outside the initial social and technical circle.
 
+Record demonstrated technical experience separately from maintenance people
+will accept. Ask about the last failure, who fixed it, time and money spent,
+and a service they kept paying for because leaving looked like work. Sample
+both owner profiles across devices, budgets, accessibility needs and connectivity.
+Observe members and prospective successors separately. Age, occupation, hardware
+ownership and early adoption do not identify willingness. Look for evidence
+against these hypotheses and retain abandonment and assisted attempts.
+
 Discovery should not primarily ask:
 
 **“Would you like a free private alternative to Google?”**
@@ -1773,7 +1862,11 @@ It is to make infrastructure something they still do not need to care about.
 
 # 32. Usability Validation
 
-Usability validation should include genuinely nontechnical users.
+Include genuinely nontechnical users and technically capable people who want
+no operating duties. Offer identical household goals, with no infrastructure
+lesson. Record any intervention before the workaround. If a participant must
+open a terminal to succeed, record the failed guided path and the successful
+assisted outcome separately. Never withhold help when safety is at stake.
 
 A useful test is:
 
@@ -2392,3 +2485,90 @@ matching importer app/runner/processor revisions. #88, capacity/protection,
 physical host loss, accessibility, participant acceptance, succession and
 complete exit remain separately tracked. The decision selects no provider,
 identity/revocation mechanism, storage design or operating permission.
+
+# Appendix G — The Lake Test
+
+Binding owner decision, 2026-12-12, across all current and future providers:
+
+> A consumer should be able to throw the computer they used to install Oikela
+> into a lake and still administer their household from their phone, even
+> during enrollment, provided they retain authorized access to the server.
+
+The workstation is disposable throughout enrollment and normal operation.
+No essential credential, configuration or recovery material may exist only
+there. A fresh authorized browser resumes the same server-owned operation
+without duplicate/orphan resources or weakened ownership checks. Provide a
+supported, guided server-authorized access/recovery process.
+
+Support physical infrastructure-console and separate-workstation installation,
+including infrastructure elsewhere. Guide private HTTPS discovery and explicit
+private device connectivity without manual tunnels, routes or topology knowledge.
+Preserve service identities across local/remote access and independent loopback
+technical recovery. Offer explicit internet setup at the command line.
+Independently offer local, private away and signed-in public web access
+for the household after setup. Trusted HTTPS never means bypassing browser warnings.
+
+Prove permanent loss of all original-client files, keys, cookies and processes
+at every significant enrollment stage, immediately after onboarding and during
+routine operation using an ordinary supported mobile browser. Historical
+workstation-tunnel profiles are insufficient. No computers are physically
+damaged in qualification. See [the binding decision](decisions/adr-lake-test.md),
+R-WORKSTATION-001, F-SETUP-LAKE and the
+[qualification matrix](controller-enrollment-lab.md#the-lake-test).
+
+# Appendix H — The Six-Month Test
+
+> Can a household use Oikela for six months without anyone quietly taking
+> a second job as its systems administrator?
+
+The Mom Test asks whether an ordinary owner can do the task. The Lake Test
+removes the installation computer. The Six-Month Test removes the assumption
+that anyone is watching. Demonstrate ordinary use, verified protection and
+recovery over time for each owner profile in §4. No result substitutes for
+another test or proves physical host recovery.
+
+Keep the cost of necessary decisions visible. A person may need to replace a
+failed disk. They should not need to remember to refresh a receipt after each
+backup, understand a storage pool or discover weeks later that protection stopped.
+
+See the [decision](decisions/adr-six-month-test.md) and
+[qualification protocol](six-month-test.md). Evidence remains open. This
+adds no prerequisite to the minimum ownership demonstration in Appendix F.
+
+# Appendix I — Individual ownership and contracts
+
+**Accepted 2026-12-18, Class C.** These eight decisions refine §§8–9,
+12–16, 18, 23–25 and 27. They govern new design within the capabilities
+being changed. Current implementation and qualification remain separate.
+
+1. **My originals remain mine.** I may belong to multiple households. Leaving
+   one or losing access to it must not transfer ownership or authorize deletion.
+   Tell me in advance if the operator can withhold my only copy.
+2. **Changing how I sign in must preserve who I am.** A new login, address,
+   app or server must not acquire my rights merely by matching a name.
+3. **I choose who can help.** Operating my household, recovering a service,
+   reading my files and succeeding an administrator are separate powers.
+   Explain the difference between helping me and recovering on my behalf.
+   Let me choose no delegate, a limited grant or full recovery of my own data.
+4. **Sharing and giving a copy have different effects.** Explain which access
+   I can withdraw, what someone can retain and what removal or deletion does.
+5. **Tell me who can read my information.** Explain operator visibility, keys,
+   feature tradeoffs and loss of recovery options before I rely on a service.
+   A change of integration must never silently reduce my protection.
+6. **Restore my data without reviving old permissions.** Restrict uncertain
+   grants until verified. Keep an independent recovery path. A separate disk
+   alone does not establish independence from the person controlling it.
+7. **I can change providers.** Keep my identity, ownership and intended
+   outcome separate from where or how the work is performed. Identify gaps
+   when a replacement cannot preserve them.
+8. **Another implementation can understand the promises it relies on.**
+   Specify external meanings, versions, capabilities, compatibility, examples,
+   failures, omissions and evidence. Provide migration paths for supported
+   transitions. A private database layout is not a portable contract.
+
+See the [eight ADRs](decisions/README.md#accepted-decisions),
+[acceptance mapping](requirements.md#individual-ownership-and-contracts)
+and [delivery sequence](roadmap.md#application-and-specification).
+The application may qualify a supported profile while related contracts are
+still drafts. A successful product run does not certify interoperability.
+These principles select no release date, protocol or hosting service.

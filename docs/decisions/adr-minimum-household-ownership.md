@@ -40,6 +40,34 @@ importer's matching qualified app, runner and processor revisions remain M5
 prerequisites. This decision selects no provider, identity model, storage
 design, revocation mechanism or new operating permission.
 
+## December 16, 2026 qualification refinement
+
+Josh Chapman approved installation first for #70. Begin with the distributed,
+verified Linux AMD64 kit on a clean, preinstalled Proxmox provider. Give the
+first live run to protected zero-app setup and prove the owner can return from a
+clean device with normal HTTPS trust after closing the installer, including after
+a restart and the next day. Then use Photos and one synthetic original to prove
+sharing and revocation. Restore onto a second clean provider while the source is
+offline and intact. Verify working ownership, revocation, independent original
+export and a fresh backup on the replacement.
+
+The lab uses a management workstation and two independent nested Proxmox hosts
+on an isolated development network. Reserve the second host for replacement.
+This setup lets the rehearsal expose installation friction and exercise recovery
+without altering the source or physical host. Preparing the nested provider hosts
+from a lab template is test setup. Oikela-created guests still follow the
+[fresh upstream image decision](adr-fresh-image-infrastructure-provisioning.md).
+Store and verify encrypted recovery off the primary physical pool under the
+[storage decision](adr-storage-protection.md). Keep recovery material independently
+accessible. Record lab preparation and report evidence only for the exercised
+profile. Physical installation, physical host loss and intended household
+participant acceptance require their own evidence.
+
+The [qualification protocol](../household-ownership-qualification.md) defines
+the run and evidence. The approval refines qualification order and test
+conditions. Existing acceptance criteria, dependency gates and operational
+authorization limits apply.
+
 ## Requirements, consequences and supersession
 
 This sequences evidence for F-SETUP-CORE, F-SETUP-APPS, F-PEOPLE, F-IMPORT,

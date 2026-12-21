@@ -62,9 +62,24 @@ If an earlier enrollment created both tokens but stopped before saving
 their credentials, the interrupted setup screen can accept replacement
 tokens for the same users. Create privilege-separated tokens named
 `controller-recovery`, assign the existing roles at the same paths and
-with the same propagation, and enter the two full credentials into the
-recovery form. Oikela requires the recorded scope and verifies the effective
-grants before saving. Revoke the original unused tokens after verification.
+with the same propagation, and enter only each token value into the
+recovery form. The token IDs are already filled in. Oikela requires the
+recorded scope and verifies the effective grants before saving. Revoke the
+original unused tokens after verification.
+
+New automatic enrollments save only valid public certificate blocks from a
+supplied Proxmox CA file. Use a certificate-only file. An empty CA setting
+continues to use system trust; a nonempty file without a usable certificate
+stops enrollment. This does not clean material saved by older versions.
+
+New automatic enrollments also save the approved server, site scope and
+public certificate before creating accounts. Recovery checks confirmed
+permissions against this pending record. Changing or losing setup preferences
+does not change the recovery server. The record clears after credentials are
+saved. Older journals without it still use saved preferences. Check the
+displayed server before entering replacement tokens. If the connection or
+certificate settings change after opening the form, reload and review the
+server again. Incomplete permissions still need administrator reconciliation.
 
 For an existing controller VM with an already verified SSH host key:
 
@@ -85,8 +100,12 @@ Enter the one-time claim code in the browser. Save the one-time local
 recovery password, then sign in as `admin`. In **Sign-in settings**, link an
 existing OIDC identity or continue with local sign-in. The app shows the
 exact redirect URL for registration with the identity provider. Linking
-requires an authenticated Oikela administrator session and a verified sign-in
-at the issuer. Subsequent access matches the issuer and subject. Local
+requires a verified sign-in at the issuer and the same active local
+administrator session from start to finish. If you sign out or the session
+expires, sign in locally and start linking again. Subsequent access matches
+the issuer and subject. If either
+changes, the controller rejects pending sign-ins for the old identity and
+ends its sessions on the next request. Local
 recovery remains available during an issuer outage, and the access log
 distinguishes local recovery from OIDC. Active sessions expire on controller
 restart. This development slice links one external identity to the local
@@ -220,6 +239,18 @@ and native storage. Its HTTPS certificate must be trusted by the controller.
    location dedicated to VM imports and optionally LXC templates. This VM
    profile needs 4 GiB free for disks and 1 GiB free for the installer image.
    Missing required storage stops enrollment before creating identities.
+   Oikela rechecks available space against the verified file size before
+   upload. It checks disk space, allowed content and the exact uploaded
+   volume name again before creating the VM, and stops if a storage type
+   changes during upload. Only one
+   matching import may be present. An existing file with that name before
+   upload stops the attempt. Preserve the earlier task record and review
+   the upload before retrying. Oikela does not adopt or delete that file.
+   Two locations can share the same physical pool. Free space reported by
+   Proxmox cannot establish ownership, reserve capacity or prove that a
+   backup is independent. A change between the earlier household review and
+   the pre-upload check can still keep the same storage ID with a different eligible type;
+   that drift needs a separate binding decision under #47.
    The future ISO location is optional; saving it neither uploads a file nor
    grants upload privileges. Review the specific paths and privileges and approve.
 3. Oikela verifies the administrator's required authority, checks the VM ID
@@ -267,13 +298,28 @@ it does not expand the grants. Finish with the scoped identities and a VM
 boot and static-network verification through the app.
 
 
+## Before changing a computer
+
+During Connect, check the host name, Proxmox address, planned guest and
+storage before choosing **Prepare and verify environment**. Choose
+**Cancel and change details** to discard an unsubmitted plan. This leaves
+the existing hardware connection and its grants in place. If creation has
+already started, check the recorded operation before trying again.
+
+The technical Proxmox review also names the target and shared-resource
+impact. For a managed trial, both review screens explain network activation,
+expiry and removal before approval. The technical button says **Approve
+network trial and create VM**; an ordinary guest still says **Approve and
+create VM**.
+
+The [change review inventory](engineering/guest-review.md) describes which
+actions affect shared resources, how to stop and what remains to verify.
+
 ## M1 guided setup
 
-This section records the guided setup development phase.
-The M1 resume assignment authorizes Direction D and the onboarding storyboard.
-The two Stitch archives supply reference screens for Claim, Connect, Make It
-Yours, Prepare and Welcome and for the subsequent unified household
-experience. The approved brand assets and tokens are served locally. The
+This historical M1 record describes Direction D and the approved onboarding
+storyboard. Claim, Connect, Make It Yours, Prepare and Welcome lead into
+the household experience. The approved brand assets and tokens are served locally. The
 resident controller shares a guided header and stage indicator across Claim and
 Connect.
 
@@ -282,6 +328,21 @@ Connect.
 | Backend | Preserve the terminal installer, pinned SSH handoff, single-use claim, recovery verifier, same-origin/CSRF checks, scoped Proxmox identity creation and verification, enrollment journal and separate workload plan/review/apply. New claim codes have 32 hexadecimal characters and 128 bits of randomness. The updated client and server still recognize the previous 64-character format. |
 | Workflow and contracts | Recovery sign-in resumes at `/setup`, which derives the next screen from current state. Read-only discovery and explicit authorization precede identity writes. An existing compatible network stays under the owner's control. The connection review shows observed address hints with their limits. The saved connection opens read-only readiness checks for the owner-managed network. New connections require a passing check before separately reviewed workload planning. |
 | Presentation | Claim accepts a single paste and explains how to keep and use the setup recovery password. Connect leads with permission, discovered hardware and existing network choices. Workload numbers, optional installation storage and exact grants are in details. Single eligible networks and eligible carried-over choices reduce required decisions. Results explain what Oikela checked, what the network owner confirmed and what remains to be tested. |
+
+The setup sign-in lasts up to eight hours and expires after 45 minutes
+of inactivity. During the last five minutes of idle time, choose **Keep
+working** on a setup form to continue without submitting it. This action
+does not save edits or renew Proxmox access. Automatic checks never extend
+the sign-in. Near the eight-hour limit, save your changes and sign in again.
+After expiry, choose **Sign in to resume setup** to reopen the saved step.
+Unsaved edits and passwords may need to be entered again.
+
+Temporary Proxmox access ends five minutes after discovery. Oikela can
+still save one late host, ordinary network and disk, or staging selection
+from that screen if it matches the options previously shown. It discards
+temporary credentials and requires fresh discovery and permission review.
+A restart keeps saved preferences and discards the open form's options.
+Unsaved edits, managed network approvals and credentials must be entered again.
 
 The prepared-site path is exercised locally from browser-shaped HTTP forms
 through automatic credential creation, verification and state reopen. The
@@ -329,6 +390,13 @@ any action only they can take.
 
 ### Independently managed network
 
+For an existing network, the hardware connection is saved before setup asks
+for a reservation. Return to setup and open **Advanced network settings**
+when the network owner has reserved an address for the home apps. Never use
+the controller or Proxmox address. Setup rejects the Proxmox server's literal
+IPv4 address and the selected local bridge address when reported. It can miss
+aliases, other interfaces and devices outside the visible inventory.
+
 Choose an active network and keep it under the network owner's control. The
 owner reserves the IPv4 address in the site's address manager and confirms
 private management access, the intended SSH path, and independent console
@@ -371,16 +439,48 @@ paths. They need explicit resource ownership, a scoped plan, target-side
 confirmed rollback and independent recovery. The unconfigured-site path and
 comprehensive interruption and failure qualification remain open.
 
-Make It Yours, Prepare and Welcome need integrated identity, domain and DNS,
-backup, and deployable household capabilities before they can finish truthfully.
-The roadmap currently places distinct administrator qualification in M3a and
-the first protected household application in M4. Proposed sequencing is to
-keep M1 focused on verified site readiness, then validate those dependencies
-in the homeowner journey as their owning gates are implemented. This proposal
-keeps a saved infrastructure connection distinct from a usable digital home
-and requires an owner decision if dependent outcomes are moved between
-milestones. Nontechnical participant evidence and a fresh live M1 rehearsal
-are pending.
+At the [December 12 snapshot](https://github.com/baldbandit01/oikela/tree/ce4f33d),
+the M1 record described dependencies for later stages. The current
+[core journey](household.md#finish-household-setup) implements Make It Yours,
+Prepare and Welcome. A saved connection alone cannot establish readiness.
+Owner access, recovery and protection checks come before opening the home.
+Photos remains optional. See [qualification evidence](status.md) and
+[milestone gates](roadmap.md) for what remains to be demonstrated.
+
+### Choosing backup storage
+
+Setup lists eligible writable storage already mounted on the controller.
+A device connected to the Proxmox host may still be invisible to the
+controller. **Check for drives again** refreshes the list without creating
+anything. The controller cannot infer physical separation or enough room
+for a household backup from a different mount path or a successful test.
+Check where the copies live before selecting a destination.
+
+On Linux, setup reads space on the reviewed mount before saving new backup
+credentials, when resuming verification and immediately before creating the
+folder. It checks available blocks and, where reported, space for a directory
+and its ownership marker. Missing or inconsistent block information stops
+setup. A full drive can still be opened for recovery. Quotas, concurrent
+writes and the size of the household can still prevent a later backup.
+An operator can free space on the same drive and retry. Setup never deletes
+existing backups to make room.
+
+For a household capture, Oikela looks for the pending operation in Kopia
+first. A committed snapshot can still be read back when the drive reports
+no space for new writes. Before starting a new archive, Oikela checks the
+open repository’s filesystem. A full drive stops the capture before the
+guest streaming step. Household protection keeps the last verified receipt
+and offers a retry on the same operation. Its header calls out interrupted
+or overdue protection instead of showing a ready badge. Remote Kopia
+services do not expose a local filesystem capacity reading to this check.
+
+Each attached storage choice includes a digest of the observed path, source,
+device number, filesystem type and mount root. A change to those fields or
+a duplicate path requires a new selection. These fields can be reused and
+cannot establish a persistent physical device identity. Setup never formats
+or mounts a drive. An existing Kopia service has a separate advanced form.
+A test file must be saved and restored successfully before review. A verified
+household backup remains a separate preparation step.
 
 ## Scope and decisions
 
@@ -523,6 +623,64 @@ factor alongside TOTP. Verify lost-phone and messaging-outage recovery before
 enabling it. For administrator sign-in, prefer an authenticator app or
 security key, with the independently recoverable Oikela local login retained.
 
+## Retrying Photos setup
+
+When the response to an optional Photos installation is lost, retry the
+recorded operation. Oikela compares the routes with the expected configuration
+generated from the saved pre-installation file. A matching proxy that answers
+the Photos, sign-in and applicable portal checks can keep running. An unhealthy
+proxy may still need a restart. An unmatched configuration or missing baseline
+needs review. Preserve the current and saved files. If starting the new proxy
+fails, Oikela checks both files before restoring the prior routes.
+
+These checks assume one managed writer. They cannot exclude a simultaneous
+external edit between a comparison and a file replacement. Proxy health alone
+does not prove member sign-in or protection.
+
+## Interrupted Photos capture
+
+Sign in with the permanent household owner account on the resident setup
+connection. In **Household protection**, choose **Stop Photos** to keep
+Photos off for everyone, including during a backup pause. Reload the page
+after a connection error. Wait for confirmation that Photos is stopped.
+An unconfirmed request may have reached the guest. Retry the stop if needed.
+Use **Start Photos** after the capture ends to restore automatic restart.
+Confirm sign-in and run a fresh backup. A service start does not protect
+new content. See the [owner-stop decision](decisions/adr-photos-owner-stop.md).
+
+If Photos stays off after a backup, reload **Household protection**. If
+you want to restart it, choose **Confirm stop** and then **Start Photos**.
+The page retains the last verified receipt but withholds another combined
+backup request while Photos is unavailable or its state is unconfirmed.
+Confirmation keeps Photos off for everyone until you start it. It requires
+an idle backup and an already stopped service. If the service has recovered
+or someone else has requested a stop, reload to see its current state.
+Open a photo to check your access, then run a fresh backup.
+
+The guest stores the workload, exact container and a fresh stop identifier
+in a private file. A managed stop disables Docker restart and confirms the
+container exited. A later stop invalidates older start forms. An owner
+start restores the managed restart policy. A replacement container or
+damaged record needs investigation. A direct Docker stop while the server
+is already paused cannot express this durable choice.
+
+During a combined capture the guest holds the backup lock and records the
+running Photos container, start generation, workload and capture in a private
+`.backup-resume` file before stopping it. A separate local process watches
+the capture pipe. Worker loss closes the pipe. The guard also times out
+after 45 minutes. It rechecks identity before restarting the same container.
+It never starts a previously stopped service or a replacement by name.
+
+After interruption, Protection checks the reviewed Photos HTTPS address
+and sign-in settings separately from the selected backup. A local ping
+only checks responsiveness. Confirm a member can sign in and
+open an original, then check the selected receipt separately. If recovery
+fails, inspect the recorded service and owner intent before retrying.
+Do not use a surviving intent file as automatic restart authorization after
+a reboot. Docker's restart policy governs boot. If both worker and guard
+are lost, check the service and owner control before taking action.
+The synthetic drill does not qualify real guest reboot or sign-in behavior.
+
 ## Replacement recovery drill
 
 The Protection page offers a recovery receipt from the latest verified snapshot.
@@ -532,6 +690,14 @@ point. Keep the backup repository connection details and delegated credential
 independently available in protected storage, along with the owner's recovery
 password. The receipt contains the snapshot identifier, archive SHA-256, and
 verification time. It does not contain a secret or grant repository access.
+
+New receipts also bound capture with controller UTC start and end times.
+Changes during that interval may be missing. Later changes are excluded.
+Readback checks the archive, not a working application or current repository
+availability. Keep earlier receipts. If capture time is unknown, including
+for older receipts, a new backup is due. The daily interval starts at the
+beginning of capture. An interrupted attempt retries after 30 minutes.
+Check access separately and use **Back up now** once the cause is resolved.
 
 On a replacement Linux AMD64 system, the engineering recovery entry point is:
 
@@ -554,6 +720,16 @@ and pass `--tool-cache`. Oikela checks the binary's compiled-in digest in both
 cases. Backup contents include private provider and application data and should
 be handled as credentials. The command stages material privately and publishes
 only to a new directory. Backed-up provider records remain inert.
+
+If you interrupt recovery, wait for the command to exit and check the
+requested output path. Oikela checks for cancellation between archive reads
+and before the final atomic rename. A filesystem operation in progress can
+take time to finish. If the directory is absent, retry from the beginning
+with the same verified receipt. If the directory exists, preserve it and
+check the outcome before retrying. Publication may have finished just as
+you interrupted the command. A retry cannot replace an existing directory.
+A power loss or forced kill can leave private staging files in the parent
+directory. Keep them protected and never use them as a completed restore.
 
 ### Reproduce on isolated development infrastructure
 
@@ -584,6 +760,23 @@ account, a mismatched digest, an incorrect TLS fingerprint, an output size
 limit, an existing destination and unsafe archive entries. Temporary lab state
 is removed by the test. Unset `OIKELA_TEST_POSTGRES` to run just the archive
 exercise with synthetic database payloads.
+
+### Original-receipt rehearsal (#56)
+
+With the pinned Kopia 0.23.1 executable in `OIKELA_TEST_KOPIA`, run
+`go test -count=1 -v ./internal/resident -run TestOriginalReceiptRecoveryWindow`.
+The synthetic core-only and Photos cases save only the first receipt, create
+two later points, discard the original client state and reconnect with a fresh
+client. A newer listed archive contains later settings and, in the Photos
+case, one small PNG. The first receipt verifies only its original point;
+missing and mismatched later points do not publish a recovery directory. A
+new capture from the recovered synthetic settings can be restored again.
+
+This measures an archive recovery window using one disposable repository.
+The fixture supplies separate connection material; it does not prove a
+household retained that material, that the newest listed point is authentic,
+that applications start, or that a replacement host works. Keep #56 and #70
+open for those conditions and independent access review.
 
 ### Remaining acceptance gates
 

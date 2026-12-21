@@ -1,9 +1,11 @@
 # ADR — Bounded delegation of engineering outcomes
 
-**Status** Accepted direction, inactive. Direct owner decision by Josh Chapman,
-2026-12-12 (Mountain time), following the advisory pilots on #90 and #91.
-Scope is Oikela only. This records a Class C operating decision. It grants
-no credentials, mandates, status changes or Class D activation.
+**Status** Accepted direction, with in-turn A/B selection active under the
+[owner's standing amendment](https://github.com/baldbandit01/oikela/issues/67#issuecomment-7900613236)
+of 2026-12-20. Direct Class C decision by Josh Chapman, 2026-12-12
+(Mountain time), following the advisory pilots on #90 and #91. Scope is Oikela
+only. Unattended dispatch, automatic Ready, new credentials and Class D
+activation remain unapproved.
 
 ## Context and decision
 
@@ -13,12 +15,14 @@ Reviewing each reversible ticket would also make one person essential to
 routine delivery. An unrestricted agent queue would lose the owner's control
 over purpose, cost and consequential decisions.
 
-Once separately qualified and activated, qualified delegates may prioritize,
-refine, advance and execute A/B work within approved strategic objectives and
-a verified standing mandate. No per-ticket executive approval is required
-within those bounds. Josh retains Class C choices and approval of new Class D
-grants. Reuse valid decisions and grants only within their recorded limits.
-Escalate the uncovered part while independent authorized work continues.
+Within an existing authorized engineering turn, qualified delegates may now
+prioritize, refine, advance and execute eligible A/B work within approved
+objectives and the owner's standing assignment. No per-ticket founder relay is
+required. Starting a new unattended worker or changing live Ready controls
+still requires separate qualification and activation under #58/#67. Josh
+retains Class C choices and approval of new Class D grants. Reuse decisions
+only within their recorded limits. Escalate the uncovered part while
+independent authorized work continues.
 
 ## Required controls before use
 
@@ -50,8 +54,10 @@ Escalate the uncovered part while independent authorized work continues.
 
 ## Validation and supersession
 
-The [shadow tests](../../tests/test_delegation_evidence.py) exercise decisions
-with synthetic facts only. They cannot authorize a task. Before activation,
+The [shadow tests](../../tests/test_delegation_evidence.py) exercise both a
+standing in-turn A/B candidate and the older per-ticket fixture with synthetic
+facts only. They cannot authenticate a real mandate, authorize a task, retain
+an execution claim or cancel a Cloud worker. Before unattended activation,
 #69 must retain real authorization and execution evidence, #58 must demonstrate
 distinct principals, bounded execution, concurrency, interruption and recovery,
 and #67 must record separate owner activation after review. Update the live

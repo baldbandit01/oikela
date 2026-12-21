@@ -142,8 +142,8 @@ func (p *enrollmentPrompt) plan(ctx context.Context, api *proxmox.Reader, origin
 		return plan, err
 	}
 	storage := proxmox.RecommendStorage(stores)
-	if len(storage.Images) == 0 {
-		return plan, fmt.Errorf("no image staging storage is available on %s. Ask the infrastructure owner to enable an import-only file datastore", plan.Node)
+	if err := storage.CheckSetup("", ""); err != nil {
+		return plan, err
 	}
 	plan.Storage, err = p.chooseStorage("Storage for the controller disk", storage.Disks, false)
 	if err != nil {
@@ -296,6 +296,10 @@ func freshController(ctx context.Context, resume string, input *os.File, out io.
 }
 
 func prepareFreshController(ctx context.Context, plan proxmox.WorkloadPlan, isoStorage string, ca []byte) (string, freshEnrollment, error) {
+	ca, err := proxmox.PublicProviderCA(ca)
+	if err != nil {
+		return "", freshEnrollment{}, err
+	}
 	var id [12]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return "", freshEnrollment{}, err
@@ -369,6 +373,10 @@ func connectFreshController(ctx context.Context, dir string, input *os.File, out
 	}
 	var record freshEnrollment
 	if err := json.Unmarshal(data, &record); err != nil {
+		return "", nil, err
+	}
+	record.ProviderCA, err = proxmox.PublicProviderCA(record.ProviderCA)
+	if err != nil {
 		return "", nil, err
 	}
 	review, err := record.Plan.Review()

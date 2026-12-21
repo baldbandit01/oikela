@@ -36,10 +36,19 @@ type providerCredentials struct {
 type providerJob struct {
 	Review                               proxmox.WorkloadReview
 	Status, Phase, Task, HostKey, Detail string
+	StorageAttention                     string `json:",omitempty"`
 	Updated                              time.Time
 	SiteCheck                            *siteReadiness `json:",omitempty"`
 	EnvironmentVerification              bool           `json:",omitempty"`
 	ManagedTrial                         bool           `json:",omitempty"`
+}
+
+func (job *providerJob) interrupt(err error) {
+	job.Status, job.Detail, job.StorageAttention = "interrupted", err.Error(), ""
+	var storage *proxmox.StorageCheckError
+	if errors.As(err, &storage) {
+		job.StorageAttention = storage.Error()
+	}
 }
 
 func (job providerJob) RetryBeforeSubmission() bool {
@@ -59,6 +68,7 @@ func (job providerJob) HostFingerprint() string {
 type providerState struct {
 	Enrollment           []string
 	EnrollmentPending    bool
+	PendingSite          *proxmox.EnrollmentPreferences `json:",omitempty"`
 	EnrollmentError      string
 	Job                  *providerJob
 	SiteReadiness        *siteReadiness       `json:",omitempty"`
@@ -73,6 +83,7 @@ type providerState struct {
 }
 
 type providerDraft struct {
+	expires             time.Time
 	ID                  string
 	Target              proxmox.EnrollmentTarget
 	Stores, Disks, ISOs []proxmox.NodeStorage
@@ -122,6 +133,7 @@ func (p *providerControl) saveConnectionChoices(draft *providerDraft) error {
 }
 
 type providerView struct {
+	SaveFailed        bool
 	Network           proxmox.NetworkDetails
 	WorkloadName      string
 	Recovery          *enrollmentRecovery
@@ -177,7 +189,9 @@ type providerControl struct {
 	state        providerState
 	credentials  *providerCredentials
 	draft        *providerDraft
+	expired      *expiredConnection
 	running      bool
+	attempt      *backupAttempt
 	fatal        error
 	ctx          context.Context
 	cancel       context.CancelFunc
@@ -216,6 +230,7 @@ func openProvider(dir string) (*providerControl, error) {
 	}
 	if p.credentials != nil && p.state.EnrollmentPending {
 		p.state.EnrollmentPending = false
+		p.state.PendingSite = nil
 		if err := p.save(); err != nil {
 			cancel()
 			return nil, err
@@ -280,10 +295,11 @@ func (p *providerControl) save() error {
 func (p *providerControl) view(message string, form url.Values) providerView {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.expireConnection(time.Now())
 	if message == "" && p.state.EnrollmentPending {
 		message = p.state.EnrollmentError
 	}
-	view := providerView{Error: message, State: p.state, Defaults: form, CanCheckSite: p.canCheckSite()}
+	view := providerView{SaveFailed: p.fatal != nil, Error: message, State: p.state, Defaults: form, CanCheckSite: p.canCheckSite()}
 	if p.state.EnrollmentPending {
 		view.Recovery, _ = p.recoveryPlan()
 	}
@@ -316,7 +332,8 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 		operation := *p.state.HomeBackup
 		view.State.HomeBackup = &operation
 	}
-	if len(form) == 0 {
+	if len(form) == 0 || (p.draft == nil && p.credentials == nil && form.Get("draft") != "") {
+		view.Defaults = nil
 		var previous proxmox.EnrollmentPreferences
 		if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err == nil && previous.Origin != "" {
 			view.Defaults = url.Values{"origin": {previous.Origin}}
@@ -324,8 +341,12 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 		var saved setupConnectionChoices
 		if p.credentials == nil && readPrivateJSON(p.dir, setupChoicesFile, &saved) == nil && saved.Target.Origin != "" {
 			view.Defaults = url.Values{"origin": {saved.Target.Origin}, "method": {saved.Method},
-				"node": {saved.Target.Node}, "vmid": {strconv.Itoa(saved.Target.VMID)},
+				"node": {saved.Target.Node},
 				"zone": {saved.Target.Zone}, "bridge": {saved.Target.Bridge}, "disk_storage": {saved.Target.DiskStorage}}
+			// Even the collapsed existing-credential fields participate in HTML form validation.
+			if saved.Target.VMID >= 100 && saved.Target.VMID <= 999999999 {
+				view.Defaults.Set("vmid", strconv.Itoa(saved.Target.VMID))
+			}
 		}
 	}
 	if p.credentials != nil {
@@ -353,14 +374,6 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 	return view
 }
 
-func eligibleStorage(stores []proxmox.NodeStorage, target proxmox.EnrollmentTarget) []proxmox.NodeStorage {
-	choices := proxmox.RecommendStorage(stores)
-	if !proxmox.HasStorage(choices.Disks, target.DiskStorage) {
-		return nil
-	}
-	return choices.Images
-}
-
 func providerTokenID(token string) (string, string) {
 	id, _, _ := strings.Cut(token, "=")
 	user, _, _ := strings.Cut(id, "!")
@@ -372,6 +385,7 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 		return fmt.Errorf("an enrollment is already recorded; reconcile it before creating identities")
 	}
 	p.draft = nil
+	p.expired = nil
 	origin, err := proxmox.EnrollmentOrigin(form.Get("origin"))
 	if err != nil {
 		return err
@@ -387,7 +401,10 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 	var previous proxmox.EnrollmentPreferences
 	if err := readPrivateJSON(p.dir, "storage-preferences.json", &previous); err == nil && previous.Origin == origin {
 		draft.Preferences = previous.EnrollmentTarget
-		draft.providerCA = previous.ProviderCA
+		draft.providerCA, err = proxmox.PublicProviderCA(previous.ProviderCA)
+		if err != nil {
+			return err
+		}
 	}
 	var saved setupConnectionChoices
 	if readPrivateJSON(p.dir, setupChoicesFile, &saved) == nil && saved.Target.Origin == origin {
@@ -423,12 +440,12 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 		if err != nil {
 			return err
 		}
-		draft.Stores = eligibleStorage(stores, target)
-		draft.ISOs = proxmox.RecommendStorage(stores).ISOs
-		draft.ObservedNetwork = readWorkloadNetwork(ctx, draft.admin, target)
-		if len(draft.Stores) == 0 {
-			return fmt.Errorf("no eligible staging datastore is visible to the supplied audit identity")
+		choices := proxmox.RecommendStorage(stores)
+		if err := choices.CheckSetup(target.DiskStorage, ""); err != nil {
+			return err
 		}
+		draft.Stores, draft.ISOs = choices.Images, choices.ISOs
+		draft.ObservedNetwork = readWorkloadNetwork(ctx, draft.admin, target)
 	} else {
 		draft.Target.Node = ""
 		draft.Nodes, err = draft.admin.OnlineNodes(ctx)
@@ -448,25 +465,15 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 	if err != nil {
 		return err
 	}
-	// Persist only the discovered target, never the temporary API credential.
-	// Keep prior reviewed choices until the owner selects replacements.
-	if draft.Preferences.Origin == origin && draft.Preferences.Node == draft.Target.Node {
-		savedDraft := *draft
-		savedDraft.Target = draft.Preferences
-		if err := p.saveConnectionChoices(&savedDraft); err != nil {
-			return err
-		}
-	} else if err := p.saveConnectionChoices(draft); err != nil {
+	if err := p.saveDiscoveredChoices(draft); err != nil {
 		return err
 	}
+	draft.expires = time.Now().Add(hardwareAuthorizationLifetime)
 	p.draft = draft
-	id := draft.ID
-	time.AfterFunc(5*time.Minute, func() {
+	time.AfterFunc(hardwareAuthorizationLifetime, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		if p.draft != nil && p.draft.ID == id {
-			p.draft = nil
-		}
+		p.expireConnection(time.Now())
 	})
 	return nil
 }
@@ -483,10 +490,11 @@ func loadProviderNode(ctx context.Context, draft *providerDraft, node string) er
 	if err != nil {
 		return err
 	}
-	disks := proxmox.RecommendStorage(stores).Disks
-	if len(disks) == 0 {
-		return fmt.Errorf("this host has no available storage for VM disks")
+	choices := proxmox.RecommendStorage(stores)
+	if err := choices.CheckSetup("", ""); err != nil {
+		return err
 	}
+	disks := choices.Disks
 	networks, err := draft.admin.GuestNetworks(ctx, node)
 	if err != nil {
 		return err
@@ -612,12 +620,11 @@ func (p *providerControl) selectProviderSite(ctx context.Context, form url.Value
 	if err != nil {
 		return err
 	}
-	images := eligibleStorage(stores, target)
-	if len(images) == 0 {
-		return fmt.Errorf("no separate datastore is ready for installer images. Ask your infrastructure owner to enable storage for VM imports")
+	choices := proxmox.RecommendStorage(stores)
+	if err := choices.CheckSetup(target.DiskStorage, ""); err != nil {
+		return err
 	}
-	draft.Stores = images
-	draft.ISOs = proxmox.RecommendStorage(stores).ISOs
+	draft.Stores, draft.ISOs = choices.Images, choices.ISOs
 	draft.ObservedNetwork = readWorkloadNetwork(ctx, draft.admin, target)
 	if err := p.saveConnectionChoices(&providerDraft{Target: target, Create: draft.Create}); err != nil {
 		return err
@@ -663,16 +670,11 @@ func (p *providerControl) enroll(ctx context.Context, form url.Values) error {
 	if err != nil {
 		return err
 	}
-	selected := false
-	for _, store := range eligibleStorage(stores, target) {
-		if store.ID == target.ImageStorage {
-			selected = true
-		}
+	choices := proxmox.RecommendStorage(stores)
+	if err := choices.CheckSetup(target.DiskStorage, target.ImageStorage); err != nil {
+		return err
 	}
-	if !selected {
-		return fmt.Errorf("the selected image staging datastore is no longer eligible")
-	}
-	if target.ISOStorage != "" && !proxmox.HasStorage(proxmox.RecommendStorage(stores).ISOs, target.ISOStorage) {
+	if target.ISOStorage != "" && !proxmox.HasStorage(choices.ISOs, target.ISOStorage) {
 		return fmt.Errorf("the ISO location is no longer available. Choose another location or choose later")
 	}
 	network := workloadNetworkHints(p.dir, target, readWorkloadNetwork(ctx, draft.admin, target))
@@ -686,6 +688,7 @@ func (p *providerControl) enroll(ctx context.Context, form url.Values) error {
 		}
 		p.draft = nil
 		p.state.EnrollmentPending = true
+		p.state.PendingSite = &proxmox.EnrollmentPreferences{EnrollmentTarget: target, ProviderCA: draft.providerCA}
 		p.state.Enrollment = []string{"Approved Proxmox identity enrollment for " + target.Node,
 			"Planned users oikela-audit-" + draft.ID[:12] + "@pve and oikela-work-" + draft.ID[:12] + "@pve"}
 
@@ -718,14 +721,8 @@ func (p *providerControl) completeEnrollment(ctx context.Context, credentials *p
 	if err != nil {
 		return err
 	}
-	found := false
-	for _, store := range visible {
-		if store.ID == target.ImageStorage && store.ImageStaging(1<<30) {
-			found = true
-		}
-	}
-	if !found {
-		return fmt.Errorf("the workload identity cannot see the eligible staging datastore")
+	if err := proxmox.RecommendStorage(visible).CheckSetup(target.DiskStorage, target.ImageStorage); err != nil {
+		return err
 	}
 	data, err := json.Marshal(credentials)
 	if err != nil {
@@ -737,6 +734,7 @@ func (p *providerControl) completeEnrollment(ctx context.Context, credentials *p
 	p.draft = nil
 	p.credentials = credentials
 	p.state.EnrollmentPending = false
+	p.state.PendingSite = nil
 	p.state.EnrollmentError = ""
 	p.state.Enrollment = append(p.state.Enrollment, "Verified both identities and selected "+target.ImageStorage)
 	return p.save()
@@ -887,18 +885,47 @@ func (p *providerControl) reviewVMMode(ctx context.Context, form url.Values, env
 	return p.save()
 }
 
+var errGuestSelectionChanged = errors.New("The computer or connection no longer matches this review. No new change was started. Check the selected computer and review the details again.")
+
+// Check the saved operation against the current enrollment under the
+// controller lock. The provider still needs live scope and vacancy checks.
+func (p *providerControl) reviewedGuest(form url.Values) bool {
+	job, c := p.state.Job, p.credentials
+	if job == nil || c == nil || len(form["digest"]) != 1 || !equal(job.Review.Digest, form.Get("digest")) {
+		return false
+	}
+	plan, target := job.Review.Plan, c.Target
+	review, err := plan.Review()
+	if err != nil || review.Digest != job.Review.Digest || review.ImageVolume != job.Review.ImageVolume ||
+		plan.Origin != target.Origin || plan.Node != target.Node || plan.VMID != target.VMID ||
+		plan.Storage != target.DiskStorage || plan.ImageStorage != target.ImageStorage ||
+		plan.Zone != target.Zone || plan.Bridge != target.Bridge || c.GuestPublicKey == "" {
+		return false
+	}
+	if job.EnvironmentVerification {
+		return plan.PublicKey == c.GuestPublicKey && plan.ManagementKey == ""
+	}
+	return plan.ManagementKey == c.GuestPublicKey
+}
+
 func (p *providerControl) runVM(form url.Values) error {
 	job := p.state.Job
-	if p.credentials == nil || job == nil || job.Status != "review" || !equal(job.Review.Digest, form.Get("digest")) || p.running {
-		return fmt.Errorf("no matching reviewed VM request")
+	if job == nil || job.Status != "review" || p.running || !p.reviewedGuest(form) {
+		return errGuestSelectionChanged
 	}
-	site := job.SiteCheck
-	if site != nil && (!site.confirmsJob(job.Review.Plan) || p.state.SiteReadiness == nil ||
-		site.Checked != p.state.SiteReadiness.Checked) {
-		return fmt.Errorf("the network check changed. Discard this workload plan and review a new one")
+	site, current := job.SiteCheck, p.state.SiteReadiness
+	if site != nil {
+		if job.ManagedTrial || !site.matches(p.credentials.Target) || !site.confirmsJob(job.Review.Plan) ||
+			!current.matches(p.credentials.Target) || !current.confirmsJob(job.Review.Plan) ||
+			site.Checked != current.Checked || site.Firewall != current.Firewall || site.Input != current.Input {
+			return errGuestSelectionChanged
+		}
+	} else if !job.ManagedTrial && (job.EnvironmentVerification || p.credentials.RequireSiteReadiness || current != nil) {
+		return errGuestSelectionChanged
 	}
 	job.Status = "running"
 	job.Phase = "checking-provider"
+	job.StorageAttention = ""
 	job.Updated = time.Now().UTC()
 	if err := p.save(); err != nil {
 		return err
@@ -920,8 +947,7 @@ func (p *providerControl) runVM(form url.Values) error {
 			job.Status, job.Detail = "awaiting-household", "Controller access passed. The host will remove the trial unless access from a household device is verified."
 		}
 		if err != nil {
-			job.Status = "interrupted"
-			job.Detail = err.Error()
+			job.interrupt(err)
 		}
 		job.Updated = time.Now().UTC()
 		_ = p.save()
@@ -930,7 +956,7 @@ func (p *providerControl) runVM(form url.Values) error {
 }
 
 func (p *providerControl) executeVMMode(ctx context.Context, review proxmox.WorkloadReview, site *siteReadiness, managed bool) error {
-	if err := p.credentials.recheckSite(ctx, site); err != nil {
+	if err := p.credentials.recheckSite(ctx, site, false); err != nil {
 		return err
 	}
 	var connection proxmox.ManagedHostConnection
@@ -951,7 +977,7 @@ func (p *providerControl) executeVMMode(ctx context.Context, review proxmox.Work
 	}
 	if err := workload.RunNativeVM(ctx, review.Plan, review.Digest, p.dir, func(phase, task, key string) error {
 		if phase == "creating" {
-			if err := p.credentials.recheckSite(ctx, site); err != nil {
+			if err := p.credentials.recheckSite(ctx, site, true); err != nil {
 				return err
 			}
 			if err := workload.CheckVacantVM(ctx, review.Plan.VMID); err != nil {
@@ -1123,6 +1149,13 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 	if err := readPrivateJSON(p.dir, updateStateFile, &update); err != nil || update.busy() {
 		return fmt.Errorf("wait for the controller update before changing Proxmox")
 	}
+	p.expireConnection(time.Now())
+	if p.draft == nil && p.credentials == nil && !p.state.EnrollmentPending && form.Get("draft") != "" {
+		switch form.Get("action") {
+		case "select-node", "select-site", "select-staging", "preview-managed-network", "cancel-managed-network", "edit-storage", "enroll":
+			return p.reconnect(form)
+		}
+	}
 	switch form.Get("action") {
 	case "check-site":
 		return p.checkSite(ctx, form)
@@ -1135,7 +1168,7 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 		if err := loadProviderNode(ctx, p.draft, form.Get("node")); err != nil {
 			return err
 		}
-		return p.saveConnectionChoices(p.draft)
+		return p.saveDiscoveredChoices(p.draft)
 	case "select-site":
 		return p.selectProviderSite(ctx, form)
 	case "preview-managed-network":
@@ -1166,12 +1199,14 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 		return p.reviewVM(ctx, form, false)
 	case "review-managed-environment":
 		return p.reviewVMMode(ctx, nil, true, true)
-	case "keep-managed-trial":
-		return p.keepManagedTrial(ctx, form.Get("device_code"))
-	case "check-managed-trial":
-		return p.reconcileManagedTrial(ctx, false)
-	case "remove-managed-trial":
-		return p.reconcileManagedTrial(ctx, true)
+	case "keep-managed-trial", "check-managed-trial", "remove-managed-trial":
+		if !p.reviewedGuest(form) || !p.state.Job.ManagedTrial {
+			return errGuestSelectionChanged
+		}
+		if form.Get("action") == "keep-managed-trial" {
+			return p.keepManagedTrial(ctx, form.Get("device_code"))
+		}
+		return p.reconcileManagedTrial(ctx, form.Get("action") == "remove-managed-trial")
 	case "review-environment":
 		return p.reviewVM(ctx, nil, true)
 	case "apply-environment":

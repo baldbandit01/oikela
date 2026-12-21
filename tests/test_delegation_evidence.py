@@ -7,7 +7,7 @@ from contextlib import closing
 from threading import Barrier
 from dataclasses import dataclass, replace
 
-from engineering.dispatch_model import overlaps
+from engineering.dispatch_model import overlaps, standing_screen
 from engineering.evidence import fingerprint
 
 
@@ -124,6 +124,51 @@ class ShadowDecisionTests(unittest.TestCase):
         self.check("candidate only", busy=busy)
         for item in (FRESHNESS, RESUME):
             self.check("hold", item, busy=busy)
+
+
+class StandingSelectionTests(unittest.TestCase):
+    """A/B selection in an authorized turn needs no per-ticket owner record."""
+
+    def setUp(self):
+        self.mandate = dict(owner_verified=True, owner="owner", planner="planner",
+                            executor="engineer", repository="fixture/oikela",
+                            classes=("A", "B"), effects=("document", "fixture"),
+                            revoked=False, start=10, expiry=20)
+        self.work = dict(issue=162, repository="fixture/oikela", risk="B",
+                         effect="fixture", paths=["internal/resident"],
+                         criteria="fixture-criteria", base="fixture-main")
+
+    def screen(self, work=None, mandate=None, current=None, **facts):
+        work = self.work if work is None else work
+        mandate = self.mandate if mandate is None else mandate
+        current = work if current is None else current
+        return standing_screen(work, mandate, current, **(
+            dict(now=12, dependencies=True, claims=(), busy=()) | facts))
+
+    def test_select_two_distinct_ab_issues_without_per_ticket_owner_record(self):
+        self.assertEqual(self.screen(), "candidate only")
+        another = self.work | dict(issue=57, risk="A", effect="document",
+                                   paths=["docs/household.md"])
+        self.assertEqual(self.screen(another), "candidate only")
+        self.assertEqual(self.screen(another, busy=("internal/resident",)), "candidate only")
+
+    def test_changed_scope_reserved_work_and_missing_owner_proof(self):
+        self.assertEqual(self.screen(current=self.work | dict(criteria="changed")), "scope mismatch")
+        self.assertEqual(self.screen(self.work | dict(repository="other")), "scope mismatch")
+        self.assertEqual(self.screen(self.work | dict(risk="mixed")), "reserved")
+        self.assertEqual(self.screen(self.work | dict(effect="dispatch")), "reserved")
+        self.assertEqual(self.screen(mandate=self.mandate | dict(owner_verified=False)), "unauthorized")
+        self.assertEqual(self.screen(mandate=self.mandate | dict(planner="engineer")), "unauthorized")
+
+    def test_interruption_withdrawal_and_duplicate_prevention(self):
+        self.assertEqual(self.screen(claims=(162,)), "duplicate")
+        self.assertEqual(self.screen(claims=(57,)), "hold")
+        self.assertEqual(self.screen(busy=None), "hold")
+        self.assertEqual(self.screen(busy=("internal/resident/home.go",)), "hold")
+        self.assertEqual(self.screen(dependencies=None), "hold")
+        self.assertEqual(self.screen(mandate=self.mandate | dict(revoked=True)), "stop and reconcile")
+        self.assertEqual(self.screen(now=20), "stop and reconcile")
+        self.assertEqual(self.screen(self.work | dict(paths=[])), "hold")
 
 
 class SingleSlotTests(unittest.TestCase):

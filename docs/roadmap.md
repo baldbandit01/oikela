@@ -1,5 +1,15 @@
 # Roadmap
 
+The binding [Lake Test](decisions/adr-lake-test.md), owner decision 2026-12-12,
+is a cross-provider acceptance gate from enrollment onward, not a later
+convenience feature. [Issue #88](https://github.com/baldbandit01/oikela/issues/88)
+links early server-owned enrollment recovery to #23 (private management),
+#24 (continuation qualification), #13 (physical/mobile usability), #40
+(credentials) and #59/#63 (remaining trust/state contracts). This requirement
+does not activate dispatch or authorize live resources. Follow the
+[loss matrix](controller-enrollment-lab.md#the-lake-test) before claiming
+workstation-independent installation.
+
 Adopted 2026-12-02. [Strategy](product-strategy.md) owns capability
 priorities; [status](status.md) owns current evidence. These dependency gates leave schedules, releases and support commitments open.
 Use narrow vertical journeys without treating a partial demo as production.
@@ -9,6 +19,11 @@ See [implementation status](status.md) for the latest capability and
 qualification evidence.
 
 ## Capability readiness
+
+The [storage and protection outcomes](decisions/adr-storage-protection.md)
+apply across milestones. Verify actual backing, isolation and core survival
+before treating a placement as qualified. Measure expansion and recovery on
+realistic replacement capacity. The decision does not qualify a backend.
 
 The roadmap tracks dependency gates. If a downstream outcome needs a shared
 capability whose requirements, implementation, or evidence are missing, record
@@ -67,6 +82,52 @@ continue independently under existing authority with read-only sources.
 M4, qualified matching importer revisions, full M6/M7, physical host loss,
 #88, capacity/protection, accessibility, participant acceptance, succession
 and complete exit remain in force. This gate grants no migration authority.
+
+## Application and specification
+
+Apply the [eight decisions](product-specification.md#appendix-i--individual-ownership-and-contracts)
+to new choices within the assigned scope. Track product builds and contract
+versions independently. The sequence below proposes how to collect evidence.
+
+| Work | Application evidence | Specification evidence |
+|---|---|---|
+| Current #70 | Follow the [approved journey](household-ownership-qualification.md) on one candidate. | Reuse the existing original, digest and omissions where useful. No new artifact, gate or implementation required. |
+| People and recovery | Respect #62 before #37/#38 and #63 before #35. Preserve other dependencies. | Describe identity, grants and recovery meanings. Exercise abrupt departure separately in [#131](https://github.com/baldbandit01/oikela/issues/131). |
+| First application | Use #42 with its existing #61/#63 boundaries and #43 with its prerequisites. | Derive a narrow draft, examples and compatibility tests. Challenge it with an [independent reader](https://github.com/baldbandit01/oikela/issues/132) outside #70. |
+| Stability | Assess supported lifecycle and intended users under #65. | Review each contract against independent evidence, failures and migration limits before recommending a stable version. |
+
+The [one photograph experiment](one-photograph-experiment.md) under #132
+has Class C approval for P1–P3 only (December 19, 2026). Use separate
+synthetic inputs, a Peergos app and an independent offline reader and writer.
+Record the original, edited caption and safe incompatibility results. No
+#70 work, evidence, deadline or capacity depends on the experiment.
+
+Application 1.0 need not wait for specification 1.0. A draft still needs a safe
+migration path where users rely on it. Neither release implies the other.
+No new repository, SDK, provider, federation work, publication or date follows.
+
+## Household independence and long-term use
+
+Keep the [installation-first #70 sequence](household-ownership-qualification.md)
+intact, including its clean-device and next-day return, revocation, working
+replacement, export and renewed protection. Do not wait for long-term observation,
+a second provider, blank hardware, a hosting service or a participant study.
+
+Recommended work within existing dependencies and authority:
+
+1. Prove installer-independent management (#23, #88). Preserve #70's narrower
+   return check. Define portable state, recovery access and credential rebinding
+   (#63, #56) without prescribing a store or adding a prerequisite to #70.
+2. Prove working replacement (#35) and interrupted same-machine recovery (#128).
+   Bound core and Photos protection and restore space (#92, #96, #97, #98)
+   before relying on household-scale imports. Keep physical loss (#36) distinct.
+3. Reuse application lifecycle, upgrade and exit evidence (#42, #53, #45)
+   before expanding integrations. Test provider loss (#51, #60) separately
+   from planned migration. Keep voluntary hosting research in #46.
+4. Compare uncoached first attempts (#52) and record [six-month evidence](six-month-test.md)
+   ([#129](https://github.com/baldbandit01/oikela/issues/129)) independently
+   when authorized. Early synthetic drills can expose defects immediately.
+   Participant work does not have to wait for more applications.
 
 ## M1 site preparation
 

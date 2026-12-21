@@ -76,14 +76,31 @@ func manifestHash(manifest []byte, filename string) string {
 	var hash string
 	for _, line := range strings.Split(string(manifest), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == filename {
-			if hash != "" || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
+		if len(fields) >= 2 && strings.TrimPrefix(fields[1], "*") == filename {
+			if len(fields) != 2 || hash != "" || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
 				return ""
 			}
 			hash = fields[0]
 		}
 	}
 	return hash
+}
+
+// Distinguish a clean nonmatch from a malformed or duplicate matching row.
+// The latest-alias fallback may try an older build only after a clean nonmatch.
+func fallbackManifestHash(manifest []byte, filename string) (string, error) {
+	var hash string
+	for _, line := range strings.Split(string(manifest), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.TrimPrefix(fields[1], "*") != filename {
+			continue
+		}
+		if hash != "" || len(fields) != 2 || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
+			return "", fmt.Errorf("ambiguous or invalid dated Debian candidate")
+		}
+		hash = fields[0]
+	}
+	return hash, nil
 }
 
 // ResolveDebianVM selects a dated image whose digest matches the publisher's
@@ -94,22 +111,41 @@ func ResolveDebianVM(ctx context.Context) (string, string, error) {
 		return "", "", err
 	}
 	const alias = "debian-13-genericcloud-amd64.qcow2"
-	hash := manifestHash(latest, alias)
+	var hash, build, name, digest string
 	for _, line := range strings.Split(string(latest), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) < 2 {
 			continue
 		}
-		name := strings.TrimPrefix(fields[1], "*")
-		build := strings.TrimSuffix(strings.TrimPrefix(name, "debian-13-genericcloud-amd64-"), ".qcow2")
-		address := debianCloud + build + "/" + name
-		match := vmImage.FindStringSubmatch(address)
-		if len(match) != 0 && (hash == "" || fields[0] == hash) {
-			dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
-			if err == nil && manifestHash(dated, name) == fields[0] && len(fields[0]) == 128 && checksum.MatchString(fields[0]) {
-				return address, fields[0], nil
-			}
+		filename := strings.TrimPrefix(fields[1], "*")
+		id := strings.TrimSuffix(strings.TrimPrefix(filename, "debian-13-genericcloud-amd64-"), ".qcow2")
+		if filename != alias && !vmImage.MatchString(debianCloud+id+"/"+filename) {
+			continue
 		}
+		if len(fields) != 2 || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
+			return "", "", fmt.Errorf("invalid Debian candidate checksum")
+		}
+		if filename == alias {
+			if hash != "" {
+				return "", "", fmt.Errorf("ambiguous Debian latest alias")
+			}
+			hash = fields[0]
+		} else {
+			if name != "" {
+				return "", "", fmt.Errorf("ambiguous dated Debian candidates")
+			}
+			build, name, digest = id, filename, fields[0]
+		}
+	}
+	if name != "" {
+		if hash != "" && hash != digest {
+			return "", "", fmt.Errorf("Debian alias and dated checksums disagree")
+		}
+		dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
+		if err != nil || manifestHash(dated, name) != digest {
+			return "", "", fmt.Errorf("dated publisher manifest could not confirm the candidate")
+		}
+		return debianCloud + build + "/" + name, digest, nil
 	}
 	if hash == "" {
 		return "", "", fmt.Errorf("Debian latest manifest has no unique genericcloud candidate")
@@ -128,7 +164,14 @@ func ResolveDebianVM(ctx context.Context) (string, string, error) {
 	for _, build := range builds[:min(len(builds), 10)] {
 		name := "debian-13-genericcloud-amd64-" + build + ".qcow2"
 		dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
-		if err == nil && manifestHash(dated, name) == hash {
+		if err != nil {
+			continue
+		}
+		candidate, err := fallbackManifestHash(dated, name)
+		if err != nil {
+			return "", "", err
+		}
+		if candidate == hash {
 			return debianCloud + build + "/" + name, hash, nil
 		}
 	}
@@ -165,17 +208,35 @@ func downloadReviewedVM(ctx context.Context, p WorkloadPlan, directory string) (
 	return file, nil
 }
 
+func (r *Reader) checkImportVolume(ctx context.Context, review WorkloadReview, uploaded bool) error {
+	store := "/nodes/" + review.Plan.Node + "/storage/" + review.Plan.ImageStorage
+	var volumes []struct{ Volid string }
+	if err := r.get(ctx, store+"/content?content=import", &volumes); err != nil {
+		return err
+	}
+	matches := 0
+	for _, volume := range volumes {
+		if volume.Volid == "" {
+			return &StorageCheckError{Message: "Oikela couldn’t identify every setup file. Check the storage connection and try again."}
+		}
+		if volume.Volid == review.ImageVolume {
+			matches++
+		}
+	}
+	if !uploaded && matches > 0 {
+		return &StorageCheckError{Message: "The setup file already exists. Check the previous installation before trying again. Oikela won’t replace it."}
+	}
+	if uploaded && matches != 1 {
+		return &StorageCheckError{Message: "Oikela couldn’t confirm a single copy of the uploaded setup file. Check the previous upload before trying again."}
+	}
+	return nil
+}
+
 func (r *Reader) uploadVM(ctx context.Context, review WorkloadReview, image *os.File) (string, error) {
 	p := review.Plan
 	store := "/nodes/" + p.Node + "/storage/" + p.ImageStorage
-	var volumes []struct{ Volid string }
-	if err := r.get(ctx, store+"/content?content=import", &volumes); err != nil {
+	if err := r.checkImportVolume(ctx, review, false); err != nil {
 		return "", err
-	}
-	for _, volume := range volumes {
-		if volume.Volid == review.ImageVolume {
-			return "", fmt.Errorf("reviewed staging volume already exists; reconcile before retrying")
-		}
 	}
 	var form bytes.Buffer
 	writer := multipart.NewWriter(&form)
@@ -401,6 +462,25 @@ func (r *Reader) runNativeVM(ctx context.Context, p WorkloadPlan, approved, dire
 	}
 	defer os.Remove(image.Name())
 	defer image.Close()
+	// Download and verification can outlast the original storage review.
+	info, err := image.Stat()
+	if err != nil {
+		return err
+	}
+	stores, err := r.NodeStorage(ctx, p.Node)
+	if err != nil {
+		return err
+	}
+	before := stores
+	choices := RecommendStorage(stores)
+	if err := choices.CheckSetup(p.Storage, p.ImageStorage); err != nil {
+		return err
+	}
+	for _, store := range choices.Images {
+		if store.ID == p.ImageStorage && store.Available < info.Size() {
+			return &StorageCheckError{Message: "There isn’t enough space for the verified setup files. Free space in the selected location or choose another computer."}
+		}
+	}
 	if err := progress("uploading", "", ""); err != nil {
 		return err
 	}
@@ -412,6 +492,30 @@ func (r *Reader) runNativeVM(ctx context.Context, p WorkloadPlan, approved, dire
 		return err
 	}
 	if err := r.waitWorkloadTask(ctx, p.Node, task); err != nil {
+		return err
+	}
+	// The creation callback can activate a reviewed network. Check the
+	// completed upload before allowing that or a VM creation request.
+	stores, err = r.NodeStorage(ctx, p.Node)
+	if err != nil {
+		return err
+	}
+	if err := StorageAfterUpload(stores).CheckSetup(p.Storage, p.ImageStorage); err != nil {
+		return err
+	}
+	// Names can be reused for different backends. A matching type
+	// still does not prove ownership or identify the physical pool.
+	for _, old := range before {
+		if old.ID != p.Storage && old.ID != p.ImageStorage {
+			continue
+		}
+		for _, current := range stores {
+			if current.ID == old.ID && current.Type != old.Type {
+				return &StorageCheckError{Message: "The storage type changed during upload. Check the selected locations before trying again."}
+			}
+		}
+	}
+	if err := r.checkImportVolume(ctx, review, true); err != nil {
 		return err
 	}
 	if err := progress("creating", "", ""); err != nil {
