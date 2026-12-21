@@ -233,6 +233,11 @@ func (c *providerCredentials) recheckSite(ctx context.Context, site *siteReadine
 	defer cancel()
 	current := c.assessSite(ctx, site.Input, site.Firewall, uploaded)
 	if !current.Ready || current.Address != site.Address || current.Firewall != site.Firewall {
+		for _, check := range current.Checks {
+			if check.Name == "Storage" && check.Status != "Checked" {
+				return &proxmox.StorageCheckError{Message: "The selected storage needs attention. Check that both locations are online, have enough free space and still allow the selected files. Return to Guided Setup before trying again."}
+			}
+		}
 		return fmt.Errorf("The storage, network or firewall check no longer passes. Return to Guided Setup and check the connection again.")
 	}
 	return nil

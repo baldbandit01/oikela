@@ -36,10 +36,19 @@ type providerCredentials struct {
 type providerJob struct {
 	Review                               proxmox.WorkloadReview
 	Status, Phase, Task, HostKey, Detail string
+	StorageAttention                     string `json:",omitempty"`
 	Updated                              time.Time
 	SiteCheck                            *siteReadiness `json:",omitempty"`
 	EnvironmentVerification              bool           `json:",omitempty"`
 	ManagedTrial                         bool           `json:",omitempty"`
+}
+
+func (job *providerJob) interrupt(err error) {
+	job.Status, job.Detail, job.StorageAttention = "interrupted", err.Error(), ""
+	var storage *proxmox.StorageCheckError
+	if errors.As(err, &storage) {
+		job.StorageAttention = storage.Error()
+	}
 }
 
 func (job providerJob) RetryBeforeSubmission() bool {
@@ -916,6 +925,7 @@ func (p *providerControl) runVM(form url.Values) error {
 	}
 	job.Status = "running"
 	job.Phase = "checking-provider"
+	job.StorageAttention = ""
 	job.Updated = time.Now().UTC()
 	if err := p.save(); err != nil {
 		return err
@@ -937,8 +947,7 @@ func (p *providerControl) runVM(form url.Values) error {
 			job.Status, job.Detail = "awaiting-household", "Controller access passed. The host will remove the trial unless access from a household device is verified."
 		}
 		if err != nil {
-			job.Status = "interrupted"
-			job.Detail = err.Error()
+			job.interrupt(err)
 		}
 		job.Updated = time.Now().UTC()
 		_ = p.save()

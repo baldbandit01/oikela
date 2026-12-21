@@ -240,14 +240,17 @@ and native storage. Its HTTPS certificate must be trusted by the controller.
    profile needs 4 GiB free for disks and 1 GiB free for the installer image.
    Missing required storage stops enrollment before creating identities.
    Oikela rechecks available space against the verified file size before
-   upload. It checks the disk space, storage types, allowed content and
-   exact uploaded volume name again before creating the VM. Only one
+   upload. It checks disk space, allowed content and the exact uploaded
+   volume name again before creating the VM, and stops if a storage type
+   changes during upload. Only one
    matching import may be present. An existing file with that name before
    upload stops the attempt. Preserve the earlier task record and review
    the upload before retrying. Oikela does not adopt or delete that file.
    Two locations can share the same physical pool. Free space reported by
    Proxmox cannot establish ownership, reserve capacity or prove that a
-   backup is independent.
+   backup is independent. A change between the earlier household review and
+   the pre-upload check can still keep the same storage ID with a different eligible type;
+   that drift needs a separate binding decision under #47.
    The future ISO location is optional; saving it neither uploads a file nor
    grants upload privileges. Review the specific paths and privileges and approve.
 3. Oikela verifies the administrator's required authority, checks the VM ID

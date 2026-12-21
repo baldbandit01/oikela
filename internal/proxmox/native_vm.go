@@ -217,17 +217,17 @@ func (r *Reader) checkImportVolume(ctx context.Context, review WorkloadReview, u
 	matches := 0
 	for _, volume := range volumes {
 		if volume.Volid == "" {
-			return fmt.Errorf("Oikela couldn’t identify every setup file. Check the storage connection and try again.")
+			return &StorageCheckError{Message: "Oikela couldn’t identify every setup file. Check the storage connection and try again."}
 		}
 		if volume.Volid == review.ImageVolume {
 			matches++
 		}
 	}
 	if !uploaded && matches > 0 {
-		return fmt.Errorf("The setup file already exists. Check the previous installation before trying again. Oikela won’t replace it.")
+		return &StorageCheckError{Message: "The setup file already exists. Check the previous installation before trying again. Oikela won’t replace it."}
 	}
 	if uploaded && matches != 1 {
-		return fmt.Errorf("Oikela couldn’t confirm a single copy of the uploaded setup file. Check the previous upload before trying again.")
+		return &StorageCheckError{Message: "Oikela couldn’t confirm a single copy of the uploaded setup file. Check the previous upload before trying again."}
 	}
 	return nil
 }
@@ -478,7 +478,7 @@ func (r *Reader) runNativeVM(ctx context.Context, p WorkloadPlan, approved, dire
 	}
 	for _, store := range choices.Images {
 		if store.ID == p.ImageStorage && store.Available < info.Size() {
-			return fmt.Errorf("There isn’t enough space for the verified setup files. Free space in the selected location or choose another computer.")
+			return &StorageCheckError{Message: "There isn’t enough space for the verified setup files. Free space in the selected location or choose another computer."}
 		}
 	}
 	if err := progress("uploading", "", ""); err != nil {
@@ -511,7 +511,7 @@ func (r *Reader) runNativeVM(ctx context.Context, p WorkloadPlan, approved, dire
 		}
 		for _, current := range stores {
 			if current.ID == old.ID && current.Type != old.Type {
-				return fmt.Errorf("The storage type changed during upload. Check the selected locations before trying again.")
+				return &StorageCheckError{Message: "The storage type changed during upload. Check the selected locations before trying again."}
 			}
 		}
 	}

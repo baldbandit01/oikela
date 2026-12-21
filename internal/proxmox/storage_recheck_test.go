@@ -24,6 +24,7 @@ func TestNativeVMStorageChanged(t *testing.T) {
 		want    string
 	}{
 		{"unknown volume", 0, "setup file"},
+		{"existing import", 0, "already exists"},
 		{"offline", 0, "system storage"},
 		{"full", 0, "setup files"},
 		{"mixed", 0, "setup files"},
@@ -74,6 +75,9 @@ func TestNativeVMStorageChanged(t *testing.T) {
 					volumes := []map[string]string{}
 					if tc.name == "unknown volume" {
 						volumes = append(volumes, map[string]string{})
+					}
+					if tc.name == "existing import" {
+						volumes = append(volumes, map[string]string{"volid": review.ImageVolume})
 					}
 					if uploads > 0 && tc.name != "missing upload" {
 						volumes = append(volumes, map[string]string{"volid": review.ImageVolume})

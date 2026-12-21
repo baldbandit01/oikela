@@ -12,6 +12,12 @@ type StorageChoices struct {
 	Disks, Images, ISOs []NodeStorage
 }
 
+// StorageCheckError contains only Oikela-authored household guidance. The
+// controller may retain it across a read-only reconciliation of a stopped job.
+type StorageCheckError struct{ Message string }
+
+func (e *StorageCheckError) Error() string { return e.Message }
+
 func RecommendStorage(stores []NodeStorage) StorageChoices {
 	return storageChoices(stores, 1<<30)
 }
@@ -68,10 +74,10 @@ func HasStorage(options []NodeStorage, id string) bool {
 // choice is possible during discovery. No alternate store is selected.
 func (c StorageChoices) CheckSetup(disk, image string) error {
 	if len(c.Disks) == 0 || disk != "" && !HasStorage(c.Disks, disk) {
-		return fmt.Errorf("Oikela couldn’t confirm system storage. Choose an online location for virtual disks with at least 4 GiB free, or check your hardware connection and try again.")
+		return &StorageCheckError{Message: "Oikela couldn’t confirm system storage. Choose an online location for virtual disks with at least 4 GiB free, or check your hardware connection and try again."}
 	}
 	if len(c.Images) == 0 || image != "" && !HasStorage(c.Images, image) {
-		return fmt.Errorf("Oikela couldn’t confirm a separate location for setup files. Choose another computer or check that the selected one has an online location reserved for imports. Before upload, it needs at least 1 GiB free.")
+		return &StorageCheckError{Message: "Oikela couldn’t confirm a separate location for setup files. Choose another computer or check that the selected one has an online location reserved for imports. Before upload, it needs at least 1 GiB free."}
 	}
 	return nil
 }
