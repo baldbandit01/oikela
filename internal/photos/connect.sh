@@ -5,6 +5,26 @@ test "$(cat operation)" = "$OIKELA_OPERATION"
 exec 8>.photos-control.lock
 flock -n 8
 [[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
+# A completed step must still have its prerequisites. Missing state after
+# setup is not permission to bootstrap a new owner or replace credentials.
+for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+  [[ ! -L $record ]]
+  if [[ -e $record ]]; then [[ -f $record && -s $record ]]; fi
+done
+if [[ -e identity/routes.before-photos.yaml ]]; then [[ -e compose.access.yaml ]]; fi
+if [[ -e compose.access.yaml ]]; then [[ -e photos-config.json ]]; fi
+if [[ -e photos-config.json ]]; then [[ -e photos-owner-confirmed ]]; fi
+if [[ -e photos-owner-confirmed ]]; then
+  [[ -e .photos-admin.json && $(cat photos-owner-confirmed) == "$OIKELA_OPERATION" ]]
+fi
+[[ -f identity/routes.yaml && ! -L identity/routes.yaml ]]
+if grep -Fq '    household-photos:' identity/routes.yaml; then
+  # The route may survive damaged access records. Reject that state before
+  # recreating any record or starting Compose with incomplete sign-in.
+  for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+    [[ -e $record ]]
+  done
+fi
 [[ -d library && ! -L library && -d database && ! -L database ]]
 [[ -f compose.yaml && ! -L compose.yaml && -f .env && ! -L .env && -s .env ]]
 if [ ! -e .photos-admin.json ]; then
@@ -22,7 +42,6 @@ if [ ! -e photos-owner-confirmed ]; then
   printf '%s\n' "$OIKELA_OPERATION" >photos-owner-confirmed
 fi
 test "$(cat photos-owner-confirmed)" = "$OIKELA_OPERATION"
-install -m 0644 identity/ca.pem oauth-ca.pem
 ca_environment='      NODE_EXTRA_CA_CERTS: /run/oikela/ca.pem'
 ca_volume='      - ./oauth-ca.pem:/run/oikela/ca.pem:ro'
 curl_trust=(--cacert ca.pem)
@@ -56,6 +75,7 @@ if [ -e compose.access.yaml ]; then
 else
   mv compose.access.yaml.new compose.access.yaml
 fi
+install -m 0644 identity/ca.pem oauth-ca.pem
 docker compose -f compose.yaml -f compose.access.yaml up -d --wait --wait-timeout 240
 curl -fsS --max-time 5 http://127.0.0.1:2283/api/server/features | "$OIKELA_CONNECT" photos-bootstrap features
 cd identity

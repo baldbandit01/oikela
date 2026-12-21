@@ -63,7 +63,9 @@ intervention is modeled. Native VM and LXC issuance, expiry, host assistance
 and interrupted revocation remain to be measured under #40 and #48.
 
 For [#42](https://github.com/baldbandit01/oikela/issues/42), keep the
-experiment limited to the existing core-with-Photos archive. The deployed
+experiment limited to the existing core-with-Photos archive. See the
+[Photos lifecycle review](engineering/photos-lifecycle.md) for the retry
+and compatibility boundaries. The deployed
 [Photos stack](../internal/photos/prepare.sh) pins Immich and its PostgreSQL
 extensions. The test uses PostgreSQL 17 and synthetic tables. It cannot
 establish native schema compatibility. Before activation on a replacement,
