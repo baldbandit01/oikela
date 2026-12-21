@@ -61,11 +61,13 @@
         {{if .Detail}}<p>{{.Detail}}</p>{{end}}
         {{if eq .Status "review"}}
           <p>Oikela will stage the verified image, create the VM stopped, confirm its configuration, start it, then verify the guest over SSH using a separate controller key.</p>
+          <p>The new VM uses 2 virtual CPUs and 2 GiB of memory on {{.Review.Plan.Node}}. People using other services on that computer may notice a slowdown. You can discard this review before creation. Setup files can remain after work starts.</p>
+          {{if .ManagedTrial}}<p>This approval also starts a dedicated network trial. Check it from a separate household device before it expires. If the trial expires, the host removes the network and trial VM. Anyone using the trial will lose access, and data stored only there may be lost. Removing the trial has the same effect.</p>{{end}}
           <form method="post" action="{{$.Provider.SetupPath}}">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">
             <input type="hidden" name="digest" value="{{.Review.Digest}}">
             <div class="setup-actions">
-              <button name="action" value="apply">Approve and create VM</button>
+              <button name="action" value="apply">{{if .ManagedTrial}}Approve network trial and create VM{{else}}Approve and create VM{{end}}</button>
               <button class="setup-secondary-action" name="action" value="discard-review">Discard review</button>
             </div>
           </form>

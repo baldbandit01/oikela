@@ -1,6 +1,7 @@
 package resident
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +11,45 @@ import (
 
 	"oikela/internal/proxmox"
 )
+
+func TestManagedTrialReviewDisclosureOnBothScreens(t *testing.T) {
+	p := reviewedGuestFixture(t, "home-01")
+	p.state.Job.ManagedTrial = true
+	p.state.Job.SiteCheck = nil
+	guided := httptest.NewRecorder()
+	p.serveGuidedSetup(guided, httptest.NewRequest(http.MethodGet, "http://localhost/setup", nil), "localhost", "fixture")
+	var technical bytes.Buffer
+	model := struct {
+		Provider providerView
+		CSRF     string
+		Nav      adminNav
+		Guided   bool
+	}{Provider: p.view("", nil), CSRF: "fixture", Nav: adminNav{"proxmox", "fixture", true}}
+	if err := providerPage.Execute(&technical, model); err != nil {
+		t.Fatal(err)
+	}
+	for name, page := range map[string]string{"guided": guided.Body.String(), "technical": technical.String()} {
+		for _, want := range []string{"home-01", "dedicated network", "expires", "removes", "Setup files can remain"} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s review omitted %q", name, want)
+			}
+		}
+	}
+	for _, want := range []string{"lose access", "data stored only there may be lost", "Approve network trial and create VM"} {
+		if !strings.Contains(technical.String(), want) {
+			t.Errorf("technical trial review omitted %q", want)
+		}
+	}
+	p.state.Job.ManagedTrial = false
+	technical.Reset()
+	model.Provider = p.view("", nil)
+	if err := providerPage.Execute(&technical, model); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(technical.String(), "Approve and create VM") || strings.Contains(technical.String(), "Approve network trial and create VM") || strings.Contains(technical.String(), "If the trial expires") {
+		t.Fatal("ordinary guest review gained managed-trial disclosure")
+	}
+}
 
 func reviewedGuestFixture(t *testing.T, node string) *providerControl {
 	t.Helper()

@@ -284,6 +284,12 @@ storage before choosing **Prepare and verify environment**. Choose
 the existing hardware connection and its grants in place. If creation has
 already started, check the recorded operation before trying again.
 
+The technical Proxmox review also names the target and shared-resource
+impact. For a managed trial, both review screens explain network activation,
+expiry and removal before approval. The technical button says **Approve
+network trial and create VM**; an ordinary guest still says **Approve and
+create VM**.
+
 The [change review inventory](engineering/guest-review.md) describes which
 actions affect shared resources, how to stop and what remains to verify.
 
