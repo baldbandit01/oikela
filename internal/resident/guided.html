@@ -821,7 +821,7 @@
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="review" value="{{.Review}}">
           {{if and .Operation (eq .Operation.Phase "publish")}}
-            <p>Your Photos sign-in and backup were verified. Oikela is finishing the link in your home; no new backup is needed.</p>
+            <p>Your Photos sign-in and backup were verified. {{if eq .Operation.Status "running"}}Oikela is finishing the link in your home.{{else}}Choose <strong>Finish Photos setup</strong> to add the link to your home.{{end}} This won’t start another backup.</p>
             <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="protect">Finish Photos setup</button></div>
           {{else if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}
             <p><a href="{{.URL}}" target="_blank" rel="noopener">Open Photos in a new tab</a> and use your household sign-in. Return to this page to verify your access and check its backup.</p>

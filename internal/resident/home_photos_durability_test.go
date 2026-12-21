@@ -2,7 +2,11 @@ package resident
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +14,7 @@ import (
 	"time"
 
 	"oikela/internal/backup"
+	"oikela/internal/household"
 )
 
 func TestPhotosProgressRequiresDurableState(t *testing.T) {
@@ -39,6 +44,85 @@ func TestPhotosProgressRequiresDurableState(t *testing.T) {
 	current, err := os.ReadFile(filepath.Join(dir, providerStateFile))
 	if err != nil || string(current) != string(previous) {
 		t.Fatal("last durable Photos state changed")
+	}
+}
+
+func TestOwnerFinishesInterruptedPhotosPublication(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "controller")
+	controller := openFixture(t, dir)
+	defer controller.Close()
+	if _, err := controller.InitializeRecovery(); err != nil {
+		t.Fatal(err)
+	}
+	const domain, host = "example.test", "127.0.0.1:18794"
+	link := identityLink{Issuer: "https://auth." + domain, ClientID: "controller-client", Subject: "owner-id"}
+	identity := householdIdentity{Domain: domain, Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID}}
+	for name, value := range map[string]any{oidcSettingsFile: link, householdIdentityFile: identity, providerSecretsFile: providerCredentials{}} {
+		data, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := atomicWrite(filepath.Join(dir, name), data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	preparation := &homePreparation{
+		Plan:   homePreparationPlan{Home: homeIntent{Name: "Fixture home", Domain: domain}, CoreOnly: true},
+		Status: "complete", Phase: "complete", BackupVerifiedAt: now, AccessVerifiedAt: now,
+		RecoveryVerifiedAt: now, SetupRetiredAt: now,
+		Receipt: backup.Receipt{SnapshotID: "core", SHA256: strings.Repeat("a", 64)},
+	}
+	receipt := backup.Receipt{SnapshotID: "photos-verified", SHA256: strings.Repeat("b", 64)}
+	review := photosReview(preparation)
+	p := &providerControl{dir: dir, state: providerState{
+		HomePreparation: preparation, Job: &providerJob{Status: "ready"},
+		HomeBackup:     &homeBackupOperation{Phase: "verified"},
+		HomePhotos:     &homePhotosOperation{Review: review, Status: "running", Phase: "publish", Receipt: receipt},
+		HomeProtection: verifiedProtection(receipt, captureWindow{}, now),
+	}}
+	if err := p.save(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openProvider(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.cancel()
+	if reopened.state.HomePhotos.Status != "interrupted" || reopened.state.HomePhotos.Phase != "publish" {
+		t.Fatal("restart did not make publication retryable")
+	}
+	access := newIdentityAccess(controller)
+	access.sessions["owner"] = loginSession{method: "OIDC", issuer: link.Issuer, subject: link.Subject, expires: now.Add(time.Hour), lastActivity: now}
+	var publications int
+	reopened.syntheticHomeRun.pinPhotos = func(context.Context) error { publications++; return nil }
+	handler := handlerWithIdentity(controller, reopened, access, host, "", "csrf", "", nil)
+	send := func(method string, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, "http://"+host+"/home/photos", strings.NewReader(form.Encode()))
+		r.AddCookie(&http.Cookie{Name: "oikela_session", Value: "owner"})
+		if method == http.MethodPost {
+			r.Header.Set("Origin", "http://"+host)
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	page := send(http.MethodGet, nil)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Finish Photos setup") ||
+		!strings.Contains(page.Body.String(), "This won’t start another backup") ||
+		strings.Contains(page.Body.String(), "Oikela is finishing the link") {
+		t.Fatal("stopped publication did not give the owner a clear next action")
+	}
+	post := send(http.MethodPost, url.Values{"action": {"protect"}, "csrf": {"csrf"}, "review": {review}})
+	if post.Code != http.StatusSeeOther {
+		t.Fatalf("owner retry failed: HTTP %d", post.Code)
+	}
+	reopened.jobs.Wait()
+	if publications != 1 || reopened.state.HomePhotos.Status != "ready" || reopened.state.HomeProtection.Receipt != receipt ||
+		reopened.state.HomePhotos.Receipt != receipt {
+		t.Fatal("owner retry recaptured or lost the verified Photos receipt")
 	}
 }
 
