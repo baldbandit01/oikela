@@ -1,5 +1,45 @@
 # Engineering measurement and metric dictionary
 
+## Public projection pilot (December 2026)
+
+The owner approved sanitized telemetry in the existing public Oikela repository
+under [#69](https://github.com/baldbandit01/oikela/issues/69). The historical
+private retained-store description below records the earlier pilot; its writer
+still refuses public repositories. Do not send its raw batches to the public
+data ref.
+
+[`public_evidence.py`](../../engineering/public_evidence.py) is a separate,
+read-only version 1 projection. It pins repository ID `1473505382`, rejects a
+fork or private destination, checks public issue/PR numbers and revision IDs
+through the pinned repository API, and constructs a record only from fixed
+fields. Private details, source IDs and proof are discarded. Unknown, mixed-scope
+and malformed input fail the entire replay. The fixed record has UTC event and
+observation times, cohort/event/result codes, public references, a bounded count
+and an explicit unknown duration. Identical projected rows deduplicate
+deterministically. This deliberately does not count multiple indistinguishable
+private attempts as separate public events. A later persistence unit must define
+stable public identities before making per-attempt or completeness claims.
+
+To rehearse from a **locally held** private JSONL export:
+
+```sh
+python3 -m engineering.public_evidence --repository baldbandit01/oikela \
+  --input /private/pilot/events.jsonl --output /private/pilot/public-preview.jsonl
+```
+
+The command only reads the GitHub API. Inspect the new preview before sharing;
+the output is local and no Git ref is changed. Inputs containing historical
+fixture/import events fail closed. Replay only a separately selected, verified
+`github_rest` cohort, and record coverage gaps. The event schema and source
+identifier format must match its event kind and public references before any projection;
+the only silently excluded capture
+row is the recognized private open-work snapshot. Timestamps are bounded UTC
+with canonical whole-second or microsecond serialization. A `success` result
+describes only the observed checks in that source event, not the required set,
+first-pass CI or a complete run. The public projection grants no
+authorization, locking or execution capability. Public append, readback,
+independent restore, scheduled observation and live capture remain unqualified.
+
 The December 12 measurement addendum applies before the first live dispatch.
 The implementation uses Python’s standard library, JSONL and SQLite; optional
 provider metadata is not required. GitHub is one read-only source adapter.
