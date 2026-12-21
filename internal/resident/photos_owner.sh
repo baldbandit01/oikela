@@ -2,7 +2,7 @@ set -euo pipefail
 umask 077
 cd /opt/oikela-household
 # Starting needs a quiet capture path. Stopping must work while paused.
-if [[ $action == start ]]; then
+if [[ $action == start || $action == confirm-offline ]]; then
   exec 9>.backup.lock
   flock -n 9
 fi
@@ -26,8 +26,18 @@ if [[ -e $marker || -L $marker ]]; then
   [[ $workload == "$OIKELA_WORKLOAD" && $target == "$server" && $token =~ ^[0-9a-f]{32}$ ]]
 fi
 if [[ $action == status ]]; then
-  status=available
-  if [[ $token != none ]]; then
+  if [[ $token == none ]]; then
+    case "$(state)" in
+      running) status=available ;;
+      exited)
+        # Never wait in reverse lock order. An active capture may still
+        # restore Photos even if the controller lost its connection.
+        exec 9>.backup.lock
+        if flock -n 9; then status=offline; else status=busy; fi ;;
+      *) exit 1 ;;
+    esac
+    check
+  else
     status=pending
     if [[ $(policy) == no && $(state) == exited ]]; then status=stopped; fi
   fi
@@ -37,7 +47,12 @@ fi
 [[ $expected == "$server" ]]
 trap '' HUP PIPE
 case "$action" in
-  stop)
+  stop|confirm-offline)
+    # A stale offline page must never stop a recovered service or replace
+    # a newer owner decision. Both locks remain held through confirmation.
+    if [[ $action == confirm-offline ]]; then
+      [[ $token == none && $(state) == exited ]]
+    fi
     # Rotate even for an already stopped service to fence older start forms.
     new=$(openssl rand -hex 16)
     [[ $new =~ ^[0-9a-f]{32}$ ]]
@@ -48,7 +63,9 @@ case "$action" in
     check
     timeout 15 docker update --restart=no "$server" </dev/null >&2
     test "$(policy)" = no
-    timeout 30 docker stop -t 20 "$server" </dev/null >&2
+    if [[ $action == stop ]]; then
+      timeout 30 docker stop -t 20 "$server" </dev/null >&2
+    fi
     check
     test "$(state)" = exited
     test "$(policy)" = no
