@@ -6,7 +6,34 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"oikela/internal/backup"
+	"oikela/internal/proxmox"
 )
+
+func TestStoragePageOffersHiddenBackupPasswordControls(t *testing.T) {
+	page := homeStoragePage{Home: &homeIntent{Access: "private"}, Storage: proxmox.NodeStorage{ID: "disks", Available: 32 << 30}, CSRF: "fixture-csrf"}
+	page.Mounts = mountChoices([]backup.MountedDestination{{}})
+	var output bytes.Buffer
+	if err := setupCheckpoint.ExecuteTemplate(&output, "home-storage", page); err != nil {
+		t.Fatal(err)
+	}
+	html := output.String()
+	if !strings.Contains(html, `<script src="/setup-secrets.js" defer></script>`) {
+		t.Fatal("storage page did not load its password controls")
+	}
+	for _, id := range []string{"mount-backup-password", "confirm-mount-backup-password", "backup-account-password"} {
+		if !strings.Contains(html, `id="`+id+`"`) ||
+			!strings.Contains(html, `type="button" class="password-reveal" data-password-toggle="`+id+`"`) ||
+			!strings.Contains(html, `aria-controls="`+id+`" aria-describedby="`+id+`-visibility"`) ||
+			!strings.Contains(html, `id="`+id+`-visibility" class="password-visibility" role="status">Password hidden.`) {
+			t.Fatalf("missing hidden reveal control for %s", id)
+		}
+	}
+	if got := strings.Count(html, `data-password-toggle=`); got != 3 {
+		t.Fatalf("got %d backup password controls, want three", got)
+	}
+}
 
 func TestRecoveryPagesOfferSeparateHiddenRevealControls(t *testing.T) {
 	for _, page := range []struct {
@@ -67,15 +94,24 @@ func TestRecoveryPasswordRevealKeepsValueAndFocus(t *testing.T) {
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
+const listeners = () => ({handlers: {}, addEventListener(name, fn) {
+  (this.handlers[name] ||= []).push(fn);
+}, dispatch(name) {
+  for (const fn of this.handlers[name] || []) fn();
+}});
+const firstForm = listeners();
+const secondForm = listeners();
 const fields = {
-  first: {type: "password", value: "first fixture secret"},
-  second: {type: "password", value: "second fixture secret"},
+  first: {type: "password", value: "first fixture secret", form: firstForm},
+  second: {type: "password", value: "second fixture secret", form: firstForm},
+  third: {type: "password", value: "third fixture secret", form: secondForm},
 };
 const statuses = {
   "first-visibility": {textContent: "Password hidden."},
   "second-visibility": {textContent: "Password hidden."},
+  "third-visibility": {textContent: "Password hidden."},
 };
-const toggles = ["first", "second"].map(id => {
+const toggles = ["first", "second", "third"].map(id => {
   const toggle = {
     dataset: {passwordToggle: id, passwordLabel: id + " recovery"},
     hidden: true, textContent: "Show password", attributes: {}, handlers: {},
@@ -85,12 +121,14 @@ const toggles = ["first", "second"].map(id => {
   return toggle;
 });
 const document = {
+  ...listeners(), hidden: false,
   activeElement: toggles[0],
   querySelectorAll: (selector) => selector === "button[data-password-toggle]" ? toggles : [],
   getElementById: (id) => fields[id] || statuses[id] || null,
   querySelector: () => null,
 };
-vm.runInNewContext(fs.readFileSync(0, "utf8"), {document});
+const window = listeners();
+vm.runInNewContext(fs.readFileSync(0, "utf8"), {document, window});
 const press = key => {
   if (key === "Tab") document.activeElement = toggles[1];
   if (key === "Space" || key === "Enter") document.activeElement.handlers.click();
@@ -101,6 +139,8 @@ press("Space");
 assert.equal(document.activeElement, toggles[0]);
 assert.equal(fields.first.type, "text");
 assert.equal(fields.second.type, "password");
+assert.equal(toggles[0].attributes["aria-pressed"], undefined);
+assert.equal(toggles[1].attributes["aria-pressed"], undefined);
 assert.equal(toggles[0].attributes["aria-label"], "Hide password for first recovery");
 assert.equal(statuses["first-visibility"].textContent, "Password visible.");
 press("Tab");
@@ -116,10 +156,48 @@ assert.equal(statuses["second-visibility"].textContent, "Password hidden.");
 assert.equal(toggles[1].attributes["aria-label"], "Show password for second recovery");
 assert.equal(fields.first.value, "first fixture secret");
 assert.equal(fields.second.value, "second fixture secret");
+assert.equal(fields.third.value, "third fixture secret");
+for (const event of ["submit", "reset"]) {
+  if (fields.first.type === "password") toggles[0].handlers.click();
+  assert.equal(fields.first.type, "text", event + " before dispatch");
+  firstForm.dispatch(event);
+  assert.equal(fields.first.type, "password", event);
+  assert.equal(toggles[0].attributes["aria-pressed"], undefined, event);
+}
+toggles[0].handlers.click();
+toggles[1].handlers.click();
+toggles[2].handlers.click();
+assert.ok(Object.values(fields).every(field => field.type === "text"), "all three visible before drive submit");
+firstForm.dispatch("submit");
+assert.equal(fields.first.type, "password", "drive password masked on submit");
+assert.equal(fields.second.type, "password", "drive confirmation masked on submit");
+assert.equal(fields.third.type, "text", "drive submit must not mask account password");
+secondForm.dispatch("submit");
+assert.equal(fields.third.type, "password", "account password masked on submit");
+for (const event of ["pagehide", "pageshow"]) {
+  toggles[0].handlers.click();
+  window.dispatch(event);
+  assert.equal(fields.first.type, "password", event);
+}
+toggles[0].handlers.click();
+document.hidden = true;
+document.dispatch("visibilitychange");
+assert.equal(fields.first.type, "password");
+assert.equal(fields.first.value, "first fixture secret");
+assert.equal(document.activeElement, toggles[1]);
 `
 	command := exec.Command(node, "-e", fixture)
 	command.Stdin = bytes.NewReader(setupSecretsJS)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("password reveal behavior failed: %v: %s", err, output)
+	}
+	withoutSubmit := bytes.Replace(setupSecretsJS, []byte(`field.form.addEventListener("submit", hide);`), nil, 1)
+	if bytes.Equal(withoutSubmit, setupSecretsJS) {
+		t.Fatal("submit handler was not found for behavior check")
+	}
+	command = exec.Command(node, "-e", fixture)
+	command.Stdin = bytes.NewReader(withoutSubmit)
+	if output, err := command.CombinedOutput(); err == nil || !bytes.Contains(output, []byte("submit")) {
+		t.Fatalf("removing submit handler did not fail the behavior check: %v: %s", err, output)
 	}
 }

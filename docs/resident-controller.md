@@ -489,6 +489,10 @@ device number, filesystem type and mount root. A change to those fields or
 a duplicate path requires a new selection. These fields can be reused and
 cannot establish a persistent physical device identity. Setup never formats
 or mounts a drive. An existing Kopia service has a separate advanced form.
+A Show password button beside each backup password field lets you check what
+you typed without changing it. The password is hidden again when you submit
+the form, reset it or leave the page. Save a connected drive's new backup
+password separately; showing it here does not save another copy.
 A test file must be saved and restored successfully before review. A verified
 household backup remains a separate preparation step.
 

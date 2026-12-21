@@ -378,6 +378,7 @@
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
   <script src="/setup-session.js" defer></script>
+  <script src="/setup-secrets.js" defer></script>
 </head>
 <body class="direction-d">
   {{template "dd-home-header" .Header}}
@@ -427,8 +428,10 @@
         </fieldset>
         <p>Oikela will create an encrypted backup folder on the selected storage and restore a test file. It won’t format the drive.</p>
         <p>Choose a password of at least 16 characters to unlock the backup if you lose this computer. Save it somewhere else.</p>
-        <label>Backup password <input name="mount_password" type="password" autocomplete="new-password" minlength="16" required></label>
-        <label>Confirm backup password <input name="mount_password_confirm" type="password" autocomplete="new-password" required></label>
+        <label>Backup password <input id="mount-backup-password" name="mount_password" type="password" autocomplete="new-password" minlength="16" required></label>
+        <button type="button" class="password-reveal" data-password-toggle="mount-backup-password" data-password-label="connected-drive backup" aria-controls="mount-backup-password" aria-describedby="mount-backup-password-visibility" aria-label="Show password for connected-drive backup" hidden>Show password</button><span id="mount-backup-password-visibility" class="password-visibility" role="status">Password hidden.</span>
+        <label>Confirm backup password <input id="confirm-mount-backup-password" name="mount_password_confirm" type="password" autocomplete="new-password" required></label>
+        <button type="button" class="password-reveal" data-password-toggle="confirm-mount-backup-password" data-password-label="connected-drive confirmation" aria-controls="confirm-mount-backup-password" aria-describedby="confirm-mount-backup-password-visibility" aria-label="Show password for connected-drive confirmation" hidden>Show password</button><span id="confirm-mount-backup-password-visibility" class="password-visibility" role="status">Password hidden.</span>
         <label class="dd-choice"><input type="checkbox" name="mount_password_saved" value="yes" required> I saved the password separately.</label>
         <button class="dd-button" name="action" value="verify-mounted-backup">Create backup folder and test restore</button>
       </form>
@@ -461,7 +464,8 @@
                 <label>Backup account name <input name="backup_username" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Username}}"{{end}} required></label>
                 <label>Backup account device <input name="backup_hostname" {{if and .Backup (not .Backup.Mount)}}value="{{.Backup.Hostname}}"{{end}} required></label>
               </div>
-              <label>Backup account password <input name="backup_password" type="password" required autocomplete="off"></label>
+              <label>Backup account password <input id="backup-account-password" name="backup_password" type="password" required autocomplete="off"></label>
+              <button type="button" class="password-reveal" data-password-toggle="backup-account-password" data-password-label="backup account" aria-controls="backup-account-password" aria-describedby="backup-account-password-visibility" aria-label="Show password for backup account" hidden>Show password</button><span id="backup-account-password-visibility" class="password-visibility" role="status">Password hidden.</span>
           <button class="dd-button" name="action" value="verify-backup">Test backup service and restore</button>
         </form>
       </details>
