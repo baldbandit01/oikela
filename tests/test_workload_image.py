@@ -130,6 +130,30 @@ class ImageTest(unittest.TestCase):
             self.assertEqual(image.resolve("qemu"), {
                 "image_url": image.DEBIAN + build + "/" + name, "image_checksum": digest})
 
+    def test_alias_fallback_two_builds(self):
+        older, newer = "20261123-2671", "20261124-2672"
+        digest, other = "a" * 128, "b" * 128
+        old_name = f"debian-13-genericcloud-amd64-{older}.qcow2"
+        new_name = f"debian-13-genericcloud-amd64-{newer}.qcow2"
+        for newest, valid in [
+            (other + "  " + new_name + "\n", True),
+            ((digest + "  " + new_name + "\n") * 2, False),
+            ("bad  " + new_name + "\n", False),
+        ]:
+            responses = {
+                image.DEBIAN + "latest/SHA512SUMS": digest + "  debian-13-genericcloud-amd64.qcow2\n",
+                image.DEBIAN: f'<a href="{older}/"><a href="{newer}/">',
+                image.DEBIAN + newer + "/SHA512SUMS": newest,
+                image.DEBIAN + older + "/SHA512SUMS": digest + "  " + old_name + "\n",
+            }
+            with self.subTest(newest=newest), patch.object(image, "metadata", responses.__getitem__):
+                if valid:
+                    self.assertEqual(image.resolve("qemu"), {
+                        "image_url": image.DEBIAN + older + "/" + old_name, "image_checksum": digest})
+                else:
+                    with self.assertRaises(ValueError):
+                        image.resolve("qemu")
+
     def test_interrupted_stream_then_offline_resume(self):
         data = b"complete image"
         digest = hashlib.sha512(data).hexdigest()

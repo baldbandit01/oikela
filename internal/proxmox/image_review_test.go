@@ -64,6 +64,34 @@ func TestImageReviewResolution(t *testing.T) {
 	}
 }
 
+func TestImageReviewAliasFallbackTwoBuilds(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	other := strings.Repeat("b", 128)
+	newBuild := "20261124-2672"
+	newName := "debian-13-genericcloud-amd64-" + newBuild + ".qcow2"
+	for _, tc := range []struct {
+		name, newest string
+		valid        bool
+	}{
+		{"clean nonmatch", other + "  " + newName + "\n", true},
+		{"duplicate matching rows", hash + "  " + newName + "\n" + hash + "  " + newName + "\n", false},
+		{"malformed matching row", "bad  " + newName + "\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixturePublisher(t, map[string]string{
+				"":                         `href="` + imageBuild + `/" href="` + newBuild + `/"`,
+				"latest/SHA512SUMS":        hash + "  debian-13-genericcloud-amd64.qcow2\n",
+				newBuild + "/SHA512SUMS":   tc.newest,
+				imageBuild + "/SHA512SUMS": hash + "  " + imageName + "\n",
+			})
+			address, digest, err := ResolveDebianVM(t.Context())
+			if (err == nil) != tc.valid || tc.valid && (address != debianCloud+imagePath || digest != hash) {
+				t.Fatalf("unexpected fallback %q %q %v", address, digest, err)
+			}
+		})
+	}
+}
+
 func TestImageReviewRetry(t *testing.T) {
 	dir := t.TempDir()
 	data := "fixture content"

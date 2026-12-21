@@ -86,6 +86,23 @@ func manifestHash(manifest []byte, filename string) string {
 	return hash
 }
 
+// Distinguish a clean nonmatch from a malformed or duplicate matching row.
+// The latest-alias fallback may try an older build only after a clean nonmatch.
+func fallbackManifestHash(manifest []byte, filename string) (string, error) {
+	var hash string
+	for _, line := range strings.Split(string(manifest), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || strings.TrimPrefix(fields[1], "*") != filename {
+			continue
+		}
+		if hash != "" || len(fields) != 2 || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
+			return "", fmt.Errorf("ambiguous or invalid dated Debian candidate")
+		}
+		hash = fields[0]
+	}
+	return hash, nil
+}
+
 // ResolveDebianVM selects a dated image whose digest matches the publisher's
 // latest genericcloud candidate and is independently listed in its dated manifest.
 func ResolveDebianVM(ctx context.Context) (string, string, error) {
@@ -147,7 +164,14 @@ func ResolveDebianVM(ctx context.Context) (string, string, error) {
 	for _, build := range builds[:min(len(builds), 10)] {
 		name := "debian-13-genericcloud-amd64-" + build + ".qcow2"
 		dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
-		if err == nil && manifestHash(dated, name) == hash {
+		if err != nil {
+			continue
+		}
+		candidate, err := fallbackManifestHash(dated, name)
+		if err != nil {
+			return "", "", err
+		}
+		if candidate == hash {
 			return debianCloud + build + "/" + name, hash, nil
 		}
 	}

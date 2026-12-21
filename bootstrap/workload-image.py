@@ -131,7 +131,9 @@ def resolve(kind):
                 filename = f"debian-13-genericcloud-amd64-{build}.qcow2"
                 dated = [(digest, name) for digest, name in manifest(metadata(DEBIAN + build + "/SHA512SUMS"))
                          if name == filename]
-                if len(dated) == 1 and dated[0][0] == alias[0]:
+                if len(dated) > 1:
+                    raise ValueError("ambiguous dated Debian candidates")
+                if dated and dated[0][0] == alias[0]:
                     break
                 dated = []
         if len(dated) != 1:
