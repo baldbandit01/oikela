@@ -4,9 +4,9 @@
 
 ## What the fixture demonstrates
 
-Run `go test -count=1 -v ./internal/managedhome`. One HTTP request asks for a core home with 2 CPUs and 4 GB memory on a prepared compute host and 500 GB on a separate storage host. The fake provider records creation of the controller, private network and allocation under one operation. It loses the allocation reply after the allocation exists. A new HTTP client tries while storage is offline and stops safely; after storage returns, it sends the same request, reads back the allocation, creates the remaining workload and receives: “2 CPUs and 4 GB memory assigned on compute; 500 GB assigned on separate storage (600 GB remain).” Each resource was created once. An unrelated home's workload is unchanged. The fixture uses an in-memory operation journal and separate in-memory provider observations; it cannot establish behavior across a controller process or host restart.
+Run `go test -count=1 -v ./internal/managedhome`. One HTTP request asks for a core home with 2 CPUs and 4 GB memory on a prepared compute host and 500 GB on a separate storage host. The fake provider records creation of the controller, private network and allocation under one operation. It loses the allocation reply after the allocation exists. A new HTTP client tries while storage is offline and stops safely; after storage returns, it sends the same request, reads back the allocation, creates the remaining workload and receives: “2 CPUs and 4 GB memory assigned on compute (6 CPUs and 12 GB remain); 500 GB assigned on separate storage (600 GB remain).” Each resource was created once. An unrelated home's workload is unchanged. The fixture uses an in-memory operation journal and separate in-memory provider observations; it cannot establish behavior across a controller process or host restart.
 
-The negative controls change the selected storage host after approval, take storage offline, ask for more CPU than available and return a workload on the wrong compute host. They must stop with a review or retry step. None may report the home ready or create a second allocation. The test's portable projection contains household identity and operation ID only. That projection is illustrative: **current product archives still require a Proxmox credential record**, so real portability and old-host authority separation remain unqualified under #63/#195.
+The negative controls change the selected storage host after approval, take storage offline, ask for more CPU or storage than available and return a workload on the wrong compute host. They must stop with a review or retry step. None may report the home ready or create a second allocation. The test's portable projection contains household identity and operation ID only. That projection is illustrative: **current product archives still require a Proxmox credential record**, so real portability and old-host authority separation remain unqualified under #63/#195.
 
 Sanitized operation trace from the passing fixture:
 
@@ -17,7 +17,7 @@ interrupt: allocation response lost; home remains needs-attention
 retry: second client stops while storage is offline
 retry: storage returns; second client observes the same allocation; workload created once
 readback: all four resources match home, operation and selected hosts
-result: ready; 600 GB remains on the separate storage host
+result: ready; 6 CPUs and 12 GB memory remain on compute; 600 GB remains on separate storage
 negative: changed target, missing storage, excess CPU and wrong readback stop
 ```
 

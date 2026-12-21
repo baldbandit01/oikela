@@ -171,8 +171,12 @@ func (r *rehearsal) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	if op == nil {
-		if r.fabric.spaceFreeGB < intent.SpaceGB || r.fabric.cpuFree < intent.CPU || r.fabric.memoryFreeGB < intent.MemoryGB {
-			write(http.StatusUnprocessableEntity, homeResult{Status: "needs-review", Next: "Choose fewer resources or make more compute and storage available before continuing."})
+		if r.fabric.cpuFree < intent.CPU || r.fabric.memoryFreeGB < intent.MemoryGB {
+			write(http.StatusUnprocessableEntity, homeResult{Status: "needs-review", Next: "Choose a smaller home or make more compute capacity available before continuing."})
+			return
+		}
+		if r.fabric.spaceFreeGB < intent.SpaceGB {
+			write(http.StatusUnprocessableEntity, homeResult{Status: "needs-review", Next: "Choose less space or make more separate storage available before continuing."})
 			return
 		}
 		op = &operation{Intent: intent, Phase: "reviewed"}
@@ -191,7 +195,7 @@ func (r *rehearsal) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 	}
 	op.Phase = "ready"
-	write(http.StatusOK, homeResult{Status: "ready", Capacity: fmt.Sprintf("%d CPUs and %d GB memory assigned on compute; %d GB assigned on separate storage (%d GB remain)", intent.CPU, intent.MemoryGB, intent.SpaceGB, r.fabric.spaceFreeGB)})
+	write(http.StatusOK, homeResult{Status: "ready", Capacity: fmt.Sprintf("%d CPUs and %d GB memory assigned on compute (%d CPUs and %d GB remain); %d GB assigned on separate storage (%d GB remain)", intent.CPU, intent.MemoryGB, r.fabric.cpuFree, r.fabric.memoryFreeGB, intent.SpaceGB, r.fabric.spaceFreeGB)})
 }
 
 func requestHome(t *testing.T, client *http.Client, url string, request homeRequest) (int, homeResult) {
@@ -232,7 +236,7 @@ func TestCoreOnlyHomeCreationAndSecondClientRetry(t *testing.T) {
 	}
 	fabric.storageOnline = true
 	code, retry := requestHome(t, secondClient, server.URL, intent)
-	if code != http.StatusOK || retry.Status != "ready" || retry.Capacity != "2 CPUs and 4 GB memory assigned on compute; 500 GB assigned on separate storage (600 GB remain)" {
+	if code != http.StatusOK || retry.Status != "ready" || retry.Capacity != "2 CPUs and 4 GB memory assigned on compute (6 CPUs and 12 GB remain); 500 GB assigned on separate storage (600 GB remain)" {
 		t.Fatalf("second client did not confirm the core home: %d %+v", code, retry)
 	}
 	for _, kind := range []string{"controller", "network", "allocation", "workload"} {
@@ -254,7 +258,7 @@ func TestCoreOnlyHomeCreationAndSecondClientRetry(t *testing.T) {
 		strings.Contains(string(portable), fabric.hostGrant) || strings.Contains(string(portable), intent.Compute) {
 		t.Fatal("synthetic portable projection contained host authority or placement")
 	}
-	t.Log("Synthetic trace: reviewed 2 CPUs, 4 GB memory and 500 GB separate storage; created controller, network and allocation; lost allocation reply; second client stopped while storage was offline, then read back one allocation and created one workload; confirmed 600 GB storage remains. No live provider was contacted.")
+	t.Log("Synthetic trace: reviewed 2 CPUs, 4 GB memory and 500 GB separate storage; created controller, network and allocation; lost allocation reply; second client stopped while storage was offline, then read back one allocation and created one workload; confirmed 6 CPUs, 12 GB memory and 600 GB storage remain. No live provider was contacted.")
 }
 
 func TestCoreOnlyHomeStopsOnChangedTargetOrUnavailableStorage(t *testing.T) {
@@ -271,8 +275,12 @@ func TestCoreOnlyHomeStopsOnChangedTargetOrUnavailableStorage(t *testing.T) {
 		before[key] = count
 	}
 	tooLarge := homeRequest{"create-home-5", "larger-home", fabric.compute, fabric.storage, 100, 4, 250}
-	if code, result := requestHome(t, &http.Client{}, server.URL, tooLarge); code != http.StatusUnprocessableEntity || !strings.Contains(result.Next, "compute and storage") {
+	if code, result := requestHome(t, &http.Client{}, server.URL, tooLarge); code != http.StatusUnprocessableEntity || !strings.Contains(result.Next, "compute capacity") {
 		t.Fatalf("unavailable compute capacity was accepted: %d %+v", code, result)
+	}
+	tooMuchSpace := homeRequest{"create-home-6", "storage-heavy-home", fabric.compute, fabric.storage, 2, 4, 1000}
+	if code, result := requestHome(t, &http.Client{}, server.URL, tooMuchSpace); code != http.StatusUnprocessableEntity || !strings.Contains(result.Next, "separate storage") {
+		t.Fatalf("unavailable storage capacity was accepted: %d %+v", code, result)
 	}
 	changed := intent
 	changed.Storage = "different-storage"
