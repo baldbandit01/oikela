@@ -12,6 +12,11 @@ after loss of the machine requires a destination and recovery material
 outside it. Check [the current protection profile](status.md) before
 depending on a particular service or placement.
 
+A recovery receipt identifies a backup, but cannot bring back one that has
+been deleted. Ask whoever manages your backup destination to keep an older
+copy protected from everyday deletion, and test restoring it. The
+[storage comparison](engineering/storage-comparison.md) explains the remaining checks.
+
 Before sending a backup, Oikela reads the sign-in database dump and any
 included Photos database dump through to the table data. If a dump is cut
 short and cannot be read, backup stops. Keep your last verified copy and

@@ -4,6 +4,7 @@
 
 ### For households
 
+- The recovery guide explains why a receipt cannot restore a deleted backup and why an older protected copy matters.
 - Choose **Keep working** before setup expires to stay on the form; reconnect to review saved choices if the hardware check has expired.
 - If **Keep working** stops responding, setup warns you and checks the connection again. Your form stays open without submitting your changes.
 - Setup explains how to get a separate address for home apps and rejects visible Proxmox host addresses.
