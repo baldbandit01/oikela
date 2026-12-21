@@ -270,3 +270,14 @@ form:has(.dd-auth-method input[value="existing"]:checked) .dd-auth-auto { displa
 .dd-session:not([hidden]) { display: grid; gap: .75rem; justify-items: start; }
 .dd-session [hidden] { display: none; }
 .dd-session a { color: inherit; }
+.password-reveal {
+  min-height: 2.75rem;
+  margin: .25rem 0 .75rem;
+  padding: .35rem .75rem;
+  border: 1px solid currentColor;
+  border-radius: .6rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.password-reveal:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }

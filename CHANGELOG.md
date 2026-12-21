@@ -4,6 +4,7 @@
 
 ### For households
 
+- You can show or hide each recovery password while entering it during setup, sign-in and password changes.
 - Setup explains which Proxmox password to use and shows the connected server so you can switch before approving changes.
 - Replacement recovery checks the room needed to unpack a verified backup before publishing it, and can keep its temporary archive on a separate private drive.
 - Household protection keeps the last verified receipt available when Photos is off or paused, and waits to offer another combined backup until Photos is available.
