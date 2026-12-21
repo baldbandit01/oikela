@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // IncusCompute is an observation of physical resources on one selected
@@ -51,6 +52,11 @@ func incusMetadata(response []byte, destination any) error {
 		Type       string          `json:"type"`
 		StatusCode int             `json:"status_code"`
 		Metadata   json.RawMessage `json:"metadata"`
+		Error      *string         `json:"error"`
+		ErrorCode  *int            `json:"error_code"`
+	}
+	if err := incusUniqueKeys(response); err != nil {
+		return err
 	}
 	decoder := json.NewDecoder(bytes.NewReader(response))
 	if err := decoder.Decode(&envelope); err != nil {
@@ -59,8 +65,59 @@ func incusMetadata(response []byte, destination any) error {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return fmt.Errorf("compute response contains extra data")
 	}
-	if envelope.Type != "sync" || envelope.StatusCode != 200 || len(envelope.Metadata) == 0 || string(envelope.Metadata) == "null" {
+	if envelope.Type != "sync" || envelope.StatusCode != 200 || len(envelope.Metadata) == 0 || string(envelope.Metadata) == "null" ||
+		(envelope.Error != nil && *envelope.Error != "") || (envelope.ErrorCode != nil && *envelope.ErrorCode != 0) {
 		return fmt.Errorf("compute response is not a successful observation")
 	}
 	return json.Unmarshal(envelope.Metadata, destination)
+}
+
+// Reject conflicting JSON fields before Go's decoder can silently choose the
+// last value. Case variants are ambiguous because Go struct matching folds case.
+func incusUniqueKeys(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if err := incusUniqueValue(decoder); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return fmt.Errorf("compute response contains extra data")
+	}
+	return nil
+}
+
+func incusUniqueValue(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	switch token {
+	case json.Delim('{'):
+		seen := make(map[string]bool)
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			key, ok := keyToken.(string)
+			if !ok || seen[strings.ToLower(key)] {
+				return fmt.Errorf("compute response has conflicting fields")
+			}
+			seen[strings.ToLower(key)] = true
+			if err := incusUniqueValue(decoder); err != nil {
+				return err
+			}
+		}
+		_, err = decoder.Token()
+		return err
+	case json.Delim('['):
+		for decoder.More() {
+			if err := incusUniqueValue(decoder); err != nil {
+				return err
+			}
+		}
+		_, err = decoder.Token()
+		return err
+	default:
+		return nil
+	}
 }

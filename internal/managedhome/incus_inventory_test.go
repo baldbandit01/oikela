@@ -26,11 +26,28 @@ func TestParseIncusCompute(t *testing.T) {
 		{"zero memory", incusServer, strings.Replace(incusResources, `"total":17179869184`, `"total":0`, 1), "compute-one"},
 		{"negative CPU", incusServer, strings.Replace(incusResources, `"total":8`, `"total":-1`, 1), "compute-one"},
 		{"extra response", incusServer, incusResources + `{}`, "compute-one"},
+		{"first server name conflicts", strings.Replace(incusServer, `"server_name":"compute-one"`, `"server_name":"compute-two","server_name":"compute-one"`, 1), incusResources, "compute-one"},
+		{"last server name conflicts", strings.Replace(incusServer, `"server_name":"compute-one"`, `"server_name":"compute-one","server_name":"compute-two"`, 1), incusResources, "compute-one"},
+		{"server name case variant", strings.Replace(incusServer, `"server_name":"compute-one"`, `"Server_Name":"compute-two","server_name":"compute-one"`, 1), incusResources, "compute-one"},
+		{"first CPU total conflicts", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":0,"total":8}`, 1), "compute-one"},
+		{"last CPU total conflicts", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":8,"total":0}`, 1), "compute-one"},
+		{"CPU total case variant", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"Total":0,"total":8}`, 1), "compute-one"},
+		{"duplicate CPU object", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":0},"cpu":{"total":8}`, 1), "compute-one"},
+		{"metadata case variant", strings.Replace(incusServer, `"metadata":`, `"Metadata":{},"metadata":`, 1), incusResources, "compute-one"},
+		{"server error code", strings.Replace(incusServer, `"metadata":`, `"error_code":500,"metadata":`, 1), incusResources, "compute-one"},
+		{"resource error code", incusServer, strings.Replace(incusResources, `"metadata":`, `"error_code":500,"metadata":`, 1), "compute-one"},
+		{"server error text", strings.Replace(incusServer, `"metadata":`, `"error":"failed","metadata":`, 1), incusResources, "compute-one"},
+		{"resource error text", incusServer, strings.Replace(incusResources, `"metadata":`, `"error":"failed","metadata":`, 1), "compute-one"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := ParseIncusCompute([]byte(tc.server), []byte(tc.resources), tc.selected); err == nil {
 				t.Fatal("uncertain compute inventory was accepted")
 			}
 		})
+	}
+	serverWithUnrelatedFields := strings.Replace(incusServer, `"metadata":`, `"error_code":0,"error":"","metadata":`, 1)
+	resourcesWithUnrelatedFields := strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":8,"architecture":"x86_64"}`, 1)
+	if _, err := ParseIncusCompute([]byte(serverWithUnrelatedFields), []byte(resourcesWithUnrelatedFields), "compute-one"); err != nil {
+		t.Fatalf("successful response with unrelated fields rejected: %v", err)
 	}
 }
