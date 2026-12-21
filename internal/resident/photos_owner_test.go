@@ -158,7 +158,7 @@ if [[ $action == "action='status'" ]]; then echo "` + server + ` $FIXTURE_STATE"
 		t.Setenv("FIXTURE_STATE", tc.control)
 		body := page()
 		if strings.Contains(body, ">Back up now<") != tc.ready ||
-			strings.Contains(body, "Your last verified recovery receipt is still available") == tc.ready ||
+			strings.Contains(body, "You can still download the receipt for your last verified backup") == tc.ready ||
 			!strings.Contains(body, "Download recovery receipt") ||
 			strings.Contains(body, "Another backup that includes Photos") == tc.ready ||
 			*p.state.HomeProtection != before {
