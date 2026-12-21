@@ -41,6 +41,9 @@
 
 ### Other changes
 
+- Add a controlled public evidence store adapter that appends only validated
+  sanitized records and preserves the older evidence tree. Live capture is still gated.
+
 - Add a read-only, allowlisted public engineering evidence preview with pinned
   repository checks and synthetic privacy fixtures. Public writing remains gated.
 

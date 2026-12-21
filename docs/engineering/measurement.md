@@ -40,6 +40,30 @@ first-pass CI or a complete run. The public projection grants no
 authorization, locking or execution capability. Public append, readback,
 independent restore, scheduled observation and live capture remain unqualified.
 
+## Controlled public store adapter (implementation only)
+
+[`public_store.py`](../../engineering/public_store.py) adds a separate
+fast-forward-only adapter for the existing data-only ref. Its read-only preflight
+requires public non-fork repository ID `1473505382` and the historical
+`events.jsonl` and `metadata.json` blob IDs at the owner-approved ref. It does
+not parse or rewrite those historical files. New sanitized records use
+`public-v1.jsonl` and a versioned marker while the old tree is retained.
+Only a selected local `github_rest` source export can be projected for append;
+raw private rows are never written. The adapter validates every public row,
+rejects unknown paths and duplicate fields, deduplicates canonical records,
+retries competing fast-forward writes after readback, and confirms the resulting
+ref and records. Identical projected rows remain one observation, so coverage
+and attempt counts are not complete measurement claims.
+
+`python3 -m engineering.public_store --repository baldbandit01/oikela inspect`
+reads the ref without writing. `append --input /private/selected.jsonl` is a
+separate controlled operation after exact-head review and qualification plan;
+this implementation did not run it against GitHub. Synthetic fixtures cover
+ambiguous success, racing writers, wrong scope, preservation of historical
+blob identities and restore/readback in an independent in-memory clone. A
+genuinely separate Git backup/restore and observed scheduled capture remain
+open #69 gates before live claims.
+
 The December 12 measurement addendum applies before the first live dispatch.
 The implementation uses Python’s standard library, JSONL and SQLite; optional
 provider metadata is not required. GitHub is one read-only source adapter.
