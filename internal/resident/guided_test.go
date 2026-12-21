@@ -355,6 +355,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("stale placement caused a hardware change")
 		}
 		hardwareChanged.Store(false)
+		post("/proxmox/setup/placement", url.Values{"action": {"change-server"}, "draft": {changedDraft}}, "/proxmox/setup/connect")
 		draft = reconnect()
 		placement = send("GET", "/proxmox/setup/placement", nil)
 		if !strings.Contains(placement.Body.String(), `required value="107"`) {
