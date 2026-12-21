@@ -45,7 +45,7 @@ func TestRecoveryPagesOfferSeparateHiddenRevealControls(t *testing.T) {
 			}
 			for _, id := range page.fields {
 				if !strings.Contains(html, `id="`+id+`"`) ||
-					!strings.Contains(html, `data-password-toggle="`+id+`"`) ||
+					!strings.Contains(html, `type="button" class="password-reveal" data-password-toggle="`+id+`"`) ||
 					!strings.Contains(html, `aria-controls="`+id+`" aria-describedby="`+id+`-visibility"`) ||
 					!strings.Contains(html, `id="`+id+`-visibility" class="password-visibility" role="status">Password hidden.`) {
 					t.Fatalf("missing hidden reveal control for %s", id)
