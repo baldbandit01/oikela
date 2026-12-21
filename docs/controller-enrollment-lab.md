@@ -2,15 +2,20 @@
 
 ## The Lake Test
 
-On main, `bash tests/cloud-development.sh verify` runs the coordinator
-and legacy failure cases. For the combined trace use the
+On current main, `bash tests/cloud-development.sh verify` runs the
+[twelve-case synthetic coordinator fixture](lake-coordinator-lab.md) and
+legacy failure cases. For the separate, historical combined trace, use the
 [isolated research revision](https://github.com/baldbandit01/oikela/tree/3126997961b1397ff5f896116deabc7bb0b84971).
-There, run `bash tests/cloud-development.sh research-management` after the
-[development setup](development.md). Read the trace in three parts.
+At that revision, run `bash tests/cloud-development.sh research-management`
+after the [development setup](development.md). Its coordinator has ten cases,
+while the current fixture adds delayed-create and lost-start cases. Read the
+historical trace in three parts.
 
-1. [Ten synthetic coordinator checkpoints](lake-coordinator-lab.md) cover
-   client loss and an ambiguous create. The five legacy installer cases
-   deliberately reproduce the missing workstation dependency.
+1. Ten historical synthetic coordinator checkpoints cover client loss and
+   an ambiguous create response. The five legacy installer cases deliberately
+   reproduce the missing workstation dependency. Run the [current fixture's
+   twelve cases](lake-coordinator-lab.md) separately with the command in that
+   guide to include a delayed create response and an unacknowledged start.
 2. Nine seeded resident cases start at claim and continue through routine
    use. The first client without the fixture CA fails at TLS. With explicitly
    prepared trust, repeat claim after losing the response, deny code-only
@@ -46,6 +51,7 @@ and the original reviewed operation identity intact.
 | Approved, before first write | Server-owned reviewed intent, operation ID, allocation and recovery authority | Legacy candidate retains only client journal/key: fails |
 | Image verification/upload | Same checksum-bound artifact and staging ownership; reconcile incomplete transfer | Synthetic coordinator and legacy reproducer. Native loss test open |
 | Create accepted, response lost | Discover exact owned guest/task; never issue a second create on uncertainty | Synthetic task readback and stale retry denial. Native discovery open |
+| Start accepted, response lost | Verify one operation-bound task and the running guest before accepting the host key | Synthetic readback, interruption and stale retry checks. Native task association open |
 | Provider task in progress | Durable task/result identity; independent status readback and same operation | Full native loss test open |
 | First boot and host trust | Trusted server/console readback; guided re-enrollment without old private key | Client key/host-trust dependency remains |
 | Private HTTPS/initial claim | Rediscover same trusted name; server-authorized new claim invalidates old code | Tagged HTTPS claim/claim-rotation fixture |
