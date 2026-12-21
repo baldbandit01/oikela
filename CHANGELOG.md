@@ -5,6 +5,7 @@
 ### For households
 
 - When saving a Proxmox connection, setup keeps only valid public certificates from a supplied certificate file. It refuses a file with no usable certificate.
+- If publisher image lists conflict or repeat a candidate, setup stops before choosing an image. After you review a valid image, a retry keeps that choice.
 - A backup marked core-only now rejects files reserved for Photos during capture and before recovery publication, so it cannot silently include Photos settings.
 - If a connected backup drive fills up, Household protection explains how
   to retry. You can still download the previous recovery receipt. Oikela
@@ -30,6 +31,8 @@
 - Oikela checks that you’re still signed in to the same administrator account when you finish linking your sign-in.
 
 ### Other changes
+
+- Reject ambiguous Debian VM image choices and check the dated SHA-512 list before presenting a build for review.
 
 - Rehearse losing the VM start response during installation. The synthetic
   coordinator verifies the original task and guest without starting it twice.
