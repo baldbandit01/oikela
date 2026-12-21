@@ -1,7 +1,9 @@
 # Optional Photos lifecycle review
 
-Review draft 1 for [#42](https://github.com/baldbandit01/oikela/issues/42)
-against `93c5111`. This describes one integration. Its review revision,
+Review draft 1 for [#42](https://github.com/baldbandit01/oikela/issues/42).
+The recovered draft originally compared historical revision `93c5111`;
+current behavior must be checked against the PR's stated main base and head.
+This describes one integration. Its review revision,
 application version and archive profile evolve separately. It defines no
 external schema, automatic migration or general application interface.
 

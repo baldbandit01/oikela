@@ -17,6 +17,14 @@ if [[ -e photos-config.json ]]; then [[ -e photos-owner-confirmed ]]; fi
 if [[ -e photos-owner-confirmed ]]; then
   [[ -e .photos-admin.json && $(cat photos-owner-confirmed) == "$OIKELA_OPERATION" ]]
 fi
+[[ -f identity/routes.yaml && ! -L identity/routes.yaml ]]
+if grep -Fq '    household-photos:' identity/routes.yaml; then
+  # The route may survive damaged access records. Reject that state before
+  # recreating any record or starting Compose with incomplete sign-in.
+  for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+    [[ -e $record ]]
+  done
+fi
 [[ -d library && ! -L library && -d database && ! -L database ]]
 [[ -f compose.yaml && ! -L compose.yaml && -f .env && ! -L .env && -s .env ]]
 if [ ! -e .photos-admin.json ]; then

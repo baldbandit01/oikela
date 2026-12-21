@@ -17,6 +17,14 @@ if [[ -e photos-config.json ]]; then [[ -e photos-owner-confirmed ]]; fi
 if [[ -e photos-owner-confirmed ]]; then
   [[ -e .photos-admin.json && $(cat photos-owner-confirmed) == "$OIKELA_OPERATION" ]]
 fi
+[[ -f identity/routes.yaml && ! -L identity/routes.yaml ]]
+if grep -Fq '    household-photos:' identity/routes.yaml; then
+  # A published Photos route is proof of prior access setup even when its
+  # marker files have disappeared. Never restart base Compose in that case.
+  for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+    [[ -e $record ]]
+  done
+fi
 test "$(df -B1 --output=avail / | tail -1)" -ge 3000000000 || test -e compose.yaml
 # Once Compose has been prepared, a missing path may mean lost storage.
 # Never create a replacement library, database or password on retry.

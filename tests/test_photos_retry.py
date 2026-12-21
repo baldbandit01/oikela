@@ -169,11 +169,30 @@ esac""",
         self.assertEqual(self.routes.read_text(), PHOTOS)
 
     def test_missing_baseline(self):
-        self.connect()
+        self.established()
         self.saved.unlink()
-        self.assertNotIn("--force-recreate proxy", self.connect(False))
+        self.assertEqual(self.prepare(False), "")
+        self.assertEqual(self.connect(False), "")
         self.assertEqual(self.routes.read_text(), PHOTOS)
         self.assertFalse(self.saved.exists())
+        self.assertEqual((self.root / "library/original").read_text(), "fixture")
+        self.assertEqual((self.root / "database/record").read_text(), "fixture row")
+
+    def test_route_survives_all_access_records(self):
+        self.established()
+        records = (".photos-admin.json", "photos-owner-confirmed", "photos-config.json",
+                   "compose.access.yaml", "identity/routes.before-photos.yaml")
+        held = self.root / "held-records"
+        held.mkdir()
+        for name in records:
+            (self.root / name).rename(held / Path(name).name)
+        self.assertEqual(self.prepare(False), "")
+        self.assertEqual(self.connect(False), "")
+        for name in records:
+            self.assertFalse((self.root / name).exists())
+        self.assertEqual(self.routes.read_text(), PHOTOS)
+        self.assertEqual((self.root / "library/original").read_text(), "fixture")
+        self.assertEqual((self.root / "database/record").read_text(), "fixture row")
 
     def test_failure_then_retry(self):
         (self.root / "fail-once").touch()
