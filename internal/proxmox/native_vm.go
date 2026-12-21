@@ -76,8 +76,8 @@ func manifestHash(manifest []byte, filename string) string {
 	var hash string
 	for _, line := range strings.Split(string(manifest), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == filename {
-			if hash != "" || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
+		if len(fields) >= 2 && strings.TrimPrefix(fields[1], "*") == filename {
+			if len(fields) != 2 || hash != "" || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
 				return ""
 			}
 			hash = fields[0]
@@ -94,22 +94,41 @@ func ResolveDebianVM(ctx context.Context) (string, string, error) {
 		return "", "", err
 	}
 	const alias = "debian-13-genericcloud-amd64.qcow2"
-	hash := manifestHash(latest, alias)
+	var hash, build, name, digest string
 	for _, line := range strings.Split(string(latest), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		if len(fields) < 2 {
 			continue
 		}
-		name := strings.TrimPrefix(fields[1], "*")
-		build := strings.TrimSuffix(strings.TrimPrefix(name, "debian-13-genericcloud-amd64-"), ".qcow2")
-		address := debianCloud + build + "/" + name
-		match := vmImage.FindStringSubmatch(address)
-		if len(match) != 0 && (hash == "" || fields[0] == hash) {
-			dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
-			if err == nil && manifestHash(dated, name) == fields[0] && len(fields[0]) == 128 && checksum.MatchString(fields[0]) {
-				return address, fields[0], nil
-			}
+		filename := strings.TrimPrefix(fields[1], "*")
+		id := strings.TrimSuffix(strings.TrimPrefix(filename, "debian-13-genericcloud-amd64-"), ".qcow2")
+		if filename != alias && !vmImage.MatchString(debianCloud+id+"/"+filename) {
+			continue
 		}
+		if len(fields) != 2 || len(fields[0]) != 128 || !checksum.MatchString(fields[0]) {
+			return "", "", fmt.Errorf("invalid Debian candidate checksum")
+		}
+		if filename == alias {
+			if hash != "" {
+				return "", "", fmt.Errorf("ambiguous Debian latest alias")
+			}
+			hash = fields[0]
+		} else {
+			if name != "" {
+				return "", "", fmt.Errorf("ambiguous dated Debian candidates")
+			}
+			build, name, digest = id, filename, fields[0]
+		}
+	}
+	if name != "" {
+		if hash != "" && hash != digest {
+			return "", "", fmt.Errorf("Debian alias and dated checksums disagree")
+		}
+		dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
+		if err != nil || manifestHash(dated, name) != digest {
+			return "", "", fmt.Errorf("dated publisher manifest could not confirm the candidate")
+		}
+		return debianCloud + build + "/" + name, digest, nil
 	}
 	if hash == "" {
 		return "", "", fmt.Errorf("Debian latest manifest has no unique genericcloud candidate")
