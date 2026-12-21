@@ -36,6 +36,19 @@ func photosReview(op *homePreparation) string {
 	return hex.EncodeToString(digest[:])
 }
 
+// recordPhotos publishes progress and protection together only after the
+// controller record is durable. A failed save latches p.fatal until reopen.
+// Callers hold p.mu.
+func (p *providerControl) recordPhotos(next homePhotosOperation, protection *householdProtection) error {
+	previous, priorProtection := p.state.HomePhotos, p.state.HomeProtection
+	p.state.HomePhotos, p.state.HomeProtection = &next, protection
+	if err := p.save(); err != nil {
+		p.state.HomePhotos, p.state.HomeProtection = previous, priorProtection
+		return err
+	}
+	return nil
+}
+
 func (p *providerControl) startHouseholdPhotos(review, token string, link identityLink) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -55,16 +68,15 @@ func (p *providerControl) startHouseholdPhotos(review, token string, link identi
 		link.Subject == "" || link.Subject != identity.Clients.Owner || link.ClientID != identity.Clients.ControllerID || token == "" {
 		return fmt.Errorf("authorize Photos with the permanent household owner account")
 	}
-	op := p.state.HomePhotos
-	if op == nil {
-		op = &homePhotosOperation{Review: review, Phase: "install"}
-		p.state.HomePhotos = op
+	op := homePhotosOperation{Review: review, Phase: "install"}
+	if p.state.HomePhotos != nil {
+		op = *p.state.HomePhotos
 	}
 	if op.Review != review || op.Phase != "install" || op.Status == "running" {
 		return fmt.Errorf("resume the recorded Photos operation from its current stage")
 	}
 	op.Status, op.Detail, op.Updated = "running", "Installing Photos and connecting its own sign-in client.", time.Now().UTC()
-	if err := p.save(); err != nil {
+	if err := p.recordPhotos(op, p.state.HomeProtection); err != nil {
 		return err
 	}
 	p.running = true
@@ -77,21 +89,22 @@ func (p *providerControl) startHouseholdPhotos(review, token string, link identi
 		err := p.installOptionalPhotos(ctx, job, details, identity, token)
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.finishOptionalPhotos(op, err)
+		p.finishOptionalPhotos(err)
 	}()
 	return nil
 }
 
 // finishOptionalPhotos runs under p.mu and records the retryable install stage.
-func (p *providerControl) finishOptionalPhotos(op *homePhotosOperation, err error) {
+func (p *providerControl) finishOptionalPhotos(err error) {
 	p.running = false
+	op := *p.state.HomePhotos
 	op.Updated = time.Now().UTC()
 	if err != nil {
 		op.Status, op.Detail = "interrupted", err.Error()
 	} else {
 		op.Status, op.Phase, op.Detail = "waiting", "owner", "Sign in to Photos with your household account, then verify and protect it."
 	}
-	_ = p.save()
+	_ = p.recordPhotos(op, p.state.HomeProtection)
 }
 
 func (p *providerControl) installOptionalPhotos(ctx context.Context, job providerJob, home homeIntent, identity householdIdentity, token string) error {
@@ -214,19 +227,20 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 	if err != nil {
 		return err
 	}
-	if op.CaptureID == "" {
+	next := *op
+	if next.CaptureID == "" {
 		id, err := secret()
 		if err != nil {
 			return err
 		}
-		op.CaptureID = id[:24]
+		next.CaptureID = id[:24]
 	}
-	op.Status, op.Phase, op.Detail, op.Updated = "running", "backup", "Checking your Photos sign-in and restoring a backup with Photos.", time.Now().UTC()
-	if err := p.save(); err != nil {
+	next.Status, next.Phase, next.Detail, next.Updated = "running", "backup", "Checking your Photos sign-in and restoring a backup with Photos.", time.Now().UTC()
+	if err := p.recordPhotos(next, p.state.HomeProtection); err != nil {
 		return err
 	}
 	p.running = true
-	job, destination, id, domain := *p.state.Job, *p.state.HomeBackup, op.CaptureID, home.Plan.Home.Domain
+	job, destination, id, domain := *p.state.Job, *p.state.HomeBackup, next.CaptureID, home.Plan.Home.Domain
 	p.jobs.Add(1)
 	go func() {
 		defer p.jobs.Done()
@@ -244,17 +258,19 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 		defer p.mu.Unlock()
 		p.running = false
 		now := time.Now().UTC()
-		op.Updated = now
+		completed := *p.state.HomePhotos
+		protection := p.state.HomeProtection
+		completed.Updated = now
 		if err != nil {
-			op.Status, op.Detail = "interrupted", err.Error()
+			completed.Status, completed.Detail = "interrupted", err.Error()
 			if errors.Is(err, errInvalidHouseholdArchive) {
-				op.CaptureID = ""
+				completed.CaptureID = ""
 			}
 		} else {
-			op.Status, op.Phase, op.Detail, op.Receipt = "ready", "complete", "Photos sign-in and its restored backup are verified.", receipt
-			p.state.HomeProtection = verifiedProtection(receipt, op.Window, now)
+			completed.Status, completed.Phase, completed.Detail, completed.Receipt = "ready", "complete", "Photos sign-in and its restored backup are verified.", receipt
+			protection = verifiedProtection(receipt, completed.Window, now)
 		}
-		_ = p.save()
+		_ = p.recordPhotos(completed, protection)
 	}()
 	return nil
 }
@@ -303,14 +319,22 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		return
 	}
 	model := struct {
-		Header                      homeHeader
-		Operation                   *homePhotosOperation
-		CSRF, Review, URL, Error    string
-		OwnerSession, ReviewExpired bool
-		RouteIssue                  bool
+		Header                                  homeHeader
+		Operation                               *homePhotosOperation
+		CSRF, Review, URL, Error                string
+		OwnerSession, ReviewExpired, SaveFailed bool
+		RouteIssue                              bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC",
-		RouteIssue: view.State.HomePhotos != nil && view.State.HomePhotos.Detail == errPhotosRoutesUnreadable.Error()}
+		RouteIssue: view.State.HomePhotos != nil && view.State.HomePhotos.Detail == errPhotosRoutesUnreadable.Error(), SaveFailed: view.SaveFailed && method == "OIDC"}
+	if model.SaveFailed {
+		model.Operation = nil
+		model.Error = "Oikela couldn’t save Photos progress. Reopen the controller and check Photos before trying again."
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
+		return
+	}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil {
@@ -346,6 +370,14 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		case "protect":
 			if err := p.protectOptionalPhotos(access, review); err != nil {
 				model.Error = err.Error()
+				if p.view("", nil).SaveFailed {
+					model.Operation, model.SaveFailed = nil, true
+					model.Error = "Oikela couldn’t save Photos progress. Reopen the controller and check Photos before trying again."
+					w.Header().Set("Content-Type", "text/html; charset=utf-8")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
+					return
+				}
 			} else {
 				http.Redirect(w, r, "/home/photos", http.StatusSeeOther)
 				return

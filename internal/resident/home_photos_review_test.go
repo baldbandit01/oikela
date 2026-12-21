@@ -98,6 +98,19 @@ func TestExpiredPhotosRequestOffersFreshReadOnlyReview(t *testing.T) {
 			}
 		})
 	}
+	p.state.HomePhotos = &homePhotosOperation{Review: review, Status: "ready", Phase: "complete", Detail: "uncommitted Photos success"}
+	p.fatal = os.ErrPermission
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		response := send(method, "protect", csrf, review, "OIDC", "http://"+host)
+		body := response.Body.String()
+		if response.Code != http.StatusServiceUnavailable || !strings.Contains(body, "couldn’t save Photos progress") ||
+			!strings.Contains(body, "Check again") || strings.Contains(body, "uncommitted Photos success") ||
+			strings.Contains(body, "Open Photos") || strings.Contains(body, `name="action"`) ||
+			strings.Contains(body, `http-equiv="refresh"`) {
+			t.Fatalf("unsafe Photos save failure response: HTTP %d", response.Code)
+		}
+	}
+	p.fatal = nil
 	badOrigin := send(http.MethodPost, "install", csrf, review, "OIDC", "http://another.test")
 	if badOrigin.Code != http.StatusForbidden || strings.Contains(badOrigin.Body.String(), "private-progress") {
 		t.Fatal("untrusted origin received a Photos review")
