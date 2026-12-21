@@ -4,8 +4,7 @@
 
 ### For households
 
-- If publisher image lists conflict or repeat a candidate, setup stops before
-  choosing an image. After you review a valid image, a retry keeps that choice.
+- If publisher image lists conflict or repeat a candidate, setup stops before choosing an image. After you review a valid image, a retry keeps that choice.
 - If a connected backup drive fills up, Household protection explains how
   to retry. You can still download the previous recovery receipt. Oikela
   checks for an existing copy before starting another backup.
