@@ -25,9 +25,16 @@ not submitted may still need to be entered again.
 ## Manage sign-in and operator access
 
 Use the household portal for daily use. Select **Manage Home** to return to
-household management. The controller's **Account** area manages controller
-access and recovery. An independently verified recovery sign-in is useful
-when the ordinary household identity service is unavailable.
+household management. The controller's **Manage access** page shows owner
+sign-in and recovery; advanced controller access remains available there.
+An independently verified recovery sign-in is useful when the ordinary
+household identity service is unavailable.
+After setup, **Welcome → Manage access** opens your household access page.
+It shows your owner sign-in and the independent recovery option, with a way
+back to Welcome. If your controller session has ended, sign in through your
+home's sign-in service and return to that page. Technical controller settings
+are under **Advanced controller administration**.
+
 The recovery password is separate from the everyday sign-in password. During
 setup, Oikela asks you to enter it once more to check that you can use it
 before your first backup.
@@ -37,7 +44,7 @@ with. Copying the address to your phone won’t open the same connection.
 Keep your recovery instructions and a separate way to reach your server.
 If you can’t get back in, [follow the recovery steps](troubleshooting.md#claim-or-setup-was-interrupted).
 
-- To change the controller recovery password, use **Account** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
+- To change the controller recovery password, use **Manage access → Change recovery password** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
 - Use **Show password** beside a recovery password field to check what you typed, then **Hide password** when you are done. Each field starts hidden, including setup, recovery sign-in and password change. Showing a password does not save or submit it.
 - Use **Account → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.
 - Use **Account → Controller updates** only with a configured and verified release channel. Read the notes and confirm the release there. See [distribution transition](releases.md#distribution-transition) before relying on in-app updates.

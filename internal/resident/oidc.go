@@ -35,6 +35,7 @@ type identityFlow struct {
 	nonce, verifier string
 	expires         time.Time
 	photosReview    string
+	returnTo        string
 }
 
 type loginSession struct {
@@ -260,7 +261,8 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 		}
 		linkSession = cookie.Value
 	}
-	a.flows[state] = identityFlow{linkSession: linkSession, link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview}
+	returnTo := householdReturnRequest(r, linking, photosReview)
+	a.flows[state] = identityFlow{linkSession: linkSession, link: link, linking: linking, nonce: nonce, verifier: verifier, expires: now.Add(30 * time.Minute), photosReview: photosReview, returnTo: returnTo}
 	a.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: "oikela_oidc", Value: state, Path: "/auth/callback", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: 30 * 60})
@@ -368,10 +370,26 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 		if ownerReady != nil && flow.linking {
 			ownerReady()
 		}
-		destination = householdPath
+		destination = flow.householdDestination(householdPath)
 	}
 	http.Redirect(w, r, destination, http.StatusSeeOther)
 	return nil
+}
+
+// Keep the post-login destination in the server-side OIDC state. Never use a
+// caller-supplied URL for a redirect after authentication.
+func householdReturnRequest(r *http.Request, linking bool, photosReview string) string {
+	if !linking && photosReview == "" && r.URL.Path == "/auth/oidc" && r.URL.Query().Get("return_to") == "/home/access" {
+		return "/home/access"
+	}
+	return ""
+}
+
+func (flow identityFlow) householdDestination(householdPath string) string {
+	if householdPath == "/setup/welcome" && flow.returnTo == "/home/access" {
+		return flow.returnTo
+	}
+	return householdPath
 }
 
 func renderIdentity(w http.ResponseWriter, mode, csrf, host, message string) {
