@@ -266,16 +266,33 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		return
 	}
 	model := struct {
-		Header                   homeHeader
-		Operation                *homePhotosOperation
-		CSRF, Review, URL, Error string
-		OwnerSession             bool
+		Header                      homeHeader
+		Operation                   *homePhotosOperation
+		CSRF, Review, URL, Error    string
+		OwnerSession, ReviewExpired bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
-		if method != "OIDC" || r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
+		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil {
 			http.Error(w, "Invalid Photos setup request", http.StatusForbidden)
+			return
+		}
+		if method != "OIDC" || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
+			switch {
+			case method != "OIDC":
+				model.Error = "Sign in as the household owner to check Photos. This request didn’t start any work."
+			case !equal(r.PostForm.Get("csrf"), csrf):
+				model.Error = "This page expired. This request didn’t start any work."
+			default:
+				model.Error = "Your home changed since you opened this page. This request didn’t start any work."
+			}
+			model.ReviewExpired = true
+			model.Operation = nil
+			model.CSRF, model.Review = "", ""
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
 			return
 		}
 		switch r.PostForm.Get("action") {
