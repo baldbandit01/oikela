@@ -17,7 +17,7 @@ CHILD = Path(__file__).parent / "fixtures" / "dispatch_process.py"
 
 
 class DispatchProcessReplayTests(unittest.TestCase):
-    def child(self, mode, stage, database, effects, output):
+    def child(self, mode, stage, database, effects, output, withdraw=False):
         process = subprocess.Popen(
             [sys.executable, "-B", str(CHILD), mode, stage,
              str(database), str(effects), str(output)],
@@ -25,7 +25,7 @@ class DispatchProcessReplayTests(unittest.TestCase):
             cwd=CHILD.parents[2],
         )
         try:
-            if mode == "start":
+            if mode in {"start", "gate"}:
                 deadline = time.monotonic() + 10
                 while not output.exists() and process.poll() is None and time.monotonic() < deadline:
                     time.sleep(.02)
@@ -35,6 +35,20 @@ class DispatchProcessReplayTests(unittest.TestCase):
                     _, stderr = process.communicate(timeout=5)
                     self.fail("fixture child did not checkpoint: " + stderr.decode())
                 result = json.loads(output.read_text(encoding="utf-8"))
+                if mode == "gate":
+                    if withdraw:
+                        coordinator = FixtureCoordinator(database)
+                        try:
+                            coordinator.withdraw(result["key"])
+                        finally:
+                            coordinator.close()
+                    process.stdin.write(b"g")
+                    process.stdin.flush()
+                    process.stdin.close()
+                    process.stdin = None
+                    _, stderr = process.communicate(timeout=10)
+                    self.assertEqual(process.returncode, 0, stderr.decode())
+                    return result, json.loads(Path(str(output) + ".final").read_text(encoding="utf-8"))
                 process.kill()
                 process.communicate(timeout=5)
                 self.assertIsNotNone(process.returncode)
@@ -78,6 +92,18 @@ class DispatchProcessReplayTests(unittest.TestCase):
                     self.assertIn("withdrawn", blocked["blocked"])
                 finally:
                     coordinator.close()
+                lines = effects.read_text(encoding="utf-8").splitlines() if effects.exists() else []
+                self.assertEqual(len(lines), effects_expected)
+
+    def test_withdrawal_before_binding_blocks_first_effect(self):
+        for withdraw, effects_expected in ((False, 1), (True, 0)):
+            with self.subTest(withdraw=withdraw), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                effects = root / "effects"
+                claim, result = self.child("gate", "effect", root / "claims.sqlite",
+                                           effects, root / "checkpoint.json", withdraw=withdraw)
+                self.assertTrue(claim["created"])
+                self.assertEqual(result["phase"], "cancel-required" if withdraw else "in-progress")
                 lines = effects.read_text(encoding="utf-8").splitlines() if effects.exists() else []
                 self.assertEqual(len(lines), effects_expected)
 

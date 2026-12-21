@@ -139,6 +139,10 @@ execution requires confirmed stop; an unbound failed start requires exact-key
 absence. This tests local process interruption only. It does not authenticate
 an owner, cancel a managed Cloud run, prove durable off-workspace retention,
 or authorize unattended dispatch.
+An additional local gate pauses an effect-capable child immediately after
+claim. Withdrawal before executor binding makes the resumed child skip its
+first effect; the control path writes once. This covers that specific ordering,
+not withdrawal after binding or an external effect already in progress.
 
 Before live activation, qualify the selected Issue or Project event source, a supported
 managed subscription execution route with exact-key reconciliation and safe interruption, a
