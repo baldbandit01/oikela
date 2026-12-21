@@ -11,6 +11,7 @@ approval source/date, validation and supersession.
 
 | Decision | Evidence / scope | Alternatives and implications |
 |---|---|---|
+| [Managed family hosting](adr-managed-family-hosting.md) | Class C, December 21, 2026. Dedicated Incus compute and separate OpenZFS storage. Oikela provisions and operates homes after bootstrap. | Replaces Proxmox-first sequencing. Appliance packaging follows the trusted family profile. Qualification open. |
 | Bounded engineering delegation | [Accepted direction](adr-bounded-delegation.md), owner decision 2026-12-12; [standing A/B amendment](https://github.com/baldbandit01/oikela/issues/67#issuecomment-7900613236), 2026-12-20 | In-turn A/B selection is active under the owner mandate. Unattended dispatch and automatic Ready remain paused pending #58/#67 qualification and activation. |
 | [Individual ownership across households](adr-individual-sovereignty.md) | Class C, 2026-12-18 · F-PEOPLE, R-EXIT-001, R-PORTABILITY-001 | Membership changes leave personal ownership intact. |
 | [Identity independent of sign-in and placement](adr-identity-independence.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-PORTABILITY-001 | Verify sign-in bindings independently of person and placement. |
@@ -43,14 +44,13 @@ approval source/date, validation and supersession.
 
 ## Reference decisions and implementation choices (not universal commitments)
 
-[Architecture](../architecture.md) owns first one-IP profile: Traefik direct
+[Architecture](../architecture.md) records the historical one-IP profile: Traefik direct
 HTTPS and private NetBird proxy, exact SNI routing, separate Zitadel/
 PostgreSQL guests and databases/roles, private DB/storage traffic, Kopia with
 encrypted offsite data, NFS root-squash/mapped IDs, NVMe working storage,
 unprivileged LXCs where qualified and VMs for proxy/VPN/Bridge/untrusted CI.
-The provider strategy is inventory-based placement/DNS/storage/backup bindings,
-Proxmox first, replaceability and portable service identity/data. The initial tenant's
-tenant implementation is not evidence that these are permanently approved.
+The historical provider strategy used inventory-based placement/DNS/storage/backup bindings,
+Proxmox first, replaceability and portable service identity/data. The initial tenant implementation is not evidence that these are permanently approved.
 Review alternative providers only against capability, security, licensing,
 operability and portability requirements.
 
