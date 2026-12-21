@@ -121,8 +121,9 @@ type rehearsal struct {
 	operations map[string]*operation
 }
 
-// portable is intentionally a synthetic household-only projection. The real
-// current archive has a different contract, called out in the evidence note.
+// portable is explicitly a historical household-only projection. A saved
+// record does not qualify the currently selected target. The real archive has
+// a different contract, called out in the evidence note.
 func (r *rehearsal) portable(id string) ([]byte, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -131,9 +132,38 @@ func (r *rehearsal) portable(id string) ([]byte, error) {
 		return nil, fmt.Errorf("the household is not ready for portable export")
 	}
 	return json.Marshal(struct {
-		Home      string `json:"home"`
-		Operation string `json:"operation"`
-	}{op.Intent.Home, op.Intent.Operation})
+		Home           string `json:"home"`
+		Operation      string `json:"operation"`
+		HistoricalOnly bool   `json:"historical_only"`
+	}{op.Intent.Home, op.Intent.Operation, true})
+}
+
+// currentStatus requires the reviewed selection and fresh provider readback;
+// the old journal entry alone cannot make a newly selected host ready.
+func (r *rehearsal) currentStatus(intent homeRequest) homeResult {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	op := r.operations[intent.Operation]
+	if op == nil || op.Intent != intent || intent.Compute != r.fabric.compute || intent.Storage != r.fabric.storage {
+		return homeResult{Status: "needs-review", Next: "Check the selected hosts and review this home again."}
+	}
+	if op.Phase != "ready" {
+		return homeResult{Status: "needs-attention", Next: "Check the recorded operation before continuing."}
+	}
+	for _, kind := range []string{"controller", "network", "allocation", "workload"} {
+		got, exists, err := r.fabric.observe(intent, kind)
+		if err != nil || !exists || got != r.fabric.expected(intent, kind) {
+			return homeResult{Status: "needs-attention", Next: "Check the selected host and resource ownership before continuing."}
+		}
+	}
+	return homeResult{Status: "ready"}
+}
+
+func nextFor(kind string) string {
+	if kind == "allocation" {
+		return "Check the separate storage host and allocation ownership, then retry from any device."
+	}
+	return "Check the selected compute host and resource ownership, then retry from any device."
 }
 
 func (r *rehearsal) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -185,12 +215,12 @@ func (r *rehearsal) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	for _, kind := range []string{"controller", "network", "allocation", "workload"} {
 		op.Phase = kind
 		if err := r.fabric.ensure(intent, kind); err != nil {
-			write(http.StatusServiceUnavailable, homeResult{Status: "needs-attention", Capacity: fmt.Sprintf("%d GB requested on separate storage", intent.SpaceGB), Next: "Check the operation and storage host, then retry from any device. No second allocation is needed."})
+			write(http.StatusServiceUnavailable, homeResult{Status: "needs-attention", Capacity: fmt.Sprintf("%d GB requested on separate storage", intent.SpaceGB), Next: nextFor(kind)})
 			return
 		}
 		observed, exists, err := r.fabric.observe(intent, kind)
 		if err != nil || !exists || observed != r.fabric.expected(intent, kind) {
-			write(http.StatusServiceUnavailable, homeResult{Status: "needs-attention", Next: "Check the created resource on its selected host, then retry. The home is not ready yet."})
+			write(http.StatusServiceUnavailable, homeResult{Status: "needs-attention", Next: nextFor(kind) + " The home is not ready yet."})
 			return
 		}
 	}
@@ -229,9 +259,16 @@ func TestCoreOnlyHomeCreationAndSecondClientRetry(t *testing.T) {
 	if code != http.StatusServiceUnavailable || first.Status != "needs-attention" || !strings.Contains(first.Next, "retry") {
 		t.Fatalf("lost reply falsely completed or lacked a next step: %d %+v", code, first)
 	}
+	allocation := resourceKey(intent.Home, "allocation")
+	if fabric.created[allocation] != 1 || fabric.resources[allocation] != fabric.expected(intent, "allocation") ||
+		fabric.spaceFreeGB != 600 || fabric.created[resourceKey(intent.Home, "workload")] != 0 {
+		t.Fatal("the interruption did not occur after one matching allocation and before workload creation")
+	}
 	secondClient := &http.Client{}
 	fabric.storageOnline = false
-	if code, halted := requestHome(t, secondClient, server.URL, intent); code != http.StatusServiceUnavailable || halted.Status == "ready" || fabric.created[resourceKey(intent.Home, "workload")] != 0 {
+	if code, halted := requestHome(t, secondClient, server.URL, intent); code != http.StatusServiceUnavailable || halted.Status == "ready" ||
+		fabric.created[allocation] != 1 || fabric.resources[allocation] != fabric.expected(intent, "allocation") ||
+		fabric.spaceFreeGB != 600 || fabric.created[resourceKey(intent.Home, "workload")] != 0 {
 		t.Fatalf("unavailable storage let a partial home advance: %d %+v", code, halted)
 	}
 	fabric.storageOnline = true
@@ -253,10 +290,13 @@ func TestCoreOnlyHomeCreationAndSecondClientRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fields map[string]any
-	if json.Unmarshal(portable, &fields) != nil || len(fields) != 2 ||
-		fields["home"] != intent.Home || fields["operation"] != intent.Operation ||
+	if json.Unmarshal(portable, &fields) != nil || len(fields) != 3 ||
+		fields["home"] != intent.Home || fields["operation"] != intent.Operation || fields["historical_only"] != true ||
 		strings.Contains(string(portable), fabric.hostGrant) || strings.Contains(string(portable), intent.Compute) {
 		t.Fatal("synthetic portable projection contained host authority or placement")
+	}
+	if current := coordinator.currentStatus(intent); current.Status != "ready" {
+		t.Fatal("current status did not confirm the unchanged, observed target", current)
 	}
 	t.Log("Synthetic trace: reviewed 2 CPUs, 4 GB memory and 500 GB separate storage; created controller, network and allocation; lost allocation reply; second client stopped while storage was offline, then read back one allocation and created one workload; confirmed 6 CPUs, 12 GB memory and 600 GB storage remain. No live provider was contacted.")
 }
@@ -264,7 +304,8 @@ func TestCoreOnlyHomeCreationAndSecondClientRetry(t *testing.T) {
 func TestCoreOnlyHomeStopsOnChangedTargetOrUnavailableStorage(t *testing.T) {
 	fabric := &fakePair{compute: "prepared-compute", storage: "separate-storage", storageOnline: true,
 		cpuFree: 8, memoryFreeGB: 16, spaceFreeGB: 900, resources: map[string]observedResource{}, created: map[string]int{}}
-	server := httptest.NewServer(&rehearsal{fabric: fabric, operations: map[string]*operation{}})
+	coordinator := &rehearsal{fabric: fabric, operations: map[string]*operation{}}
+	server := httptest.NewServer(coordinator)
 	defer server.Close()
 	intent := homeRequest{"create-home-2", "first-home", fabric.compute, fabric.storage, 2, 4, 250}
 	if code, _ := requestHome(t, server.Client(), server.URL, intent); code != http.StatusOK {
@@ -288,7 +329,19 @@ func TestCoreOnlyHomeStopsOnChangedTargetOrUnavailableStorage(t *testing.T) {
 	if code, result := requestHome(t, &http.Client{}, server.URL, changed); code != http.StatusConflict || !strings.Contains(result.Next, "fresh review") {
 		t.Fatalf("changed target reused an old result: %d %+v", code, result)
 	}
+	if current := coordinator.currentStatus(changed); current.Status == "ready" {
+		t.Fatal("historical completion qualified the newly selected target")
+	}
+	if current := coordinator.currentStatus(intent); current.Status == "ready" {
+		t.Fatal("old target was presented as current after selection changed")
+	}
+	if historical, err := coordinator.portable(intent.Operation); err != nil || !strings.Contains(string(historical), `"historical_only":true`) {
+		t.Fatal("prior operation history was lost during target correction", err)
+	}
 	fabric.storage = intent.Storage
+	if current := coordinator.currentStatus(intent); current.Status != "ready" {
+		t.Fatal("returning to the verified target lost its current readback", current)
+	}
 	fabric.storageOnline = false
 	if code, result := requestHome(t, &http.Client{}, server.URL, intent); code != http.StatusServiceUnavailable || result.Status == "ready" || !strings.Contains(result.Next, "storage host") {
 		t.Fatalf("unavailable store was reported ready: %d %+v", code, result)
@@ -309,8 +362,16 @@ func TestCoreOnlyHomeRejectsIncorrectReadback(t *testing.T) {
 	defer server.Close()
 	intent := homeRequest{"create-home-3", "first-home", fabric.compute, fabric.storage, 2, 4, 250}
 	code, result := requestHome(t, server.Client(), server.URL, intent)
-	if code != http.StatusServiceUnavailable || result.Status == "ready" || !strings.Contains(result.Next, "not ready yet") {
+	if code != http.StatusServiceUnavailable || result.Status == "ready" || !strings.Contains(result.Next, "compute host") {
 		t.Fatalf("wrong provider readback was treated as success: %d %+v", code, result)
+	}
+	before := map[string]int{}
+	for key, count := range fabric.created {
+		before[key] = count
+	}
+	code, result = requestHome(t, &http.Client{}, server.URL, intent)
+	if code != http.StatusServiceUnavailable || result.Status == "ready" || !strings.Contains(result.Next, "compute host") || !reflect.DeepEqual(fabric.created, before) {
+		t.Fatalf("wrong compute readback produced false retry guidance or duplicate work: %d %+v", code, result)
 	}
 	if fabric.created[resourceKey(intent.Home, "workload")] != 1 {
 		t.Fatal("the negative control did not create a workload to reject")
