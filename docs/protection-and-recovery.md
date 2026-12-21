@@ -61,6 +61,14 @@ Keep the backup connection and delegated credential, and the owner recovery
 password, in independently accessible protected storage. The receipt alone
 does not grant access to the backup repository.
 
+Each receipt identifies and verifies one saved backup. A backup service may
+list newer copies, but an older receipt cannot verify them. Keep the previous
+receipt until a new one has been saved safely. If the newest receipt is
+missing, preserve the backup history before attempting recovery; restoring
+an older verified copy can lose later settings, Photos and access changes.
+Review household access before reconnecting a recovered home. A successful
+archive check does not show that its applications or sign-in will work.
+
 ## Recover after an outage or loss
 
 - If ordinary sign-in is unavailable and the controller is reachable, use the previously verified independent recovery path.

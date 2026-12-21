@@ -759,6 +759,23 @@ limit, an existing destination and unsafe archive entries. Temporary lab state
 is removed by the test. Unset `OIKELA_TEST_POSTGRES` to run just the archive
 exercise with synthetic database payloads.
 
+### Original-receipt rehearsal (#56)
+
+With the pinned Kopia 0.23.1 executable in `OIKELA_TEST_KOPIA`, run
+`go test -count=1 -v ./internal/resident -run TestOriginalReceiptRecoveryWindow`.
+The synthetic core-only and Photos cases save only the first receipt, create
+two later points, discard the original client state and reconnect with a fresh
+client. A newer listed archive contains later settings and, in the Photos
+case, one small PNG. The first receipt verifies only its original point;
+missing and mismatched later points do not publish a recovery directory. A
+new capture from the recovered synthetic settings can be restored again.
+
+This measures an archive recovery window using one disposable repository.
+The fixture supplies separate connection material; it does not prove a
+household retained that material, that the newest listed point is authentic,
+that applications start, or that a replacement host works. Keep #56 and #70
+open for those conditions and independent access review.
+
 ### Remaining acceptance gates
 
 The drill qualifies archive retrieval and database replay after simulated source
