@@ -118,6 +118,10 @@ See [requirements](requirements.md) and [review questions](decisions/README.md#a
 for acceptance and decisions needed before expanding the profile.
 
 
+## Managed database placement
+
+Follow [the managed database decision](decisions/adr-managed-database-services.md) for the family profile. Keep database maintenance independent of optional app availability. The integration declares compatible placements and the platform verifies the selected one. [#53](https://github.com/baldbandit01/oikela/issues/53) is the first upgrade case. Existing alpha placement describes the baseline only.
+
 ## Core and optional application boundary
 
 The [accepted onboarding refinement decision](decisions/adr-onboarding-refinement.md)
