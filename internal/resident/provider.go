@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"oikela/internal/household"
 	"oikela/internal/proxmox"
 )
 
@@ -196,10 +197,14 @@ type providerControl struct {
 	ctx          context.Context
 	cancel       context.CancelFunc
 	jobs         sync.WaitGroup
-	// Synthetic operation boundaries are set only by same-package tests. Nil
-	// leaves every production step on the normal provider and guest path.
+	// Same-package tests replace external services while the normal provider
+	// orchestration and production guest calls remain on the exercised path.
 	syntheticHomeRun struct {
-		prepare, access, photos func(context.Context) error
+		resources      func(context.Context) error
+		identity       func(context.Context) error
+		registerPhotos func(context.Context, household.Clients) (household.Clients, error)
+		afterAccess    func(context.Context) error
+		afterPhotos    func(context.Context) error
 	}
 	// Synthetic tests replace only the external HTTPS readiness probe after
 	// the production guest connection has run.

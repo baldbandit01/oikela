@@ -155,7 +155,16 @@ case "$*" in
   *) kind=prepare ;;
 esac
 printf '%s\n' "$kind" >> "$OIKELA_TEST_PHOTOS_TRACE"
-cat >/dev/null
+if [ "$kind" = connect ]; then
+  packet=$(mktemp)
+  cat > "$packet"
+  if tar -xOf "$packet" connect.sh 2>/dev/null | grep -Fq "OIKELA_PORTAL='true'"; then
+    printf 'portal=true\n' >> "$OIKELA_TEST_PHOTOS_TRACE"
+  fi
+  rm -f "$packet"
+else
+  cat >/dev/null
+fi
 if [ -f "$OIKELA_TEST_PHOTOS_FAULT" ]; then
   if [ "$(cat "$OIKELA_TEST_PHOTOS_FAULT")" = route ]; then
     printf 'OIKELA_PHOTOS_ROUTE_READ_ERROR\n' >&2
@@ -227,21 +236,10 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 				p.credentials.GuestKey = []byte("synthetic-guest-key")
 				p.syntheticPhotosTLS = func(context.Context) error { return nil }
 				if phase.action == "retry" {
-					p.syntheticHomeRun.prepare = func(ctx context.Context) error {
-						return p.preparePhotos(ctx, p.state.Job.Review.Plan, p.state.Job.HostKey)
-					}
+					p.syntheticHomeRun.resources = func(context.Context) error { return nil }
+					p.syntheticHomeRun.identity = func(context.Context) error { return nil }
 				} else {
-					p.syntheticHomeRun.access = func(ctx context.Context) error {
-						var identity householdIdentity
-						var cert household.Certificate
-						if err := readPrivateJSON(p.dir, householdIdentityFile, &identity); err != nil {
-							return err
-						}
-						if err := readPrivateJSON(p.dir, householdCertificateFile, &cert); err != nil {
-							return err
-						}
-						return p.installPhotosAccess(ctx, *p.state.Job, p.state.HomePreparation.Plan.Home, identity, cert, false)
-					}
+					p.syntheticHomeRun.afterAccess = func(context.Context) error { return nil }
 				}
 			}
 			form := url.Values{"action": {phase.action}, "csrf": {"fixture-csrf"}, "digest": {plan.digest()}}
@@ -341,20 +339,10 @@ func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 	setGuest := func(p *providerControl) {
 		p.credentials.GuestKey = []byte("synthetic-guest-key")
 		p.syntheticPhotosTLS = func(context.Context) error { return nil }
-		p.syntheticHomeRun.photos = func(ctx context.Context) error {
-			var identity householdIdentity
-			var cert household.Certificate
-			if err := readPrivateJSON(p.dir, householdIdentityFile, &identity); err != nil {
-				return err
-			}
-			if err := readPrivateJSON(p.dir, householdCertificateFile, &cert); err != nil {
-				return err
-			}
-			if err := p.preparePhotos(ctx, p.state.Job.Review.Plan, p.state.Job.HostKey); err != nil {
-				return err
-			}
-			return p.installPhotosAccess(ctx, *p.state.Job, p.state.HomePreparation.Plan.Home, identity, cert, false)
+		p.syntheticHomeRun.registerPhotos = func(_ context.Context, clients household.Clients) (household.Clients, error) {
+			return clients, nil
 		}
+		p.syntheticHomeRun.afterPhotos = func(context.Context) error { return nil }
 	}
 	setGuest(p)
 	if err := p.startHouseholdPhotos(review, "synthetic-owner-token", link); err != nil {
@@ -429,6 +417,7 @@ func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 	p.jobs.Wait()
 	assertPhotosGuestTrace(t, trace, "prepare", 3)
 	assertPhotosGuestTrace(t, trace, "connect", 1)
+	assertPhotosGuestTrace(t, trace, "portal=true", 1)
 	if !p.state.HomePreparation.complete() || p.state.HomePreparation.Receipt != coreReceipt ||
 		p.state.HomePhotos.Status != "waiting" || p.state.HomePhotos.Phase != "owner" ||
 		p.state.HomePhotos.Detail == errPhotosRoutesUnreadable.Error() {

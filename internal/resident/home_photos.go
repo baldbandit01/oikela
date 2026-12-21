@@ -74,12 +74,7 @@ func (p *providerControl) startHouseholdPhotos(review, token string, link identi
 		defer p.jobs.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, 30*time.Minute)
 		defer cancel()
-		var err error
-		if p.syntheticHomeRun.photos != nil {
-			err = p.syntheticHomeRun.photos(ctx)
-		} else {
-			err = p.installOptionalPhotos(ctx, job, details, identity, token)
-		}
+		err := p.installOptionalPhotos(ctx, job, details, identity, token)
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.finishOptionalPhotos(op, err)
@@ -104,19 +99,26 @@ func (p *providerControl) installOptionalPhotos(ctx context.Context, job provide
 	if err := readPrivateJSON(p.dir, householdCertificateFile, &certificate); err != nil || certificate.Domain != home.Domain {
 		return fmt.Errorf("Photos needs verified HTTPS for its application address")
 	}
-	client, err := household.IdentityClient(certificate, identity.Address)
-	if err != nil {
-		return err
-	}
-	registry := household.Registry{Client: client, Issuer: "https://auth." + home.Domain, Token: token}
-	clients, err := registry.RegisterPhotos(ctx, job.Review.Plan.OperationID, home.Domain, identity.Clients, func(clients household.Clients) error {
-		identity.Clients = clients
-		data, err := json.Marshal(identity)
+	var clients household.Clients
+	var err error
+	if p.syntheticHomeRun.registerPhotos != nil {
+		clients, err = p.syntheticHomeRun.registerPhotos(ctx, identity.Clients)
+	} else {
+		var client *http.Client
+		client, err = household.IdentityClient(certificate, identity.Address)
 		if err != nil {
 			return err
 		}
-		return atomicWrite(filepath.Join(p.dir, householdIdentityFile), data)
-	})
+		registry := household.Registry{Client: client, Issuer: "https://auth." + home.Domain, Token: token}
+		clients, err = registry.RegisterPhotos(ctx, job.Review.Plan.OperationID, home.Domain, identity.Clients, func(clients household.Clients) error {
+			identity.Clients = clients
+			data, err := json.Marshal(identity)
+			if err != nil {
+				return err
+			}
+			return atomicWrite(filepath.Join(p.dir, householdIdentityFile), data)
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("the household owner authorization could not register the Photos sign-in client: %w", err)
 	}
@@ -135,6 +137,9 @@ func (p *providerControl) installOptionalPhotos(ctx context.Context, job provide
 	}
 	if err := p.installPhotosAccess(ctx, job, home, identity, certificate, true); err != nil {
 		return err
+	}
+	if p.syntheticHomeRun.afterPhotos != nil {
+		return p.syntheticHomeRun.afterPhotos(ctx)
 	}
 	var binding dnsprovider.Binding
 	if err := readPrivateJSON(p.dir, dnsCredentialsFile, &binding); err != nil || binding.Zone != home.Domain+"." {

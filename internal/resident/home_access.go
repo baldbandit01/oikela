@@ -52,12 +52,7 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 		defer p.jobs.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, 20*time.Minute)
 		defer cancel()
-		var err error
-		if p.syntheticHomeRun.access != nil {
-			err = p.syntheticHomeRun.access(ctx)
-		} else {
-			err = p.prepareHomeAccess(ctx, job, home, coreOnly)
-		}
+		err := p.prepareHomeAccess(ctx, job, home, coreOnly)
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.finishHomeAccess(op, coreOnly, err)
@@ -127,6 +122,9 @@ func (p *providerControl) prepareHomeAccess(ctx context.Context, job providerJob
 	}
 	if err := p.installPhotosAccess(ctx, job, home, identity, cert, portal); err != nil {
 		return err
+	}
+	if p.syntheticHomeRun.afterAccess != nil {
+		return p.syntheticHomeRun.afterAccess(ctx)
 	}
 	var dns dnsprovider.Binding
 	if err := readPrivateJSON(p.dir, dnsCredentialsFile, &dns); err != nil || dns.Zone != home.Domain+"." {

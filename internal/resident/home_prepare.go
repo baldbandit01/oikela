@@ -122,36 +122,40 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 		ctx, cancel := context.WithTimeout(p.ctx, 30*time.Minute)
 		defer cancel()
 		var err error
-		if p.syntheticHomeRun.prepare != nil {
-			err = p.syntheticHomeRun.prepare(ctx)
+		if p.syntheticHomeRun.resources != nil {
+			err = p.syntheticHomeRun.resources(ctx)
 		} else {
 			_, client, prepareErr := p.credentials.clients(ctx)
 			err = prepareErr
 			if err == nil {
 				err = client.PrepareHomeResources(ctx, workload.Plan, workload.Digest)
 			}
-			if err == nil {
-				err = p.verifyGuest(ctx, workload.Plan, hostKey)
-			}
-			if err == nil && !plan.CoreOnly && (startingPhase == "resources" || startingPhase == "applications") {
-				p.mu.Lock()
-				operation.Phase, operation.Detail, operation.Updated = "applications", "Installing the reviewed Photos application.", time.Now().UTC()
-				err = p.save()
-				p.mu.Unlock()
-			}
-			if err == nil && !plan.CoreOnly && (startingPhase == "resources" || startingPhase == "applications") {
-				err = p.preparePhotos(ctx, workload.Plan, hostKey)
-			}
-			if err == nil && plan.CoreOnly {
-				err = p.prepareCoreRuntime(ctx, workload.Plan, hostKey)
-			}
-			if err == nil {
-				p.mu.Lock()
-				operation.Phase, operation.Detail, operation.Updated = "identity", "Preparing household sign-in and its private address.", time.Now().UTC()
-				err = p.save()
-				p.mu.Unlock()
-			}
-			if err == nil {
+		}
+		if err == nil {
+			err = p.verifyGuest(ctx, workload.Plan, hostKey)
+		}
+		if err == nil && !plan.CoreOnly && (startingPhase == "resources" || startingPhase == "applications") {
+			p.mu.Lock()
+			operation.Phase, operation.Detail, operation.Updated = "applications", "Installing the reviewed Photos application.", time.Now().UTC()
+			err = p.save()
+			p.mu.Unlock()
+		}
+		if err == nil && !plan.CoreOnly && (startingPhase == "resources" || startingPhase == "applications") {
+			err = p.preparePhotos(ctx, workload.Plan, hostKey)
+		}
+		if err == nil && plan.CoreOnly {
+			err = p.prepareCoreRuntime(ctx, workload.Plan, hostKey)
+		}
+		if err == nil {
+			p.mu.Lock()
+			operation.Phase, operation.Detail, operation.Updated = "identity", "Preparing household sign-in and its private address.", time.Now().UTC()
+			err = p.save()
+			p.mu.Unlock()
+		}
+		if err == nil {
+			if p.syntheticHomeRun.identity != nil {
+				err = p.syntheticHomeRun.identity(ctx)
+			} else {
 				err = p.prepareHomeIdentity(ctx, workload.Plan, hostKey, plan.Home, plan.CoreOnly)
 			}
 		}
