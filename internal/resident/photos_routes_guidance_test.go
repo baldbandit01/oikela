@@ -86,7 +86,7 @@ func TestPhotosRouteReadFailureHasVisibleRecoveryStep(t *testing.T) {
 		Header                      homeHeader
 		Operation                   *homePhotosOperation
 		CSRF, Review, URL, Error    string
-		OwnerSession, ReviewExpired bool
+		OwnerSession, ReviewExpired, SaveFailed bool
 		RouteIssue                  bool
 	}{Header: homeHeader{Name: plan.Home.Name}, Operation: &homePhotosOperation{Status: "interrupted", Phase: "install", Detail: errPhotosRoutesUnreadable.Error()}, OwnerSession: true, RouteIssue: true}
 	var page bytes.Buffer

@@ -89,10 +89,7 @@ func ServePortal(ctx context.Context, configPath string) error {
 	}
 	p := &portal{config: cfg, client: client, flows: map[string]portalFlow{}, sessions: map[string]time.Time{}, assets: http.StripPrefix("/brand/", http.FileServerFS(assets))}
 	p.photosReady = func() bool {
-		base := filepath.Dir(configPath)
-		operation, operationErr := os.ReadFile(filepath.Join(base, "operation"))
-		marker, markerErr := os.ReadFile(filepath.Join(base, "photos-ready"))
-		return operationErr == nil && markerErr == nil && len(operation) == 25 && subtle.ConstantTimeCompare(operation, marker) == 1
+		return portalPhotosReady(filepath.Dir(configPath))
 	}
 	p.relayDevice = func(peer netip.Addr) bool {
 		values, err := os.ReadFile(filepath.Join(filepath.Dir(configPath), "relay-devices"))
@@ -126,6 +123,12 @@ func ServePortal(ctx context.Context, configPath string) error {
 		return err
 	}
 	return nil
+}
+
+func portalPhotosReady(base string) bool {
+	operation, operationErr := os.ReadFile(filepath.Join(base, "operation"))
+	marker, markerErr := os.ReadFile(filepath.Join(base, "photos-ready"))
+	return operationErr == nil && markerErr == nil && len(operation) == 25 && subtle.ConstantTimeCompare(operation, marker) == 1
 }
 
 func portalSecret() (string, error) {

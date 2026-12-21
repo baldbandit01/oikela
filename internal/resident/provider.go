@@ -203,6 +203,7 @@ type providerControl struct {
 		resources      func(context.Context) error
 		identity       func(context.Context) error
 		registerPhotos func(context.Context, household.Clients) (household.Clients, error)
+		pinPhotos      func(context.Context) error
 		afterAccess    func(context.Context) error
 		afterPhotos    func(context.Context) error
 	}
