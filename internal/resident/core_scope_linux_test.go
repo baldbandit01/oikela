@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,5 +75,35 @@ func TestCoreStreamStopsBeforePhotosEntry(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCoreStreamStopsAfterValidPrefix(t *testing.T) {
+	const id = "abcdef0123456789abcdef01"
+	var raw, out bytes.Buffer
+	src := tar.NewWriter(&raw)
+	if err := writeCaptureEntry(src, "identity/.env", []byte("valid core entry")); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.WriteHeader(&tar.Header{Name: "library", Typeflag: tar.TypeDir, Mode: 0700}); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dst := tar.NewWriter(&out)
+	if err := appendGuestCapture(dst, bytes.NewReader(raw.Bytes()), id, coreOnlyArchive); !errors.Is(err, errInvalidHouseholdArchive) {
+		t.Fatalf("reserved directory did not stop stream: %v", err)
+	}
+	if err := dst.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reader := tar.NewReader(bytes.NewReader(out.Bytes()))
+	entry, err := reader.Next()
+	if err != nil || entry.Name != "guest/identity/.env" {
+		t.Fatalf("valid prefix missing: %v", err)
+	}
+	if _, err := reader.Next(); err != io.EOF {
+		t.Fatalf("unexpected entry after valid prefix: %v", err)
 	}
 }

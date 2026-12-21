@@ -4,7 +4,7 @@
 
 ### For households
 
-- A backup marked core-only now rejects reserved Photos files during capture and before recovery publication, so it cannot silently include Photos settings.
+- A backup marked core-only now rejects files reserved for Photos during capture and before recovery publication, so it cannot silently include Photos settings.
 - If a connected backup drive fills up, Household protection explains how
   to retry. You can still download the previous recovery receipt. Oikela
   checks for an existing copy before starting another backup.
