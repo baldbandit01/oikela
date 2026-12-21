@@ -705,7 +705,7 @@
           </form>
         {{end}}
       {{end}}{{end}}
-      {{if and .Protection.IncludesPhotos .PhotosUnavailable}}<p role="status">Your last verified backup is still available. Another backup that includes Photos can start after Photos is available again.</p>{{end}}
+      {{if and .Protection.IncludesPhotos .PhotosUnavailable}}<p role="status">Your last verified recovery receipt is still available. Another backup that includes Photos can start after Photos is available again.</p>{{end}}
       <p>Most recent verified backup</p>
       <p><strong>{{.Protection.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
       <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div>{{if not .SaveFailed}}<div><span>Next scheduled attempt</span><span>{{.Next}}</span></div>{{end}}</div>
