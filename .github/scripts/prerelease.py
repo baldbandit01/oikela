@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -66,6 +67,13 @@ def guard():
 # Run 49091191617 lost main after uploading. Reserve its number permanently,
 # even for read-only planning tokens that cannot see unpublished releases.
 RESERVED = "v0.4.0-alpha.3"
+INTERRUPTED = "v0.4.0-alpha.13"
+RESERVATIONS = {
+    RESERVED: (480250566, "c4d99a41b24275d1fa109405b5ce77ac5a8261c0",
+               "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273"),
+    INTERRUPTED: (490583773, "2b4076cef4d2050b68a72764d00ca428381191b0",
+                  "f43d3445a5e3bae8f7b1790f931382a40dfdacb5c9e8a0ef84f3daf73579c742"),
+}
 
 
 def draft_fingerprint(release):
@@ -73,28 +81,102 @@ def draft_fingerprint(release):
     return hashlib.sha256(json.dumps([release["body"], assets]).encode()).hexdigest()
 
 
-def allocate(tags, releases):
-    names = set(tags) | {r["tag_name"] for r in releases}
+# A protected publisher can attest only to the exact interrupted draft it checked.
+# The next immutable release carries that pin beyond Actions artifact retention.
+RECEIPT = re.compile(r"oikela-interrupted-(v0\.4\.0-alpha\.[1-9][0-9]{0,8})-([0-9a-f]{64})")
+
+
+def snapshot(r):
+    return hashlib.sha256(json.dumps([
+        r["id"], r["name"], r["tag_name"], r["target_commitish"], r["author"]["id"],
+        r["draft"], r["prerelease"], draft_fingerprint(r),
+    ]).encode()).hexdigest()
+
+
+def record_interruption(release):
+    require(release["author"]["id"] == 371574101 and release["target_commitish"] == SHA
+            and release["draft"] and release["prerelease"], "Unrecognized publisher draft")
+    name = f'oikela-interrupted-{release["tag_name"]}-{snapshot(release)}'
+    require(RECEIPT.fullmatch(name), "Invalid interruption receipt")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print("receipt="+name, file=out)
+
+
+def interrupted(last, releases, tags, publisher):
+    pins = {}
+    for r in releases:
+        if not (r.get("immutable") and not r["draft"] and PATTERN.fullmatch(r["tag_name"])):
+            continue
+        for line in (r.get("body") or "").splitlines():
+            if not (line.startswith("<!-- ") and line.endswith(" -->")):
+                continue
+            match = RECEIPT.fullmatch(line.removeprefix("<!-- ").removesuffix(" -->"))
+            if match:
+                require(match[1] not in pins and int(PATTERN.fullmatch(match[1])[1]) <
+                        int(PATTERN.fullmatch(r["tag_name"])[1]), "Invalid saved reservation")
+                pins[match[1]] = match[2]
+
+    pending = {}
+    targets = {}
+    # Limit discovery to recent artifacts. Missing evidence cannot excuse a visible draft.
+    if last:
+        floor = int(PATTERN.fullmatch(last["tag_name"])[1])
+        for a in api("actions/artifacts?per_page=100")["artifacts"]:
+            match = RECEIPT.fullmatch(a["name"])
+            if not match or a["expired"] or int(PATTERN.fullmatch(match[1])[1]) <= floor:
+                continue
+            source = a["workflow_run"]
+            if not source or source["head_branch"] != "main" or source["head_repository_id"] != REPO_ID:
+                continue
+            run = api(f'actions/runs/{int(source["id"])}')
+            if (run["head_sha"] == SHA or run["head_sha"] != source["head_sha"]
+                    or run["path"] != ".github/workflows/candidate.yml"
+                    or run["event"] not in ("push", "schedule", "workflow_dispatch")
+                    or run["conclusion"] != "failure" or run["head_branch"] != "main"):
+                continue
+            jobs = api(f'actions/runs/{run["id"]}/jobs')["jobs"]
+            if not any(j["name"] == "publish" and j["conclusion"] == "failure"
+                       and any(s["name"] == "Save interrupted upload receipt" and s["conclusion"] == "success"
+                               for s in j["steps"]) for j in jobs):
+                continue
+            require(match[1] not in pending or pending[match[1]] == match[2], "Conflicting receipts")
+            pending[match[1]] = match[2]
+            targets[match[1]] = run["head_sha"]
+
+    for name, fingerprint in (pins | pending).items():
+        rows = [r for r in releases if r["tag_name"] == name]
+        require(name not in tags and name not in RESERVATIONS and len(rows) <= 1, "Reservation collision")
+        if rows or publisher:
+            require(rows and rows[0]["draft"] and rows[0]["prerelease"]
+                    and rows[0]["target_commitish"] != SHA and snapshot(rows[0]) == fingerprint
+                    and (name not in targets or rows[0]["target_commitish"] == targets[name]),
+                    "Interrupted draft missing or changed")
+    return pins | pending, sorted(f"<!-- oikela-interrupted-{k}-{v} -->" for k, v in pending.items())
+
+
+def allocate(tags, releases, automatic=()):
+    releases = [r for r in releases if r["tag_name"] not in automatic]
+    names = set(tags) | set(automatic) | {r["tag_name"] for r in releases}
     require(not any(re.fullmatch(r"v0\.4\.0(?:-(beta|rc)\.[0-9]+)?", n) for n in names),
             "Alpha line closed")
     numbers = [int(m[1]) for name in names if (m := PATTERN.fullmatch(name))]
     number = max(numbers, default=0)
     drafts = [r for r in releases if PATTERN.fullmatch(r["tag_name"]) and r["draft"]]
-    reserved = [r for r in releases if r["tag_name"] == RESERVED]
-    require(RESERVED not in tags and len(reserved) <= 1, "Reserved draft collision")
-    if reserved:
-        old = reserved[0]
-        require(old["draft"] and old["prerelease"] and old["id"] == 480250566
-                and old["target_commitish"] == "c4d99a41b24275d1fa109405b5ce77ac5a8261c0"
-                and draft_fingerprint(old) == "72bd839d8e21f30d17d638630b08310e2250436e88f83647846833a8c439d273",
-                "Interrupted alpha.3 changed. Inspect before continuing")
-        drafts.remove(old)
+    for name, (rid, commit, fingerprint) in RESERVATIONS.items():
+        reserved = [r for r in releases if r["tag_name"] == name]
+        require(name not in tags and len(reserved) <= 1, "Reserved draft collision")
+        if reserved:
+            old = reserved[0]
+            require(old["draft"] and old["prerelease"] and old["id"] == rid
+                    and old["target_commitish"] == commit and draft_fingerprint(old) == fingerprint,
+                    f"Interrupted {name} changed. Inspect before continuing")
+            drafts.remove(old)
     if drafts:
         require(len(drafts) == 1 and drafts[0]["target_commitish"] == SHA and
                 drafts[0]["tag_name"] == f"v{TRAIN}.{number}" and drafts[0]["tag_name"] not in tags,
                 "Unresolved draft. Inspect before continuing")
         return drafts[0]["tag_name"]
-    if number == 2:
+    while f"v{TRAIN}.{number+1}" in RESERVATIONS:
         number += 1
     require(number < 999999999, "Alpha number exhausted")
     return f"v{TRAIN}.{number+1}"
@@ -148,13 +230,16 @@ def verified(release):
         page += 1
 
 
-def decision():
+def decision(receipts=None):
     guard()
     releases = list(pages("releases"))
     tags = {t["name"] for t in pages("tags")}
-    tag = allocate(tags, releases)
     published = [r for r in releases if not r["draft"] and PATTERN.fullmatch(r["tag_name"])]
     last = max(published, key=lambda r: int(PATTERN.fullmatch(r["tag_name"])[1]), default=None)
+    automatic, pending = interrupted(last, releases, tags, receipts is not None)
+    if receipts is not None:
+        receipts.extend(pending)
+    tag = allocate(tags, releases, automatic)
     if not last:
         last = next(r for r in releases if r["tag_name"] == "v0.3.0-rc.1")
     base = last["target_commitish"]
@@ -170,7 +255,10 @@ def decision():
         # Only this push can make a change urgent. The nightly comparison stays cumulative.
         recent = set(changes(os.environ["BEFORE"]))
         paths = [path for path in paths if path in recent]
-    if eligible(paths, event):
+    # The recovery PR changes the shipped release guide. Catch up the pending
+    # alpha.12 delta on that push without accelerating later docs-only pushes.
+    recovery = event == "push" and tag == "v0.4.0-alpha.14" and "docs/releases.md" in paths
+    if recovery or eligible(paths, event):
         return "build", tag[1:], base
     if event == "push":
         return "test", TRAIN+".1", ""
@@ -251,6 +339,31 @@ def notes(version):
     return template.replace("@VERSION@", version).replace("@CHANGES@", "\n".join(current))
 
 
+class TransientUpload(Exception):
+    pass
+
+
+def upload_missing(rid, path, checked, hashes, tag):
+    # An interrupted POST may have succeeded. Inspect before sending any more bytes.
+    for attempt in range(3):
+        try:
+            upload(rid, path)
+            return
+        except (ConnectionError, TimeoutError, http.client.IncompleteRead, TransientUpload):
+            time.sleep(2 ** attempt)
+            release = checked()
+            require(release["draft"], "Draft changed during upload")
+            seen = validate_assets(release, hashes, partial=True)
+            if path.name in seen:
+                return
+            if attempt == 2 or api("git/ref/heads/main")["object"]["sha"] != SHA:
+                record_interruption(release)
+                raise SystemExit("Upload interrupted. Attempts exhausted or main moved") from None
+            guard()
+            require(not any(r["ref"] == "refs/tags/"+tag for r in api("git/matching-refs/tags/"+tag)),
+                    "Tag collision")
+
+
 def upload(rid, path):
     # Fixed HTTPS host. Do not follow upload redirects or log request headers.
     conn = http.client.HTTPSConnection("uploads.github.com", timeout=240)
@@ -259,6 +372,8 @@ def upload(rid, path):
                      path.read_bytes(), {"Authorization": "Bearer "+os.environ["GH_TOKEN"],
                                          "Content-Type": "application/octet-stream"})
         response = conn.getresponse()
+        if response.status in (408, 500, 502, 503, 504):
+            raise TransientUpload()
         require(response.status == 201, f"Upload {path.name} returned {response.status}. Inspect draft")
     finally:
         conn.close()
@@ -277,7 +392,8 @@ def validate_assets(release, hashes, partial=False):
 
 def publish(kit, version, expected):
     base = os.getenv("NOTES_BASE")
-    require(base and decision() == ("build", version, base), "Plan changed since qualification")
+    receipts = []
+    require(base and decision(receipts) == ("build", version, base), "Plan changed since qualification")
     tag = "v"+version
     hashes = inspect(kit, version, SHA)
     require(hashes["SHA256SUMS"] == expected, "Artifact changed since qualification")
@@ -290,6 +406,8 @@ def publish(kit, version, expected):
         owner = marker[1]
     body = (f"<!-- oikela-run {owner} -->\n{notes(version)}\n\nCommit `{SHA}`\n\n"
             f"SHA256SUMS `{expected}`\n\n[Delivery checks](https://github.com/{REPO}/actions/runs/{owner}) · [Installation](https://github.com/{REPO}/blob/{SHA}/docs/prerelease.md)")
+    if receipts:
+        body += "\n\n" + "\n".join(receipts)
     ref = [r for r in api("git/matching-refs/tags/"+tag) if r["ref"] == "refs/tags/"+tag]
     if not releases:
         require(not ref, "Existing tag. Never reuse it")
@@ -311,11 +429,15 @@ def publish(kit, version, expected):
         seen = validate_assets(release, hashes, partial=True)
         for name in sorted(hashes.keys()-seen):
             require(public_alpha(), "Public alpha disabled or repository changed")
-            upload(release["id"], kit/name)
+            upload_missing(release["id"], kit/name, checked, hashes, tag)
         release = checked()
         require(release["draft"], "Draft changed")
         validate_assets(release, hashes)
-        require(decision() == ("build", version, base), "Allocation changed")
+        if api("git/ref/heads/main")["object"]["sha"] != SHA:
+            record_interruption(release)
+            raise SystemExit("Main advanced during publication")
+        current = []
+        require(decision(current) == ("build", version, base) and current == receipts, "Allocation changed")
         require(not any(r["ref"] == "refs/tags/"+tag for r in api("git/matching-refs/tags/"+tag)),
                 "Tag collision")
         # GitHub creates the permanent tag at the exact commit on publication.
