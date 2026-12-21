@@ -650,6 +650,8 @@ new content. See the [owner-stop decision](decisions/adr-photos-owner-stop.md).
 
 If Photos stays off after a backup, reload **Household protection**. If
 you want to restart it, choose **Confirm stop** and then **Start Photos**.
+The page retains the last verified receipt but withholds another combined
+backup request while Photos is unavailable or its state is unconfirmed.
 Confirmation keeps Photos off for everyone until you start it. It requires
 an idle backup and an already stopped service. If the service has recovered
 or someone else has requested a stop, reload to see its current state.

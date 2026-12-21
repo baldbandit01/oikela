@@ -36,6 +36,13 @@ These local checks cannot authenticate an external mount, detect a swap
 that predates the check or prevent every concurrent change. Keep the last
 verified point until storage and a new backup have been checked.
 
+If Photos is off, paused or its status cannot be confirmed, the owner’s
+**Household protection** page still shows the last verified backup and lets you download its
+receipt. It waits to offer another backup that includes Photos until Photos
+is available again. Follow the on-page service guidance, open a photo after
+restarting, and request a new backup. The older receipt does not cover changes
+made after that backup.
+
 After the first successful backup and restore check, open **Household
 protection** from the household or **Manage Home**. Check **Most recent
 verified backup** and **Next automatic backup**. Select **Back up now** to
