@@ -29,13 +29,13 @@ func TestManagedTrialReviewDisclosureOnBothScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, page := range map[string]string{"guided": guided.Body.String(), "technical": technical.String()} {
-		for _, want := range []string{"home-01", "dedicated network", "expires", "removes", "Setup files can remain"} {
+		for _, want := range []string{"home-01", "dedicated network", "expires", "removes", "lose access", "data stored only there may be lost", "Setup files can remain"} {
 			if !strings.Contains(page, want) {
 				t.Errorf("%s review omitted %q", name, want)
 			}
 		}
 	}
-	for _, want := range []string{"lose access", "data stored only there may be lost", "Approve network trial and create VM"} {
+	for _, want := range []string{"Approve network trial and create VM"} {
 		if !strings.Contains(technical.String(), want) {
 			t.Errorf("technical trial review omitted %q", want)
 		}
