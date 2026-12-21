@@ -6,7 +6,7 @@ import unittest
 
 from engineering.evidence import canonical, event
 from engineering.public_evidence import REPOSITORY, REPOSITORY_ID, project
-from engineering.public_store import (HISTORICAL, MARKER_FILE, PUBLIC_FILE,
+from engineering.public_store import (HISTORICAL, MARKER, MARKER_FILE, PUBLIC_FILE,
                                       PublicAPI, append, read)
 from engineering.retained_store import APIError
 
@@ -22,6 +22,12 @@ def source(pr=170):
                 details={"raw": "private-secret-marker"})
     row["source"] = {"kind": "github_rest", "id": row["event_id"], "verified": True}
     return row
+
+
+def replace_blob(api, item, raw):
+    sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    api.blobs[sha] = {"size": len(raw), "encoding": "base64", "content": base64.b64encode(raw).decode()}
+    item["sha"] = sha
 
 
 class MemoryPublic(PublicAPI):
@@ -148,10 +154,37 @@ class PublicStoreTests(unittest.TestCase):
         tree.pop()
         payload = next(item for item in tree if item["path"] == PUBLIC_FILE)
         raw = b'{"schema_version":1,"schema_version":1}\n'
-        sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
-        api.blobs[sha] = {"size": len(raw), "encoding": "base64", "content": base64.b64encode(raw).decode()}
-        payload["sha"] = sha
+        replace_blob(api, payload, raw)
         with self.assertRaises(ValueError): read(api)
+
+    def test_invalid_stored_reference_and_boolean_marker_stop_before_writes(self):
+        api = MemoryPublic()
+        head = append(api, [source()])
+        tree = api.trees[api.commits[head]["tree"]["sha"]]["tree"]
+        payload = next(item for item in tree if item["path"] == PUBLIC_FILE)
+        marker = next(item for item in tree if item["path"] == MARKER_FILE)
+        original_payload = payload["sha"]
+        record = read(api)[2][0]
+        writes = api.writes
+        for bad in (dict(record, pr=None), dict(record, pr=69),
+                    dict(record, revision="b" * 40)):
+            replace_blob(api, payload, (canonical(bad) + "\n").encode())
+            with self.assertRaises(ValueError): append(api, [source(171)])
+            self.assertEqual((api.head, api.writes), (head, writes))
+        payload["sha"] = original_payload
+        wrong_type = dict(MARKER, schema_version=True)
+        replace_blob(api, marker, (canonical(wrong_type) + "\n").encode())
+        with self.assertRaises(ValueError): append(api, [source(171)])
+        self.assertEqual((api.head, api.writes), (head, writes))
+
+    def test_final_ambiguous_update_is_reconciled_without_extra_write(self):
+        api = MemoryPublic()
+        api.reject_updates = 3
+        api.fail_after_update = True
+        head = append(api, [source()])
+        self.assertEqual(read(api)[0], head)
+        self.assertEqual(read(api)[2], project([source()], api))
+        self.assertEqual(api.head, head)
 
     def test_interrupted_update_keeps_prior_ref_and_no_partial_batch(self):
         api = MemoryPublic()

@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from .evidence import canonical
-from .public_evidence import DATA_REF, REPOSITORY, REPOSITORY_ID, project, repository_guard, validate_record
+from .public_evidence import DATA_REF, REPOSITORY, REPOSITORY_ID, number, project, repository_guard, validate_record
 from .retained_store import API as GitAPI, APIError, blob
 
 PUBLIC_FILE = "public-v1.jsonl"
@@ -39,15 +39,39 @@ def unique_object(pairs):
     return result
 
 
-def records_from_bytes(raw):
+def validate_stored(record, api, verified):
+    validate_record(record)
+    kind = record["event"]
+    issue, pr, revision = record["issue"], record["pr"], record["revision"]
+    if ((kind in {"intake", "issue_closed"} and (issue is None or pr is not None)) or
+            (kind in {"pr_opened", "merged", "check"} and pr is None) or
+            (kind == "inventory" and (issue is not None or pr is not None)) or
+            (kind == "gap" and issue is None and pr is None and record["result"] != "unknown") or
+            (kind == "check" and record["result"] not in {"success", "failure", "incomplete", "unknown"}) or
+            (kind == "gap" and record["result"] != "unknown") or
+            (kind not in {"check", "gap"} and record["result"] != "observed")):
+        raise ValueError("public record shape or result mismatch")
+    for ref_kind, value in (("issue", issue), ("pr", pr)):
+        if value is not None and (ref_kind, value) not in verified:
+            number(REPOSITORY + "#" + str(value), ref_kind, api)
+            verified.add((ref_kind, value))
+    if revision is not None and ("revision", revision) not in verified:
+        commit = api.get("commits/" + revision)
+        if commit.get("sha") != revision:
+            raise ValueError("public revision identity mismatch")
+        verified.add(("revision", revision))
+
+
+def records_from_bytes(raw, api):
     if len(raw) > LIMIT:
         raise ValueError("public evidence exceeds reviewed size")
     rows = []
+    verified = set()
     for line in raw.decode("utf-8").splitlines():
         if not line:
             continue
         record = json.loads(line, object_pairs_hook=unique_object)
-        validate_record(record)
+        validate_stored(record, api, verified)
         if canonical(record) != line:
             raise ValueError("noncanonical public record")
         rows.append(record)
@@ -76,9 +100,12 @@ def read(api):
         raise ValueError("incomplete public data pair")
     if PUBLIC_FILE not in files:
         return head, tree_sha, []
-    if json.loads(blob(api, files[MARKER_FILE]["sha"]), object_pairs_hook=unique_object) != MARKER:
+    marker = json.loads(blob(api, files[MARKER_FILE]["sha"]), object_pairs_hook=unique_object)
+    if (type(marker) is not dict or set(marker) != set(MARKER) or
+            type(marker["schema_version"]) is not int or
+            type(marker["repository_id"]) is not int or marker != MARKER):
         raise ValueError("public data marker mismatch")
-    return head, tree_sha, records_from_bytes(blob(api, files[PUBLIC_FILE]["sha"]))
+    return head, tree_sha, records_from_bytes(blob(api, files[PUBLIC_FILE]["sha"]), api)
 
 
 def merge(remote, proposed):
@@ -117,6 +144,10 @@ def append(api, private_entries):
         confirmed, _, retained = read(api)
         if confirmed == commit["sha"] and retained == combined:
             return confirmed
+    # The final PATCH may have succeeded even when its response was lost.
+    confirmed, _, retained = read(api)
+    if merge(retained, proposed) == retained:
+        return confirmed
     raise ValueError("concurrent or ambiguous public update; reconcile before retry")
 
 
