@@ -6,6 +6,7 @@ import threading
 import io
 import os
 from pathlib import Path
+import re
 import shlex
 import signal
 import subprocess
@@ -439,6 +440,36 @@ trap 'mv library alternate; mv original library' EXIT
                 self.assertEqual((self.home / "alternate/old").read_text(), "unrelated")
                 self.assertEqual((self.home / "state").read_text().strip(), "running")
         self.assert_core_after_failure()
+
+    def test_archive_links_with_either_tar_order(self):
+        # Directory traversal order varies across filesystems and runners.
+        transform = re.search(r"--transform='([^']+)'", SCRIPT)
+        self.assertIsNotNone(transform)
+        source = self.root / "link-order"
+        (source / "nested").mkdir(parents=True)
+        (source / "old").write_text("original")
+        os.link(source / "old", source / "nested/hard")
+        (source / "link").symlink_to("./old")
+        for order in (("./old", "./nested/hard"),
+                      ("./nested/hard", "./old")):
+            with self.subTest(order=order):
+                proc = subprocess.run(
+                    ["tar", "--transform=" + transform.group(1), "-C", str(source),
+                     "-cf", "-", *order, "./link"], check=True, capture_output=True)
+                with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as archive:
+                    pair = (archive.getmember("library/old"),
+                            archive.getmember("library/nested/hard"))
+                    links = [member for member in pair if member.islnk()]
+                    self.assertEqual(len(links), 1)
+                    self.assertEqual(links[0].linkname,
+                                     next(member.name for member in pair if not member.islnk()))
+                    self.assertEqual(archive.getmember("library/link").linkname, "./old")
+                    restored = self.root / ("restore-old-first" if order[0] == "./old"
+                                            else "restore-hard-first")
+                    archive.extractall(restored, filter="data")
+                self.assertTrue((restored / "library/old").samefile(
+                    restored / "library/nested/hard"))
+                self.assertEqual((restored / "library/link").readlink(), Path("./old"))
 
     @unittest.skipUnless(Path("/dev/full").is_char_device(), "needs Linux full device")
     def test_archive_write_full_allows_new_core_capture(self):
