@@ -5,6 +5,7 @@ import (
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -272,18 +273,52 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("placement must identify the server and allow correction without exposing credentials")
 		}
 		change := url.Values{"action": {"change-server"}, "draft": {draft}, "csrf": {"fixture"}}
+		operation := strings.Repeat("d", 24)
+		segment, err := proxmox.PlanManagedSegment("home", operation, netip.MustParsePrefix("172.30.249.0/28"), nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
 		provider.mu.Lock()
-		provider.draft.ManagedHostPhase = "trial"
+		provider.draft.ManagedHostPhase = "awaiting-access"
+		provider.draft.ManagedOperation = operation
+		provider.draft.ManagedPreview = &segment
 		provider.mu.Unlock()
+		failedPreview := send("POST", "/proxmox/setup/placement", url.Values{"action": {"preview-managed-network"}, "draft": {draft}, "csrf": {"fixture"}, "delegated_network": {"not-a-range"}})
+		if failedPreview.Code != 409 || !strings.Contains(failedPreview.Body.String(), "unsettled managed network") ||
+			!strings.Contains(failedPreview.Body.String(), "Remove trial network") || strings.Contains(failedPreview.Body.String(), "Choose another server") {
+			t.Fatal("failed preview lost the unsettled trial warning or recovery action")
+		}
+		if changedNode := send("POST", "/proxmox/setup/placement", url.Values{"action": {"select-node"}, "draft": {draft}, "csrf": {"fixture"}, "node": {"home"}}); changedNode.Code != 409 || !strings.Contains(changedNode.Body.String(), "remove the unsettled managed network trial") {
+			t.Fatal("node reselection discarded an unsettled trial")
+		}
+		if current := provider.view("", nil).Draft; current == nil || current.ID != draft || current.ManagedHostPhase != "awaiting-access" || current.ManagedOperation != operation || current.ManagedPreview == nil || *current.ManagedPreview != segment {
+			t.Fatal("failed retry changed the known managed operation")
+		}
 		if blocked := send("POST", "/proxmox/setup/placement", change); blocked.Code != 409 || strings.Contains(blocked.Body.String(), "Choose another server") {
 			t.Fatal("an unsettled network trial allowed switching servers")
 		}
+		// The synthetic host has confirmed that this trial was rolled back.
 		provider.mu.Lock()
 		provider.draft.ManagedHostPhase = "rolled-back"
 		provider.mu.Unlock()
 		post("/proxmox/setup/placement", change, "/proxmox/setup/connect")
 		if provider.view("", nil).Draft != nil || writes.Load() != 0 {
 			t.Fatal("switching servers retained a draft or wrote to the provider")
+		}
+		second := httptest.NewTLSServer(api.Config.Handler)
+		defer second.Close()
+		secondPreferences, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: proxmox.EnrollmentTarget{Origin: second.URL}, ProviderCA: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: second.Certificate().Raw})})
+		if err != nil || atomicWrite(filepath.Join(dir, "storage-preferences.json"), secondPreferences) != nil {
+			t.Fatal("could not prepare the second synthetic server")
+		}
+		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {second.URL}, "bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
+		secondDraft := provider.view("", nil).Draft
+		if secondDraft == nil || secondDraft.Target.Origin != second.URL || secondDraft.ID == draft || writes.Load() != 0 {
+			t.Fatal("the confirmed rollback did not permit a distinct server")
+		}
+		post("/proxmox/setup/placement", url.Values{"action": {"change-server"}, "draft": {secondDraft.ID}}, "/proxmox/setup/connect")
+		if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), preferences); err != nil {
+			t.Fatal(err)
 		}
 		draft = reconnect()
 		for _, stale := range []url.Values{change, {"action": {"discover"}, "csrf": {"fixture"}, "origin": {api.URL}}} {

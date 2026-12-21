@@ -381,7 +381,11 @@ func providerTokenID(token string) (string, string) {
 }
 
 func (d *providerDraft) CanChangeServer() bool {
-	return d != nil && d.ID != "" && (d.ManagedHostPhase == "" || d.ManagedHostPhase == "not-started" || d.ManagedHostPhase == "rolled-back")
+	return d != nil && d.ID != "" && !d.unsettledManagedTrial()
+}
+
+func (d *providerDraft) unsettledManagedTrial() bool {
+	return d != nil && d.ManagedHostPhase != "" && d.ManagedHostPhase != "not-started" && d.ManagedHostPhase != "rolled-back"
 }
 
 func (p *providerControl) discover(ctx context.Context, form url.Values) error {
@@ -485,6 +489,9 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 }
 
 func loadProviderNode(ctx context.Context, draft *providerDraft, node string) error {
+	if draft.unsettledManagedTrial() {
+		return fmt.Errorf("remove the unsettled managed network trial before choosing another computer")
+	}
 	found := false
 	for _, allowed := range draft.Nodes {
 		found = found || allowed == node
@@ -527,8 +534,9 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 	if draft == nil || !equal(draft.ID, form.Get("draft")) || draft.Target.Node == "" || draft.Target.DiskStorage != "" {
 		return fmt.Errorf("reconnect to your hardware and choose a computer before reviewing a managed network")
 	}
-	draft.ManagedPreview = nil
-	draft.ManagedHostPhase, draft.ManagedOperation = "", ""
+	if draft.unsettledManagedTrial() {
+		return fmt.Errorf("remove the unsettled managed network trial before previewing another range")
+	}
 	prefix, err := netip.ParsePrefix(strings.TrimSpace(form.Get("delegated_network")))
 	if err != nil {
 		return fmt.Errorf("enter the reserved private IPv4 network in CIDR notation")
@@ -553,12 +561,14 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 			draft.ManagedPreview = &result.Plan
 			return nil
 		}
+		return fmt.Errorf("the enrolled host did not return a reviewed network plan")
 	}
 	preview, err := draft.admin.ReviewManagedSegment(ctx, draft.Target.Node, operation, prefix)
 	if err != nil {
 		return err
 	}
 	draft.ManagedPreview = &preview
+	draft.ManagedHostPhase, draft.ManagedOperation = "", ""
 	return nil
 }
 

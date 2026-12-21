@@ -344,6 +344,8 @@ shows the connected address and selected computer through permission review.
 **Choose another server** drops the temporary connection and returns to the
 editable address. It cannot undo a sign-in already sent to that server. Saved
 preferences for the original address do not authorize a new connection.
+If a dedicated network trial is unsettled, remove or reconcile it first. A
+failed preview or computer change keeps the trial warning and removal action.
 
 Temporary Proxmox access ends five minutes after discovery. Oikela can
 still save one late host, ordinary network and disk, or staging selection
