@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"oikela/internal/proxmox"
 )
@@ -134,6 +135,37 @@ if [[ $action == "action='status'" ]]; then echo "` + server + ` $FIXTURE_STATE"
 	if code := post(owner, origin, "csrf", "stop", server, ""); code != 303 {
 		t.Fatal(code)
 	}
+	// A current receipt remains downloadable when the service subsequently
+	// stops, but another combined backup must not look ready to run.
+	p.running = false
+	now := time.Now().UTC()
+	receipt := p.state.HomePreparation.Receipt
+	receipt.SnapshotID = "combined"
+	p.state.HomeProtection = verifiedProtection(receipt, captureWindow{now.Add(-time.Minute), now}, now)
+	before = *p.state.HomeProtection
+	for _, tc := range []struct {
+		control string
+		ready   bool
+	}{
+		{"none available", true},
+		{"none offline", false},
+		{"none busy", false},
+		{stop + " pending", false},
+		{stop + " stopped", false},
+		{stop + " offline", false}, // contradictory state fails closed
+		{"none available", true},
+	} {
+		t.Setenv("FIXTURE_STATE", tc.control)
+		body := page()
+		if strings.Contains(body, ">Back up now<") != tc.ready ||
+			!strings.Contains(body, "Download recovery receipt") ||
+			strings.Contains(body, "Another backup that includes Photos") == tc.ready ||
+			*p.state.HomeProtection != before {
+			t.Errorf("service state %q misrepresented the saved copy or next backup: action=%t receipt=%t warning=%t unchanged=%t", tc.control,
+				strings.Contains(body, ">Back up now<"), strings.Contains(body, "Download recovery receipt"),
+				strings.Contains(body, "Another backup that includes Photos"), *p.state.HomeProtection == before)
+		}
+	}
 	if err := atomicWrite(filepath.Join(c.dir, oidcSettingsFile), []byte(`{"Issuer":"https://auth.home.test","Subject":"other","ClientID":"resident"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +173,7 @@ if [[ $action == "action='status'" ]]; then echo "` + server + ` $FIXTURE_STATE"
 		t.Fatal(code)
 	}
 	got, err := os.ReadFile(log)
-	if err != nil || string(got) != "action='status'\naction='status'\naction='status'\naction='confirm-offline'\naction='status'\naction='start'\naction='stop'\n" {
+	if err != nil || string(got) != "action='status'\naction='status'\naction='status'\naction='confirm-offline'\naction='status'\naction='start'\naction='stop'\n"+strings.Repeat("action='status'\n", 7) {
 		t.Fatal(string(got), err)
 	}
 }

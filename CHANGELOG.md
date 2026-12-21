@@ -4,6 +4,7 @@
 
 ### For households
 
+- Household protection keeps the last verified receipt available when Photos is off or paused, and waits to offer another combined backup until Photos is available.
 - The recovery guide explains that an older receipt verifies only its saved
   backup, even when the backup service lists newer copies.
 

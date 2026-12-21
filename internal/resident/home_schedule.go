@@ -169,25 +169,32 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		protection.Control = control
 	}
-	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" && protection.Control.Status != "offline" {
+	// A saved receipt describes a previous capture, not current service
+	// availability for another combined backup.
+	photosUnavailable := false
+	switch protection.Control.Status {
+	case "offline", "busy", "stopped", "pending", "unknown":
+		photosUnavailable = true
+	}
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && !photosUnavailable {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
 	if view.SaveFailed {
 		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
 	}
-	if message != "" || protection.Status == "interrupted" || protection.Due() {
+	if message != "" || protection.Status == "interrupted" || protection.Due() || photosUnavailable {
 		header.Status = "attention"
 	} else if protection.Status != "verified" {
 		header.Status = "checking"
 	}
 	model := struct {
-		SaveFailed                  bool
-		Header                      homeHeader
-		Protection                  *householdProtection
-		CSRF, Error, Verified, Next string
+		SaveFailed, PhotosUnavailable bool
+		Header                        homeHeader
+		Protection                    *householdProtection
+		CSRF, Error, Verified, Next   string
 	}{
-		SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
+		SaveFailed: view.SaveFailed, PhotosUnavailable: photosUnavailable, Header: header, Protection: protection, CSRF: csrf, Error: message,
 		Verified: protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
 		Next:     protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
 	}
