@@ -66,6 +66,11 @@ with the same propagation, and enter the two full credentials into the
 recovery form. Oikela requires the recorded scope and verifies the effective
 grants before saving. Revoke the original unused tokens after verification.
 
+New automatic enrollments save only valid public certificate blocks from a
+supplied Proxmox CA file. Use a certificate-only file. An empty CA setting
+continues to use system trust; a nonempty file without a usable certificate
+stops enrollment. This does not clean material saved by older versions.
+
 For an existing controller VM with an already verified SSH host key:
 
 ```sh

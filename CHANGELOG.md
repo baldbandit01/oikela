@@ -4,6 +4,8 @@
 
 ### For households
 
+- When saving a Proxmox connection, setup keeps only valid public certificates
+  from a supplied certificate file. It refuses a file with no usable certificate.
 - If a connected backup drive fills up, Household protection explains how
   to retry. You can still download the previous recovery receipt. Oikela
   checks for an existing copy before starting another backup.
