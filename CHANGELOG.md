@@ -30,6 +30,8 @@
 
 ### Other changes
 
+- Private network lab teardown now removes only namespaces created by its run and reports changed identities or failed cleanup; synthetic tests cover interruption and collisions.
+
 - Rehearse losing the VM start response during installation. The synthetic
   coordinator verifies the original task and guest without starting it twice.
 

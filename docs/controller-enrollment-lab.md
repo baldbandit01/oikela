@@ -127,6 +127,19 @@ with task-owned network namespaces. These require root and the documented
 Linux tools. The scripts check the selected host and use disposable state.
 Source verification checks their syntax without launching a privileged lab.
 
+The private access rehearsal needs exclusive control of its namespace names
+for the run. Its exit handler signals background jobs started by the script,
+then removes the namespaces it created in reverse order after checking each
+device and inode. A failed check or deletion fails the run. Keep the unresolved
+names in the private record and confirm ownership before any manual cleanup.
+A name check cannot prevent concurrent replacement during deletion. The
+in-memory list cannot recover after worker loss or an uncatchable signal.
+
+Run `python3 -B -m unittest discover -s tests -p test_private_lab.py` for
+simulated allocation, interruption and cleanup checks. These use command
+doubles. A separate authorized run must still verify kernel behavior, fixture
+server shutdown and survival of unrelated services.
+
 ### Go-led workload installer (local development)
 
 Build the development binary with `go build -tags oikela_lab ./cmd/oikela`.
