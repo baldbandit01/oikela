@@ -397,6 +397,8 @@ class CaptureContinuity(unittest.TestCase):
         photo = self.write("library/nested/with spaces", "kept")
         photo.chmod(0o640)
         self.write("library/.hidden", "hidden")
+        (self.home / "library/link").symlink_to("./old")
+        os.link(self.home / "library/old", self.home / "library/nested/hard")
         self.write("tar", """#!/bin/bash
 set -eu
 mv library original
@@ -417,10 +419,14 @@ trap 'mv library alternate; mv original library' EXIT
                     entry = archive.getmember("library/nested/with spaces")
                     self.assertEqual((entry.uid, entry.gid, entry.mode),
                                      (photo.stat().st_uid, photo.stat().st_gid, 0o640))
+                    self.assertEqual(archive.getmember("library/link").linkname, "./old")
+                    self.assertEqual(archive.getmember("library/nested/hard").linkname, "library/old")
                     archive.extractall(restored, filter="data")
                 self.assertEqual((restored / "library/old").read_text(), "original")
                 self.assertEqual((restored / "library/nested/with spaces").read_text(), "kept")
                 self.assertEqual((restored / "library/.hidden").read_text(), "hidden")
+                self.assertEqual((restored / "library/link").readlink(), Path("./old"))
+                self.assertEqual((restored / "library/nested/hard").read_text(), "original")
                 self.assertEqual((restored / ".env").read_text(), "original")
                 self.assertNotIn(b"unrelated", data)
                 self.assertEqual((self.home / "alternate/old").read_text(), "unrelated")

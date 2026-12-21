@@ -138,7 +138,7 @@ case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
     photos exec -T database pg_restore --exit-on-error --file=/dev/null <"$scratch/photos.dump" >/dev/null
     same_storage
     app=(-C "$scratch" photos.dump -C /opt/oikela-household compose.yaml compose.access.yaml .env .photos-admin.json photos-config.json oauth-ca.pem
-         --transform='s|^\./|library/|;s|^\.$|library|' -C /proc/self/fd/7 .)
+         --transform='flags=rh;s|^\./|library/|;s|^\.$|library|' -C /proc/self/fd/7 .)
     if [ "$OIKELA_ARCHIVE_PROFILE" = core-with-photos-v1 ]; then
       test -e /opt/oikela-home-portal/operation
       printf '%s\n' core-with-photos-v1 >"$scratch/archive-profile"
