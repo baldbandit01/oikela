@@ -123,6 +123,7 @@ func (p *providerControl) saveConnectionChoices(draft *providerDraft) error {
 }
 
 type providerView struct {
+	SaveFailed        bool
 	Network           proxmox.NetworkDetails
 	WorkloadName      string
 	Recovery          *enrollmentRecovery
@@ -287,7 +288,7 @@ func (p *providerControl) view(message string, form url.Values) providerView {
 	if message == "" && p.state.EnrollmentPending {
 		message = p.state.EnrollmentError
 	}
-	view := providerView{Error: message, State: p.state, Defaults: form, CanCheckSite: p.canCheckSite()}
+	view := providerView{SaveFailed: p.fatal != nil, Error: message, State: p.state, Defaults: form, CanCheckSite: p.canCheckSite()}
 	if p.state.EnrollmentPending {
 		view.Recovery, _ = p.recoveryPlan()
 	}

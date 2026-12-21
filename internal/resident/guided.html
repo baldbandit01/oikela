@@ -672,7 +672,7 @@
       <div class="dd-intro"><h1>Household protection</h1><p>Daily backup of sign-in and home settings{{if .Protection.IncludesPhotos}} and Photos{{end}}.</p></div>
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
       {{if .Protection.Due}}<p class="dd-alert" role="alert">A fresh backup is due. Treat protection as overdue until a current copy is checked.</p>{{end}}
-      {{if eq .Protection.Status "interrupted"}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else}}Retry when ready.{{end}}</p>{{end}}
+      {{if and (not .SaveFailed) (eq .Protection.Status "interrupted")}}<p class="dd-alert" role="alert">The latest backup needs attention. It was interrupted, so the previous receipt is still selected.{{if .Protection.ServiceDetail}} {{.Protection.ServiceDetail}}{{end}} {{if .Protection.DriveFull}}{{.Protection.Detail}}{{else}}Retry when ready.{{end}}</p>{{end}}
       {{if eq .Protection.Status "running"}}<p class="dd-info" role="status">Backing up and checking your home.{{if .Protection.IncludesPhotos}} Photos may pause for an unknown length of time.{{end}}</p>{{end}}
       {{with .Protection.Control}}{{if .Status}}
         <h2>Photos availability</h2>
@@ -695,11 +695,11 @@
       {{end}}{{end}}
       <p>Most recent verified backup</p>
       <p><strong>{{.Protection.Coverage}}</strong> This copy may miss later changes made during capture. It excludes changes made after capture ended.</p>
-      <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div><div><span>Next scheduled attempt</span><span>{{.Next}}</span></div></div>
+      <div class="dd-status-list"><div><span>Archive checked</span><strong>{{.Verified}}</strong></div>{{if not .SaveFailed}}<div><span>Next scheduled attempt</span><span>{{.Next}}</span></div>{{end}}</div>
       <p>This checks the archive. It does not test signing in to restored apps.</p>
       {{if and (eq .Protection.Status "interrupted") (not .Protection.DriveFull)}}<details><summary>View activity details</summary><p>{{.Protection.Detail}}</p></details>{{end}}
       <p><a href="/home/protection/recovery-receipt">Download recovery receipt</a>. Keep it somewhere you can reach if this home goes offline.</p>
-      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if ne .Protection.Status "running"}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
+      <form method="post" action="/home/protection"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if and (not .SaveFailed) (ne .Protection.Status "running")}}<button class="dd-button" name="action" value="backup-now">Back up now</button>{{end}}</div></form>
     </section>
   </main>
 </body>
