@@ -5,10 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 )
+
+// ErrDestinationFull means no new archive was started on the mounted drive.
+var ErrDestinationFull = errors.New("The backup drive is full. Free up space on that drive and try again.")
 
 type Receipt struct{ SnapshotID, SHA256 string }
 
@@ -16,6 +21,10 @@ type Receipt struct{ SnapshotID, SHA256 string }
 // from the committed object. An interrupted write is reconciled by its unique
 // source and description before any new snapshot is attempted.
 func (c Client) Capture(ctx context.Context, id, series string, produce func(io.Writer) error, verify func(io.Reader) error) (Receipt, error) {
+	return c.capture(ctx, id, series, produce, verify, checkCaptureSpace)
+}
+
+func (c Client) capture(ctx context.Context, id, series string, produce func(io.Writer) error, verify func(io.Reader) error, checkSpace func(*os.File) error) (Receipt, error) {
 	if !operationID.MatchString(id) || (series != "" && !operationID.MatchString(series)) {
 		return Receipt{}, fmt.Errorf("invalid household backup operation")
 	}
@@ -39,6 +48,13 @@ func (c Client) Capture(ctx context.Context, id, series string, produce func(io.
 	}
 	expected := ""
 	if result == nil {
+		// A previous attempt may already have committed. Keep reconciliation
+		// available on a full drive and stop before pausing any household apps.
+		if c.repository != nil {
+			if err := checkSpace(c.repository); err != nil {
+				return Receipt{}, err
+			}
+		}
 		cmd := c.command(ctx, "snapshot", "create", source, "--stdin-file=household.tar", "--description="+description, "--tags=operation:"+id, "--json", "--no-send-snapshot-report", "--fail-fast", "--force-disable-actions")
 		input, err := cmd.StdinPipe()
 		if err != nil {
