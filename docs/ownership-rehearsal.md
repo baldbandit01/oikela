@@ -21,6 +21,17 @@ The test uses temporary directories, closes its servers, and keeps the
 reference digest and authorization revision in the test process. Its local
 repository cannot demonstrate independent physical protection.
 
+For the lower-level receipt and archive regression, also run
+`go test -count=1 -v ./internal/resident -run '^TestReplacementRecoversFromDisposableKopia$'`
+with the same Kopia and PostgreSQL prerequisites. It keeps a legacy receipt,
+then captures two points in one series, retries each exact operation without
+another write, rejects a mismatched receipt, and restores both points after
+removing the source controller. Separate empty PostgreSQL clusters show the
+synthetic member grant present before removal and inactive after it. These
+tables model recovery-point selection, not Immich authorization or a real
+household's member revocation. The full journey still needs the tests above
+and #70 qualification.
+
 ## What changes between points
 
 - A holds a live invitation recipient with access to a shared PNG. Expired,

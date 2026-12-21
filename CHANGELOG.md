@@ -47,6 +47,7 @@
 
 ### Other changes
 
+- Rehearse legacy and before/after recovery receipts against disposable Kopia and PostgreSQL, including exact retry and mismatched-point rejection.
 - Add a read-only weekly public GitHub metadata report with explicit missing
   Ready, acceptance and execution evidence; it does not schedule or dispatch work.
 - Add a controlled public evidence store adapter that appends only validated

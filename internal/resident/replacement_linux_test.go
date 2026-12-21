@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -166,44 +167,102 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	photosDump, identityDump := []byte("PGDMP"+strings.Repeat("x", 1024)), []byte("PGDMP"+strings.Repeat("x", 1024))
+	// The tables are synthetic. This checks recovery point selection and replay,
+	// not provider authorization or membership policy.
 	pg := os.Getenv("OIKELA_TEST_POSTGRES")
-	const photosSQL = "CREATE TABLE photos (original text PRIMARY KEY); INSERT INTO photos VALUES ('example.jpg');"
-	const identitySQL = "CREATE TABLE members (subject text PRIMARY KEY); INSERT INTO members VALUES ('fixture-owner');"
+	var call func(string, ...string) []byte
+	var stop func()
 	if pg != "" {
-		call, stop := recoveryPostgres(t, ctx, pg, filepath.Join(source, "pg"))
-		for _, database := range []struct{ name, sql string }{{"photos", photosSQL}, {"identity", identitySQL}} {
-			call("createdb", database.name)
-			call("psql", "--dbname="+database.name, "-c", database.sql)
-		}
-		photosDump = call("pg_dump", "--dbname=photos", "-Fc", "--no-owner", "--no-privileges")
-		identityDump = call("pg_dump", "--dbname=identity", "-Fc", "--no-owner", "--no-privileges")
-		stop()
+		call, stop = recoveryPostgres(t, ctx, pg, filepath.Join(source, "pg"))
+		call("createdb", "photos")
+		call("createdb", "identity")
+		call("psql", "--dbname=photos", "-c", "CREATE TABLE photos (original text PRIMARY KEY, viewer text); INSERT INTO photos VALUES ('example.jpg','fixture-member');")
+		call("psql", "--dbname=identity", "-c", "CREATE TABLE members (subject text PRIMARY KEY, active boolean); INSERT INTO members VALUES ('fixture-owner',true),('fixture-member',true);")
 	}
-	receipt, err := client.Capture(ctx, id, "", func(dst io.Writer) error {
-		archive := tar.NewWriter(dst)
-		if err := archive.WriteHeader(&tar.Header{Name: "guest/library", Typeflag: tar.TypeDir}); err != nil {
-			return err
+	capture := func(id, series string, profile householdArchiveProfile) backup.Receipt {
+		t.Helper()
+		dump := func(db string) []byte {
+			if call == nil {
+				return []byte("PGDMP" + strings.Repeat("x", 1024))
+			}
+			return call("pg_dump", "--dbname="+db, "-Fc", "--no-owner", "--no-privileges")
 		}
-		entries := map[string]string{
-			"guest/photos.dump":         string(photosDump),
-			"guest/identity.dump":       string(identityDump),
-			"guest/library/example.jpg": "synthetic original photo",
-			"guest/guest-capture":       id + "\n", "capture-complete": id + "\n",
-			"controller/recovery.sha256": verifier,
-		}
-		for _, name := range []string{"guest/compose.yaml", "guest/compose.access.yaml", "guest/photos-config.json", "guest/identity/compose.yaml", "guest/identity/.env", "guest/login-client.pat", "controller/" + providerStateFile, "controller/" + providerSecretsFile, "controller/" + oidcSettingsFile, "controller/" + householdCertificateFile, "controller/" + householdIdentityFile, "controller/" + dnsCredentialsFile} {
-			entries[name] = "synthetic configuration"
-		}
-		for name, value := range entries {
-			if err := writeCaptureEntry(archive, name, []byte(value)); err != nil {
+		photosDump, identityDump := dump("photos"), dump("identity")
+		receipt, err := client.Capture(ctx, id, series, func(dst io.Writer) error {
+			archive := tar.NewWriter(dst)
+			if err := archive.WriteHeader(&tar.Header{Name: "guest/library", Typeflag: tar.TypeDir}); err != nil {
 				return err
 			}
+			entries := map[string]string{
+				"guest/photos.dump":         string(photosDump),
+				"guest/identity.dump":       string(identityDump),
+				"guest/library/example.jpg": "synthetic original photo",
+				"guest/guest-capture":       id + "\n", "capture-complete": id + "\n",
+				"controller/recovery.sha256": verifier,
+			}
+			for _, name := range []string{"guest/compose.yaml", "guest/compose.access.yaml", "guest/photos-config.json", "guest/identity/compose.yaml", "guest/identity/.env", "guest/login-client.pat", "controller/" + providerStateFile, "controller/" + providerSecretsFile, "controller/" + oidcSettingsFile, "controller/" + householdCertificateFile, "controller/" + householdIdentityFile, "controller/" + dnsCredentialsFile} {
+				entries[name] = "synthetic configuration"
+			}
+			if profile == coreWithPhotosArchive {
+				entries["guest/archive-profile"] = string(profile) + "\n"
+				for _, name := range []string{
+					"guest/identity/routes.yaml", "guest/identity/ca.pem", "guest/identity/tls.pem", "guest/identity/tls.key",
+					"guest/oikela-home-portal/operation", "guest/oikela-home-portal/config.json",
+					"guest/oikela-home-portal/oikela", "guest/oikela-home-portal.service",
+					"guest/.env", "guest/.photos-admin.json", "guest/oauth-ca.pem",
+				} {
+					entries[name] = "synthetic configuration"
+				}
+			}
+			for name, value := range entries {
+				if err := writeCaptureEntry(archive, name, []byte(value)); err != nil {
+					return err
+				}
+			}
+			return archive.Close()
+		}, func(r io.Reader) error {
+			return verifyHouseholdArchiveProfile(r, id, verifier, profile == coreWithPhotosArchive, profile)
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return archive.Close()
-	}, func(r io.Reader) error { return verifyHouseholdArchive(r, id, verifier, false) })
-	if err != nil {
-		t.Fatal(err)
+		return receipt
+	}
+	legacy := capture(id, "", legacyPhotosArchive)
+	const series = "1234567890abcdef12345678"
+	const beforeID = "111111111111111111111111"
+	before := capture(beforeID, series, coreWithPhotosArchive)
+	if call != nil {
+		changed := func(db, sql, want string) {
+			t.Helper()
+			if got := strings.TrimSpace(string(call("psql", "--dbname="+db, "-Atq", "-c", sql))); got != want {
+				t.Fatalf("expected one current grant in %s, got %q", db, got)
+			}
+		}
+		changed("photos", "UPDATE photos SET viewer=NULL WHERE viewer='fixture-member' RETURNING original", "example.jpg")
+		changed("identity", "UPDATE members SET active=false WHERE subject='fixture-member' AND active RETURNING subject", "fixture-member")
+	}
+	const afterID = "222222222222222222222222"
+	receipt := capture(afterID, series, coreWithPhotosArchive)
+	if stop != nil {
+		stop()
+	}
+	if before.SnapshotID == receipt.SnapshotID || before.SHA256 == receipt.SHA256 {
+		t.Fatal("distinct recovery points collapsed")
+	}
+	// A retry must find the original operation even after a newer capture.
+	for _, point := range []struct {
+		id   string
+		want backup.Receipt
+	}{{beforeID, before}, {afterID, receipt}} {
+		got, err := client.Capture(ctx, point.id, series, func(io.Writer) error {
+			return fmt.Errorf("retry attempted another write")
+		}, func(r io.Reader) error {
+			return verifyHouseholdArchiveProfile(r, point.id, verifier, true, coreWithPhotosArchive)
+		})
+		if err != nil || got != point.want {
+			t.Fatalf("retry changed recovery point %s: %v", point.id, err)
+		}
 	}
 	if err := os.RemoveAll(source); err != nil {
 		t.Fatal(err)
@@ -230,7 +289,16 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	stopRepository()
 	attempt(binding, receipt, 1<<20, "could not connect")
 	startRepository()
+	attempt(binding, legacy, 1<<20, "")
+	attempt(binding, backup.Receipt{SnapshotID: before.SnapshotID, SHA256: receipt.SHA256}, 1<<20, "did not match")
+	prior := attempt(binding, before, 1<<20, "")
+	if marker, err := os.ReadFile(filepath.Join(prior, "capture-complete")); err != nil || string(marker) != beforeID+"\n" {
+		t.Fatal("the earlier receipt did not restore its own capture")
+	}
 	recovered := attempt(binding, receipt, 1<<20, "")
+	if marker, err := os.ReadFile(filepath.Join(recovered, "capture-complete")); err != nil || string(marker) != afterID+"\n" {
+		t.Fatal("wrong capture restored")
+	}
 	value, err := os.ReadFile(filepath.Join(recovered, "guest/library/example.jpg"))
 	if err != nil || string(value) != "synthetic original photo" {
 		t.Fatalf("original photo unavailable: %v", err)
@@ -244,11 +312,23 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 		t.Fatalf("recovery credentials are not private: %v", err)
 	}
 	if pg != "" {
+		oldCall, oldStop := recoveryPostgres(t, ctx, pg, filepath.Join(lab, "prior-pg"))
+		for _, table := range []struct{ db, query, want string }{
+			{"photos", "SELECT original, viewer FROM photos", "example.jpg|fixture-member"},
+			{"identity", "SELECT subject, active FROM members ORDER BY subject", "fixture-member|t\nfixture-owner|t"},
+		} {
+			oldCall("createdb", table.db)
+			oldCall("pg_restore", "--exit-on-error", "--dbname="+table.db, filepath.Join(prior, "guest", table.db+".dump"))
+			if got := strings.TrimSpace(string(oldCall("psql", "--dbname="+table.db, "-At", "-c", table.query))); got != table.want {
+				t.Fatalf("prior %s replay produced %q", table.db, got)
+			}
+		}
+		oldStop()
 		call, stop := recoveryPostgres(t, ctx, pg, filepath.Join(lab, "replacement-pg"))
 		defer stop()
 		for _, table := range []struct{ db, query, want string }{
-			{"photos", "SELECT original FROM photos", "example.jpg"},
-			{"identity", "SELECT subject FROM members", "fixture-owner"},
+			{"photos", "SELECT original, viewer IS NULL FROM photos", "example.jpg|t"},
+			{"identity", "SELECT subject, active FROM members ORDER BY subject", "fixture-member|f\nfixture-owner|t"},
 		} {
 			call("createdb", table.db)
 			call("pg_restore", "--exit-on-error", "--dbname="+table.db, filepath.Join(recovered, "guest", table.db+".dump"))
