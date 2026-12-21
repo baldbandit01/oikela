@@ -62,9 +62,10 @@ If an earlier enrollment created both tokens but stopped before saving
 their credentials, the interrupted setup screen can accept replacement
 tokens for the same users. Create privilege-separated tokens named
 `controller-recovery`, assign the existing roles at the same paths and
-with the same propagation, and enter the two full credentials into the
-recovery form. Oikela requires the recorded scope and verifies the effective
-grants before saving. Revoke the original unused tokens after verification.
+with the same propagation, and enter only each token value into the
+recovery form. The token IDs are already filled in. Oikela requires the
+recorded scope and verifies the effective grants before saving. Revoke the
+original unused tokens after verification.
 
 New automatic enrollments save only valid public certificate blocks from a
 supplied Proxmox CA file. Use a certificate-only file. An empty CA setting
