@@ -123,6 +123,9 @@ def append(api, private_entries):
     proposed = project(private_entries, api)
     if not proposed:
         raise ValueError("no public records to append")
+    verified = set()
+    for row in proposed:
+        validate_stored(row, api, verified)  # never commit a row readback would reject
     for _ in range(4):
         head, tree_sha, remote = read(api)
         combined = merge(remote, proposed)

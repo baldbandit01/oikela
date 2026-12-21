@@ -225,6 +225,18 @@ class PublicStoreTests(unittest.TestCase):
             self.assertEqual((api.head, api.writes), (head, writes))
         payload["sha"] = original
 
+    def test_invalid_projected_gap_cannot_poison_populated_ref(self):
+        api = MemoryPublic()
+        head = append(api, [source()])
+        previous = read(api)[2]
+        invalid = gap_source()
+        invalid["related"]["revision"] = REVISION
+        self.assertEqual(project([invalid], api)[0]["revision"], REVISION)
+        writes = api.writes
+        with self.assertRaises(ValueError): append(api, [source(171), invalid])
+        self.assertEqual((api.head, api.writes), (head, writes))
+        self.assertEqual(read(api)[2], previous)
+
     def test_interrupted_update_keeps_prior_ref_and_no_partial_batch(self):
         api = MemoryPublic()
         api.reject_updates = 4
