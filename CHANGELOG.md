@@ -29,6 +29,12 @@
 
 ### Other changes
 
+- Rehearse losing the VM start response during installation. The synthetic
+  coordinator verifies the original task and guest without starting it twice.
+
+- Test that a delayed creation response and a stale retry preserve the
+  second device’s progress in the synthetic enrollment coordinator.
+
 - Document the Six-Month Test and how households should recover if an operator disappears. These goals still need qualification.
 
 - Keep the working sign-in proxy running when retrying an already connected Photos setup. Stop for review if the saved routes no longer match.

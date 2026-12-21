@@ -1,6 +1,7 @@
 package proxmox
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -86,18 +87,26 @@ const lakeHost = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGwSK8Ep7hkVpuDYvfzw0D7p0Y
 // The fake provider retains one observable creation task. Real adapters
 // must establish this association independently or stay stopped.
 type lakeProvider struct {
-	t                     *testing.T
-	dir                   string
-	review                WorkloadReview
-	upload, create, start int
-	operation, task       string
-	loseResponse          bool
-	onCreate              func()
+	t                      *testing.T
+	dir                    string
+	review                 WorkloadReview
+	upload, create, start  int
+	requests               int
+	operation, task        string
+	loseResponse           bool
+	onCreate               func()
+	onLostStart            func()
+	startReceipts          []lakeStartReceipt
+	startStatusUnavailable bool
 }
 
 func (f *lakeProvider) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Body != nil {
 		defer req.Body.Close()
+	}
+	f.requests++
+	if req.Header.Get("Authorization") != "PVEAPIToken="+rTokenFixture {
+		f.t.Fatal("provider request changed the coordinator grant")
 	}
 	j, err := readLake(f.dir)
 	if err != nil || j.Approval != f.review.Digest {
@@ -139,8 +148,16 @@ func (f *lakeProvider) RoundTrip(req *http.Request) (*http.Response, error) {
 			f.t.Fatal("start before intent")
 		}
 		f.start++
+		f.startReceipts = append(f.startReceipts, lakeStartReceipt{f.operation, lakeStart})
+		if f.onLostStart != nil {
+			f.onLostStart()
+			return nil, io.ErrUnexpectedEOF
+		}
 		data = lakeStart
 	case "GET /api2/json/nodes/node/tasks/UPID:node:upload/status", "GET /api2/json/nodes/node/tasks/UPID:node:create/status", "GET /api2/json/nodes/node/tasks/" + lakeStart + "/status":
+		if f.startStatusUnavailable && strings.Contains(req.URL.Path, lakeStart) {
+			return nil, io.ErrUnexpectedEOF
+		}
 		data = map[string]string{"status": "stopped", "exitstatus": "OK"}
 	default:
 		f.t.Fatal("unexpected provider request", req.URL.Path)
@@ -191,6 +208,27 @@ func (f *lakeProvider) reconcile(owner string) error {
 	return lakeAdvance(f.dir, owner, n+2, "verifying-guest", task, key)
 }
 
+// This association is supplied by the fake provider. A VM number or
+// running state alone cannot associate a start task with this operation.
+type lakeStartReceipt struct{ operation, task string }
+
+func (f *lakeProvider) reconcileStart(owner string) error {
+	j, err := readLake(f.dir)
+	if err != nil {
+		return err
+	}
+	if owner != j.Owner || j.phase() != "starting" || len(f.startReceipts) != 1 ||
+		f.startReceipts[0].operation != j.Plan.OperationID {
+		return errors.New("cannot identify pending start")
+	}
+	task := f.startReceipts[0].task
+	key, err := f.reader().RecoverControllerHostKey(f.t.Context(), j.Plan, j.Approval, task, lakeHost, func(string) {})
+	if err != nil {
+		return err
+	}
+	return lakeAdvance(f.dir, owner, len(j.History), "verifying-guest", task, key)
+}
+
 // Simulate independently authenticated devices on a private TLS endpoint.
 // Only a non-secret projection can cross the device boundary.
 type lakeView struct {
@@ -215,7 +253,7 @@ func lakeDiscovery(dir string) http.HandlerFunc {
 }
 
 func TestLakeCoordinator(t *testing.T) {
-	for _, loss := range []string{"approved", "verifying-image", "uploading", "waiting-upload", "creating", "accepted-before-response", "waiting-create", "starting", "capturing-host-key", "verifying-guest"} {
+	for _, loss := range []string{"approved", "verifying-image", "uploading", "waiting-upload", "creating", "accepted-before-response", "delayed-create-response", "waiting-create", "starting", "lost-start-response", "capturing-host-key", "verifying-guest"} {
 		t.Run(loss, func(t *testing.T) {
 			dir, device := t.TempDir(), t.TempDir()
 			_, priv, err := ed25519.GenerateKey(nil)
@@ -243,13 +281,14 @@ func TestLakeCoordinator(t *testing.T) {
 			}
 			server := httptest.NewTLSServer(lakeDiscovery(dir))
 			defer server.Close()
-			discover := func(principal string, want int) lakeView {
+			discoverOn := func(client *http.Client, principal string, want int) lakeView {
+				t.Helper()
 				req, err := http.NewRequest("GET", server.URL, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				req.Header.Set("Authorization", "Bearer "+principal)
-				resp, err := server.Client().Do(req)
+				resp, err := client.Do(req)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -266,6 +305,10 @@ func TestLakeCoordinator(t *testing.T) {
 					}
 				}
 				return view
+			}
+			discover := func(principal string, want int) lakeView {
+				t.Helper()
+				return discoverOn(server.Client(), principal, want)
 			}
 			if err = os.WriteFile(filepath.Join(device, "session"), []byte(owner), 0600); err != nil {
 				t.Fatal(err)
@@ -292,6 +335,8 @@ func TestLakeCoordinator(t *testing.T) {
 				expected := at
 				if at == "accepted-before-response" {
 					expected = "creating"
+				} else if at == "lost-start-response" {
+					expected = "starting"
 				}
 				if view.Operation != initial.Operation || view.VM != p.VMID || view.Phase != expected {
 					t.Fatal("replacement did not discover the same intent", view)
@@ -300,8 +345,16 @@ func TestLakeCoordinator(t *testing.T) {
 			}
 			discard("approved")
 			f := &lakeProvider{t: t, dir: dir, review: review, loseResponse: loss == "accepted-before-response", onCreate: func() { discard("accepted-before-response") }}
+			if loss == "lost-start-response" {
+				f.onLostStart = func() { discard(loss) }
+			}
 			version := 1
+			delayed := loss == "delayed-create-response"
+			sawCreateTask := false
 			progress := func(phase, task, key string) error {
+				if delayed && phase == "waiting-create" && task != "" && task == f.task {
+					sawCreateTask = true
+				}
 				if err := lakeAdvance(dir, owner, version, phase, task, key); err != nil {
 					return err
 				}
@@ -309,13 +362,112 @@ func TestLakeCoordinator(t *testing.T) {
 				discard(phase)
 				return nil
 			}
-			err = f.reader().runNativeVM(t.Context(), p, review.Digest, dir, progress, func(_ context.Context, _ WorkloadPlan, dir string) (*os.File, error) {
-				return os.CreateTemp(dir, "image")
-			}, func(context.Context, WorkloadPlan) (string, error) { return lakeHost, nil })
-			if !lost {
+			// Hold the create response inside RoundTrip, after the provider has
+			// accepted the request. A different device can reconcile while the
+			// original worker is still waiting. No sleeps or concurrent writers.
+			var committed []byte
+			var phoneView lakeView
+			var requestsAtHandoff int
+			if delayed {
+				f.onCreate = func() {
+					laptop := discover(string(session), 200)
+					if laptop.Phase != "creating" || laptop.Revision != version {
+						t.Fatal("missing create intent")
+					}
+					server.Client().CloseIdleConnections()
+					phone := &http.Client{Transport: server.Client().Transport.(*http.Transport).Clone()}
+					defer phone.CloseIdleConnections()
+					discoverOn(phone, "helper", 403)
+					if discoverOn(phone, owner, 200) != laptop {
+						t.Fatal("phone saw different intent")
+					}
+					if err := f.reconcile(owner); err != nil {
+						t.Fatal(err)
+					}
+					phoneView = discoverOn(phone, owner, 200)
+					if phoneView.Operation != laptop.Operation || phoneView.VM != laptop.VM || phoneView.Phase != "verifying-guest" || phoneView.Revision != version+3 {
+						t.Fatal("phone did not advance the existing operation")
+					}
+					var readErr error
+					committed, readErr = os.ReadFile(filepath.Join(dir, "journal"))
+					if readErr != nil {
+						t.Fatal(readErr)
+					}
+					requestsAtHandoff = f.requests
+				}
+			}
+			downloads := 0
+			run := func() error {
+				return f.reader().runNativeVM(t.Context(), p, review.Digest, dir, progress, func(_ context.Context, _ WorkloadPlan, dir string) (*os.File, error) {
+					downloads++
+					return os.CreateTemp(dir, "image")
+				}, func(context.Context, WorkloadPlan) (string, error) { return lakeHost, nil })
+			}
+			err = run()
+			if !delayed && !lost {
 				t.Fatal("checkpoint never reached", err)
 			}
-			if f.loseResponse {
+			switch {
+			case delayed:
+				if !sawCreateTask || !errors.Is(err, errLakeRefresh) || len(committed) == 0 {
+					t.Fatal("late create response did not request a refresh", err)
+				}
+				if retry := run(); !errors.Is(retry, errLakeRefresh) {
+					t.Fatal("stale laptop retry did not request a refresh", retry)
+				}
+				after, readErr := os.ReadFile(filepath.Join(dir, "journal"))
+				if readErr != nil || !bytes.Equal(committed, after) || downloads != 1 || f.requests != requestsAtHandoff {
+					t.Fatal("stale response or retry changed the journal or repeated provider work")
+				}
+				if discover(string(session), 200) != phoneView {
+					t.Fatal("refreshed laptop did not converge on the phone's progress")
+				}
+				t.Log("Delayed create response and stale retry required refresh. Both devices now see one operation.")
+			case f.onLostStart != nil:
+				if err == nil || len(f.startReceipts) != 1 {
+					t.Fatal("expected accepted start without acknowledgement")
+				}
+				before, err := os.ReadFile(filepath.Join(dir, "journal"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				receipt := f.startReceipts[0]
+				deny := func(principal string, evidence ...lakeStartReceipt) {
+					t.Helper()
+					f.startReceipts = evidence
+					if f.reconcileStart(principal) == nil {
+						t.Fatal("continued without verified start ownership")
+					}
+					after, err := os.ReadFile(filepath.Join(dir, "journal"))
+					if err != nil || !bytes.Equal(before, after) {
+						t.Fatal("uncertain start changed the checkpoint")
+					}
+				}
+				deny("helper", receipt)
+				deny(owner)
+				deny(owner, receipt, receipt)
+				deny(owner, lakeStartReceipt{"foreign", receipt.task})
+				deny(owner, lakeStartReceipt{receipt.operation, strings.Replace(receipt.task, ":9913:", ":9914:", 1)})
+				f.startStatusUnavailable = true
+				deny(owner, receipt)
+				f.startStatusUnavailable = false
+				f.operation = "foreign"
+				deny(owner, receipt)
+				f.operation = p.OperationID
+				f.startReceipts = []lakeStartReceipt{receipt}
+				if err := f.reconcileStart(owner); err != nil {
+					t.Fatal(err)
+				}
+				view := discover(owner, 200)
+				if view.Phase != "verifying-guest" || view.Revision != version+1 || view.Operation != initial.Operation {
+					t.Fatal("replacement did not recover the approved start")
+				}
+				requests := f.requests
+				if f.reconcileStart(owner) == nil || !errors.Is(progress("capturing-host-key", receipt.task, ""), errLakeRefresh) ||
+					!errors.Is(run(), errLakeRefresh) || requests != f.requests || downloads != 1 {
+					t.Fatal("late start response or retry repeated provider work")
+				}
+			case f.loseResponse:
 				if err == nil {
 					t.Fatal("expected ambiguous create")
 				}
@@ -336,11 +488,11 @@ func TestLakeCoordinator(t *testing.T) {
 				if f.reconcile(owner) == nil {
 					t.Fatal("stale retry accepted")
 				}
-			} else if err != nil {
+			case err != nil:
 				t.Fatal(err)
 			}
 			got, err := readLake(dir)
-			if err != nil || got.phase() != "verifying-guest" || got.HostKey != lakeHost || discover(owner, 200).Revision != len(got.History) || got.Approval != review.Digest || f.upload != 1 || f.create != 1 || f.start != 1 {
+			if err != nil || got.phase() != "verifying-guest" || got.HostKey != lakeHost || got.Task != lakeStart || discover(owner, 200).Revision != len(got.History) || got.Approval != review.Digest || f.upload != 1 || f.create != 1 || f.start != 1 {
 				t.Fatalf("unexpected recovery %v, writes %d/%d/%d: %v", got.History, f.upload, f.create, f.start, err)
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, "key"))
