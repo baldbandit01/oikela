@@ -220,6 +220,18 @@ operator and disables SSH password and root login. This path starts without
 creating a root SSH key. Legacy root-based rehearsal plans still work through
 `provider workload`. The guest remains running with host autostart disabled.
 
+For Debian 13 AMD64 VMs, both resolvers check the dated SHA-512 list. If
+the latest list names a dated build and an alias, both must agree. Duplicate
+candidates or conflicting checksums stop selection. This checks consistency
+over HTTPS. It cannot prove publisher identity independently or detect a
+consistent replay of old metadata.
+
+The host staging helper can verify a complete, previously staged volume
+against the approved plan without contacting the publisher. A mismatched
+volume stays in place for inspection. A missing volume or a fresh native VM
+download needs online confirmation of the dated checksum. Preserve the
+original plan on retry. Resolving latest again would start a new review.
+
 #### Inspect and recover
 
 The operation directory is `/var/lib/oikela/install/<vmid>` on the selected
