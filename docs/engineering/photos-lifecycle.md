@@ -91,6 +91,14 @@ go test -race -count=1 ./internal/photos ./internal/resident \
 
 These checks run the real guest scripts with stand-ins for Docker and HTTP,
 and exercise local controller state and archive validation. The
+[route-read retry fixture](../../tests/test_photos_retry.py) makes both guest
+scripts return a distinct internal result before access changes, then removes
+the fault and verifies a clean retry with the original library and database.
+The controller maps that result to a saved issue and owner-visible retry
+message in both preparation and access setup; optional Photos shows the same
+safe message on its own screen. Other guest failures retain their existing
+generic handling. This does not cover every possible late read error after a
+`grep -q` match or prove a live household Resume. The
 [access rehearsal](../ownership-rehearsal.md) uses synthetic tables.
 Native Immich startup, live issuer behavior, migration, access after
 detachment and real storage failure remain unqualified. Follow the

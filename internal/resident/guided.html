@@ -497,6 +497,7 @@
     <section class="dd-panel">
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
       {{if .Warning}}<p class="dd-alert" role="alert">{{.Warning}}</p>{{end}}
+      {{if .PhotosRouteIssue}}<p class="dd-alert" role="alert">{{.PhotosRouteIssue}}</p>{{end}}
       {{if not .Operation}}
       <div class="dd-intro">
         <h1>Review {{.Plan.Home.Name}} before we build it</h1>

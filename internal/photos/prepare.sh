@@ -22,7 +22,7 @@ route_status=0
 grep -Fq '    household-photos:' identity/routes.yaml || route_status=$?
 if (( route_status > 1 )); then
   echo 'The household access routes could not be read. Check the saved access configuration before retrying Photos.' >&2
-  exit "$route_status"
+  exit 77
 fi
 if (( route_status == 0 )); then
   # A published Photos route is proof of prior access setup even when its

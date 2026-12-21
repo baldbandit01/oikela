@@ -77,7 +77,7 @@ exec /usr/bin/grep "$@"
         self.assertEqual(result.returncode == 0, success, result.stderr)
         self.assertEqual((self.root / "library/original").read_text(), "fixture")
         events = self.events.read_text()
-        return (events, result.stderr.decode()) if include_error else events
+        return (events, result.stderr.decode(), result.returncode) if include_error else events
 
     def prepare(self, success=True, include_error=False):
         self.events.write_text("")
@@ -88,7 +88,7 @@ exec /usr/bin/grep "$@"
                      OIKELA_OPERATION="fixture"))
         self.assertEqual(result.returncode == 0, success, result.stderr)
         events = self.events.read_text()
-        return (events, result.stderr.decode()) if include_error else events
+        return (events, result.stderr.decode(), result.returncode) if include_error else events
 
     def established(self):
         # Render the pinned deployment once, then add original data.
@@ -209,14 +209,21 @@ exec /usr/bin/grep "$@"
                      (".env", ".photos-admin.json", "photos-config.json", "compose.access.yaml",
                       "identity/routes.yaml", "database/record", "library/original")}
         (self.root / "route-read-error").touch()
-        events, error = self.prepare(False, include_error=True)
+        events, error, code = self.prepare(False, include_error=True)
         self.assertEqual(events, "")
+        self.assertEqual(code, 77)
         self.assertIn("access routes could not be read", error)
-        events, error = self.connect(False, include_error=True)
+        events, error, code = self.connect(False, include_error=True)
         self.assertEqual(events, "")
+        self.assertEqual(code, 77)
         self.assertIn("access routes could not be read", error)
         self.assertEqual((self.root / "read-error-hit").read_text().splitlines(),
                          ["blocked", "blocked"])
+        for name, data in protected.items():
+            self.assertEqual((self.root / name).read_bytes(), data, name)
+        (self.root / "route-read-error").unlink()
+        self.assertEqual(self.prepare(), "")
+        self.assertIn("compose -f compose.yaml -f compose.access.yaml up", self.connect())
         for name, data in protected.items():
             self.assertEqual((self.root / name).read_bytes(), data, name)
 

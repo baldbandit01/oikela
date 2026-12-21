@@ -6,12 +6,23 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 )
+
+var errPhotosRoutesUnreadable = errors.New("Oikela couldn't read your home's access settings. Your existing Photos data was kept. Use the button below to try again. If this happens again, get help checking your home's access settings.")
+
+func photosGuestError(err error, fallback string) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 77 {
+		return errPhotosRoutesUnreadable
+	}
+	return fmt.Errorf("%s: %w", fallback, err)
+}
 
 func runPhotosConnect(ctx context.Context, args []string, operation, script string) error {
 	executable, err := os.Executable()

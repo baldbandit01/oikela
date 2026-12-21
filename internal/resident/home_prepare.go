@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -42,6 +43,7 @@ func (plan homePreparationPlan) digest() string {
 type homePreparation struct {
 	Plan                                                 homePreparationPlan
 	Status, Phase, Detail                                string
+	Issue                                                string `json:",omitempty"`
 	Updated                                              time.Time
 	CaptureID                                            string `json:",omitempty"`
 	Window                                               captureWindow
@@ -106,7 +108,7 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 		(operation.Phase != "resources" && operation.Phase != "applications" && operation.Phase != "identity" && operation.Phase != "owner") || form.Get("action") != "retry" {
 		return fmt.Errorf("this preparation is already recorded; review its current status")
 	}
-	operation.Status, operation.Detail, operation.Updated = "running", "", time.Now().UTC()
+	operation.Status, operation.Detail, operation.Issue, operation.Updated = "running", "", "", time.Now().UTC()
 	if err := p.save(); err != nil {
 		return err
 	}
@@ -157,6 +159,9 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 				operation.Detail = "Photos and household sign-in are installed. Activate the owner account to continue."
 			}
 		} else {
+			if errors.Is(err, errPhotosRoutesUnreadable) {
+				operation.Issue = "photos-routes"
+			}
 			operation.Detail += " " + err.Error()
 		}
 		operation.Updated = time.Now().UTC()
@@ -196,7 +201,7 @@ func (p *providerControl) preparePhotos(ctx context.Context, plan proxmox.Worklo
 	command := exec.CommandContext(ctx, "ssh", append(args, "sudo -n bash -s")...)
 	command.Stdin = strings.NewReader(script)
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("the Photos installation did not confirm a healthy application: %w", err)
+		return photosGuestError(err, "the Photos installation did not confirm a healthy application")
 	}
 	return nil
 }
@@ -258,12 +263,20 @@ func (p *providerControl) serveHomePrepare(w http.ResponseWriter, r *http.Reques
 		Plan                         homePreparationPlan
 		Operation                    *homePreparation
 		CSRF, Digest, Error, Warning string
-	}{header, access.isManagedOwner(link), "https://photos." + plan.Home.Domain, "https://" + plan.Home.Domain, identity.Clients.PortalID != "", plan, view.State.HomePreparation, csrf, plan.digest(), message, view.State.HomeCertificateIssue}
+		PhotosRouteIssue             string
+	}{header, access.isManagedOwner(link), "https://photos." + plan.Home.Domain, "https://" + plan.Home.Domain, identity.Clients.PortalID != "", plan, view.State.HomePreparation, csrf, plan.digest(), message, view.State.HomeCertificateIssue, photosRouteIssue(view.State.HomePreparation)}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	}
 	_ = setupCheckpoint.ExecuteTemplate(w, "home-prepare", model)
+}
+
+func photosRouteIssue(op *homePreparation) string {
+	if op != nil && op.Status == "interrupted" && op.Issue == "photos-routes" {
+		return errPhotosRoutesUnreadable.Error()
+	}
+	return ""
 }
 
 func (p *providerControl) serveHomeWelcome(w http.ResponseWriter, r *http.Request, access *identityAccess) {
