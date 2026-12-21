@@ -51,6 +51,40 @@ class Policy(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 rc.allocate(previous, [old, dict(old, tag_name="v0.4.0-alpha.4", target_commitish="wrong")])
 
+    def test_alpha13_recovery(self):
+        tags = ["v0.4.0-alpha.12"]
+        tag = "v0.4.0-alpha.14"
+        old = dict(tag_name=rc.INTERRUPTED, draft=True, prerelease=True, id=490583773,
+                   target_commitish="2b4076cef4d2050b68a72764d00ca428381191b0", assets=[], body="")
+        self.assertEqual(rc.allocate(tags, []), tag)
+        with self.assertRaises(SystemExit):
+            rc.allocate(tags, [old])
+        with patch.object(rc, "draft_fingerprint", return_value=
+                          "f43d3445a5e3bae8f7b1790f931382a40dfdacb5c9e8a0ef84f3daf73579c742"):
+            self.assertEqual(rc.allocate(tags, [old]), tag)
+            self.assertEqual(rc.allocate(tags+[tag], [old]), "v0.4.0-alpha.15")
+            for refs, releases in ((tags+[rc.INTERRUPTED], []), (tags, [old, old]),
+                                   (tags, [dict(old, id=1)]), (tags, [dict(old, draft=False)]),
+                                   (tags, [dict(old, target_commitish="b"*40)]),
+                                   (tags, [old, dict(old, tag_name=tag)])):
+                with self.assertRaises(SystemExit):
+                    rc.allocate(refs, releases)
+
+    def test_recovery_push_only(self):
+        last = dict(tag_name="v0.4.0-alpha.12", target_commitish="a"*40, draft=False,
+                    published_at="today", prerelease=True, immutable=True)
+        with (patch.object(rc, "guard"), patch.object(rc, "verified", return_value=True),
+              patch.object(rc, "pages", side_effect=lambda p: [last] if p == "releases" else []),
+              patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}),
+              patch.object(rc, "changes", return_value=["docs/releases.md"]) as diff,
+              patch.dict(os.environ, GITHUB_EVENT_NAME="push", BEFORE="b"*40)):
+            self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.14", "a"*40))
+            diff.side_effect = [["docs/releases.md"], []]
+            self.assertEqual(rc.decision()[0], "test")
+            diff.side_effect = None
+            last["tag_name"] = "v0.4.0-alpha.14"
+            self.assertEqual(rc.decision()[0], "test")
+
     def test_main_only_and_disabled_by_default(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
                         GITHUB_REF="refs/heads/main", OIKELA_PUBLIC_ALPHA=""), patch.object(rc, "RUN", "1"), patch.object(
