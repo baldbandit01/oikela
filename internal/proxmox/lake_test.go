@@ -115,8 +115,13 @@ func (f *lakeProvider) RoundTrip(req *http.Request) (*http.Response, error) {
 	p := f.review.Plan
 	var data any
 	switch req.Method + " " + req.URL.Path {
+	case "GET /api2/json/nodes/node/storage":
+		data = preparedVMStores()
 	case "GET /api2/json/nodes/node/storage/staging/content":
 		data = []any{}
+		if f.upload > 0 {
+			data = []map[string]string{{"volid": f.review.ImageVolume}}
+		}
 	case "POST /api2/json/nodes/node/storage/staging/upload":
 		if j.phase() != "uploading" {
 			f.t.Fatal("upload before intent")

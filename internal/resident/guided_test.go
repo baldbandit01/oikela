@@ -58,7 +58,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	interrupted := t.TempDir()
 	var captured atomic.Bool
 	var writes atomic.Int32
-	var inactive, firewallChanged, hardwareChanged, bridgeMoved atomic.Bool
+	var inactive, firewallChanged, hardwareChanged, bridgeMoved, imageSpaceUsed atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		var data any
@@ -70,6 +70,8 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		case r.Method == "GET" && path == "/nodes/home/storage":
 			if hardwareChanged.Load() {
 				data = json.RawMessage(`[{"storage":"new-disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			} else if imageSpaceUsed.Load() {
+				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":1}]`)
 			} else {
 				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
 			}
@@ -517,8 +519,13 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if !site.Ready || !site.Input.Reserved || !site.Input.OwnerChecked || site.Firewall == "" {
 			t.Fatal("corrected address lacked fresh reservation and firewall confirmation")
 		}
+		imageSpaceUsed.Store(true)
+		if provider.credentials.recheckSite(t.Context(), site, false) == nil || provider.credentials.recheckSite(t.Context(), site, true) != nil {
+			t.Fatal("incorrect staging capacity before or after verified upload")
+		}
+		imageSpaceUsed.Store(false)
 		bridgeMoved.Store(true)
-		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err == nil {
 			t.Fatal("accepted an address acquired by the Proxmox host since review")
 		}
 		if writes.Load() != providerWrites {
@@ -526,7 +533,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		bridgeMoved.Store(false)
 		firewallChanged.Store(true)
-		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err == nil {
 			t.Fatal("workload recheck accepted drift in the host firewall")
 		}
 		post("/setup", form, "/setup#readiness-result")
@@ -535,7 +542,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("a changed firewall retained the previous owner confirmation")
 		}
 		firewallChanged.Store(false)
-		if err := provider.credentials.recheckSite(t.Context(), site); err != nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err != nil {
 			t.Fatalf("recheck rejected an unchanged site: %v", err)
 		}
 		form.Set("reviewed_firewall", changed.Firewall)

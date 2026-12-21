@@ -253,8 +253,13 @@ func TestNativeVMChecksStoppedConfigurationBeforeStart(t *testing.T) {
 				w := httptest.NewRecorder()
 				var data any
 				switch req.URL.Path {
+				case "/api2/json/nodes/node/storage":
+					data = preparedVMStores()
 				case "/api2/json/nodes/node/storage/staging/content":
 					data = []any{}
+					if phase == "waiting-upload" {
+						data = []map[string]string{{"volid": review.ImageVolume}}
+					}
 				case "/api2/json/nodes/node/storage/staging/upload":
 					if phase != "uploading" {
 						t.Fatal("upload was not checkpointed")
