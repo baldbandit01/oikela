@@ -4,6 +4,7 @@
 
 ### For households
 
+- Setup checks storage again before sending the installer and creating the virtual machine. It stops if a selected location goes offline, runs short of space or no longer allows the selected files.
 - When Photos expands the certificate, Oikela checks home health and sign-in discovery, reports uncertain rollback, and keeps core renewal available after a confirmed rollback.
 - If a new automatic Proxmox enrollment stops, recovery remembers the approved server and public certificate even if saved setup preferences change.
 - If a Photos request comes from an expired page, Oikela explains that nothing started and offers a fresh progress review.

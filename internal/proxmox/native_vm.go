@@ -208,17 +208,35 @@ func downloadReviewedVM(ctx context.Context, p WorkloadPlan, directory string) (
 	return file, nil
 }
 
+func (r *Reader) checkImportVolume(ctx context.Context, review WorkloadReview, uploaded bool) error {
+	store := "/nodes/" + review.Plan.Node + "/storage/" + review.Plan.ImageStorage
+	var volumes []struct{ Volid string }
+	if err := r.get(ctx, store+"/content?content=import", &volumes); err != nil {
+		return err
+	}
+	matches := 0
+	for _, volume := range volumes {
+		if volume.Volid == "" {
+			return &StorageCheckError{Message: "Oikela couldn’t identify every setup file. Check the storage connection and try again."}
+		}
+		if volume.Volid == review.ImageVolume {
+			matches++
+		}
+	}
+	if !uploaded && matches > 0 {
+		return &StorageCheckError{Message: "The setup file already exists. Check the previous installation before trying again. Oikela won’t replace it."}
+	}
+	if uploaded && matches != 1 {
+		return &StorageCheckError{Message: "Oikela couldn’t confirm a single copy of the uploaded setup file. Check the previous upload before trying again."}
+	}
+	return nil
+}
+
 func (r *Reader) uploadVM(ctx context.Context, review WorkloadReview, image *os.File) (string, error) {
 	p := review.Plan
 	store := "/nodes/" + p.Node + "/storage/" + p.ImageStorage
-	var volumes []struct{ Volid string }
-	if err := r.get(ctx, store+"/content?content=import", &volumes); err != nil {
+	if err := r.checkImportVolume(ctx, review, false); err != nil {
 		return "", err
-	}
-	for _, volume := range volumes {
-		if volume.Volid == review.ImageVolume {
-			return "", fmt.Errorf("reviewed staging volume already exists; reconcile before retrying")
-		}
 	}
 	var form bytes.Buffer
 	writer := multipart.NewWriter(&form)
@@ -444,6 +462,25 @@ func (r *Reader) runNativeVM(ctx context.Context, p WorkloadPlan, approved, dire
 	}
 	defer os.Remove(image.Name())
 	defer image.Close()
+	// Download and verification can outlast the original storage review.
+	info, err := image.Stat()
+	if err != nil {
+		return err
+	}
+	stores, err := r.NodeStorage(ctx, p.Node)
+	if err != nil {
+		return err
+	}
+	before := stores
+	choices := RecommendStorage(stores)
+	if err := choices.CheckSetup(p.Storage, p.ImageStorage); err != nil {
+		return err
+	}
+	for _, store := range choices.Images {
+		if store.ID == p.ImageStorage && store.Available < info.Size() {
+			return &StorageCheckError{Message: "There isn’t enough space for the verified setup files. Free space in the selected location or choose another computer."}
+		}
+	}
 	if err := progress("uploading", "", ""); err != nil {
 		return err
 	}
@@ -455,6 +492,30 @@ func (r *Reader) runNativeVM(ctx context.Context, p WorkloadPlan, approved, dire
 		return err
 	}
 	if err := r.waitWorkloadTask(ctx, p.Node, task); err != nil {
+		return err
+	}
+	// The creation callback can activate a reviewed network. Check the
+	// completed upload before allowing that or a VM creation request.
+	stores, err = r.NodeStorage(ctx, p.Node)
+	if err != nil {
+		return err
+	}
+	if err := StorageAfterUpload(stores).CheckSetup(p.Storage, p.ImageStorage); err != nil {
+		return err
+	}
+	// Names can be reused for different backends. A matching type
+	// still does not prove ownership or identify the physical pool.
+	for _, old := range before {
+		if old.ID != p.Storage && old.ID != p.ImageStorage {
+			continue
+		}
+		for _, current := range stores {
+			if current.ID == old.ID && current.Type != old.Type {
+				return &StorageCheckError{Message: "The storage type changed during upload. Check the selected locations before trying again."}
+			}
+		}
+	}
+	if err := r.checkImportVolume(ctx, review, true); err != nil {
 		return err
 	}
 	if err := progress("creating", "", ""); err != nil {

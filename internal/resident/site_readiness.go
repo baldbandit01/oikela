@@ -76,7 +76,7 @@ func (p *providerControl) checkSite(ctx context.Context, form url.Values) error 
 			input.OwnerChecked = false
 		}
 	}
-	next := p.credentials.assessSite(ctx, input, reviewedFirewall)
+	next := p.credentials.assessSite(ctx, input, reviewedFirewall, false)
 	if ctx.Err() == context.Canceled {
 		return ctx.Err()
 	}
@@ -88,7 +88,7 @@ func (p *providerControl) checkSite(ctx context.Context, form url.Values) error 
 	return nil
 }
 
-func (c *providerCredentials) assessSite(ctx context.Context, input readinessInput, reviewedFirewall string) siteReadiness {
+func (c *providerCredentials) assessSite(ctx context.Context, input readinessInput, reviewedFirewall string, uploaded bool) siteReadiness {
 	result := siteReadiness{Input: input, Target: c.Target, Checked: time.Now().UTC()}
 	add := func(name, status, detail string) {
 		result.Checks = append(result.Checks, readinessCheck{name, status, detail})
@@ -102,9 +102,12 @@ func (c *providerCredentials) assessSite(ctx context.Context, input readinessInp
 
 	stores, storeErr := audit.NodeStorage(ctx, c.Target.Node)
 	visible, visibleErr := workload.NodeStorage(ctx, c.Target.Node)
-	disks := proxmox.RecommendStorage(stores).Disks
-	storageOK := storeErr == nil && visibleErr == nil && proxmox.HasStorage(disks, c.Target.DiskStorage) &&
-		proxmox.HasStorage(eligibleStorage(visible, c.Target), c.Target.ImageStorage)
+	choose := proxmox.RecommendStorage
+	if uploaded {
+		choose = proxmox.StorageAfterUpload
+	}
+	storageOK := storeErr == nil && visibleErr == nil && choose(stores).CheckSetup(c.Target.DiskStorage, c.Target.ImageStorage) == nil &&
+		choose(visible).CheckSetup(c.Target.DiskStorage, c.Target.ImageStorage) == nil
 	if storageOK {
 		add("Storage", "Checked", "The selected system and setup file storage are still available.")
 	} else {
@@ -222,15 +225,20 @@ func (r *siteReadiness) reservation() string {
 	return ""
 }
 
-func (c *providerCredentials) recheckSite(ctx context.Context, site *siteReadiness) error {
+func (c *providerCredentials) recheckSite(ctx context.Context, site *siteReadiness, uploaded bool) error {
 	if site == nil {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
-	current := c.assessSite(ctx, site.Input, site.Firewall)
+	current := c.assessSite(ctx, site.Input, site.Firewall, uploaded)
 	if !current.Ready || current.Address != site.Address || current.Firewall != site.Firewall {
-		return fmt.Errorf("the network or firewall changed after review. Recheck your network in Guided Setup before creating the test workload")
+		for _, check := range current.Checks {
+			if check.Name == "Storage" && check.Status != "Checked" {
+				return &proxmox.StorageCheckError{Message: "The selected storage needs attention. Check that both locations are online, have enough free space and still allow the selected files. Return to Guided Setup before trying again."}
+			}
+		}
+		return fmt.Errorf("The storage, network or firewall check no longer passes. Return to Guided Setup and check the connection again.")
 	}
 	return nil
 }

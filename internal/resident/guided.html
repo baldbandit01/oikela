@@ -76,6 +76,7 @@
           {{end}}
         {{else if eq .Status "interrupted"}}
           <p>Oikela stopped before it could finish verifying the environment. The operation record has been preserved.</p>
+          {{if .StorageAttention}}<p class="dd-alert" role="alert">{{.StorageAttention}}</p>{{end}}
           {{if .EnvironmentVerification}}
           <form method="post" action="/setup">
             <input type="hidden" name="csrf" value="{{$.CSRF}}">

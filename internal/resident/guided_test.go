@@ -58,7 +58,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	interrupted := t.TempDir()
 	var captured atomic.Bool
 	var writes atomic.Int32
-	var inactive, firewallChanged, hardwareChanged, bridgeMoved atomic.Bool
+	var inactive, firewallChanged, hardwareChanged, bridgeMoved, imageSpaceUsed atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api2/json")
 		var data any
@@ -70,6 +70,8 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		case r.Method == "GET" && path == "/nodes/home/storage":
 			if hardwareChanged.Load() {
 				data = json.RawMessage(`[{"storage":"new-disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
+			} else if imageSpaceUsed.Load() {
+				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":1}]`)
 			} else {
 				data = json.RawMessage(`[{"storage":"disks","type":"lvmthin","content":"images","active":1,"enabled":1,"avail":21474836480},{"storage":"images","type":"dir","content":"import","active":1,"enabled":1,"avail":8589934592}]`)
 			}
@@ -101,6 +103,8 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			data = json.RawMessage(`[{"vmid":102,"node":"home","type":"qemu"}]`)
 		case r.Method == "GET" && path == "/nodes/home/qemu/102/config":
 			data = map[string]string{"ipconfig0": "ip=192.0.2.21/24,gw=192.0.2.1"}
+		case r.Method == "GET" && path == "/nodes/home/qemu/101/config":
+			data = map[string]any{} // Read-only reconciliation cannot confirm this unfinished guest.
 		case r.Method == "GET" && (path == "/cluster/sdn/vnets" || path == "/cluster/sdn/zones"):
 			data = json.RawMessage(`[]`)
 		case r.Method == "GET" && path == "/cluster/nextid":
@@ -517,8 +521,13 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if !site.Ready || !site.Input.Reserved || !site.Input.OwnerChecked || site.Firewall == "" {
 			t.Fatal("corrected address lacked fresh reservation and firewall confirmation")
 		}
+		imageSpaceUsed.Store(true)
+		if provider.credentials.recheckSite(t.Context(), site, false) == nil || provider.credentials.recheckSite(t.Context(), site, true) != nil {
+			t.Fatal("incorrect staging capacity before or after verified upload")
+		}
+		imageSpaceUsed.Store(false)
 		bridgeMoved.Store(true)
-		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err == nil {
 			t.Fatal("accepted an address acquired by the Proxmox host since review")
 		}
 		if writes.Load() != providerWrites {
@@ -526,7 +535,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		bridgeMoved.Store(false)
 		firewallChanged.Store(true)
-		if err := provider.credentials.recheckSite(t.Context(), site); err == nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err == nil {
 			t.Fatal("workload recheck accepted drift in the host firewall")
 		}
 		post("/setup", form, "/setup#readiness-result")
@@ -535,7 +544,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("a changed firewall retained the previous owner confirmation")
 		}
 		firewallChanged.Store(false)
-		if err := provider.credentials.recheckSite(t.Context(), site); err != nil {
+		if err := provider.credentials.recheckSite(t.Context(), site, false); err != nil {
 			t.Fatalf("recheck rejected an unchanged site: %v", err)
 		}
 		form.Set("reviewed_firewall", changed.Firewall)
@@ -560,6 +569,59 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		if writes.Load() != providerWrites {
 			t.Fatal("independently managed readiness wrote provider configuration")
+		}
+		plan := proxmox.WorkloadPlan{
+			Origin: api.URL, Node: "home", Kind: "qemu", ImageURL: "https://cdimage.debian.org/images/cloud/trixie/20261123-2671/debian-13-genericcloud-amd64-20261123-2671.qcow2",
+			ImageChecksum: strings.Repeat("a", 128), ImageStorage: "images", Address: "192.0.2.20/24", Gateway: "192.0.2.1", Operator: "owner",
+			PublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGwSK8Ep7hkVpuDYvfzw0D7p0YWVm+cEO35wC/kv1bBm",
+			Boot:      true, VMID: 101, Name: "trial", Storage: "disks", Zone: "localnetwork", Bridge: "vmbr0", OperationID: strings.Repeat("a", 24)}
+		jobReview, err := plan.Review()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, message := range []string{
+			"The selected storage needs attention. Check that both locations are online, have enough free space and still allow the selected files. Return to Guided Setup before trying again.",
+			"Oikela couldn’t confirm a single copy of the uploaded setup file. Check the previous upload before trying again.",
+		} {
+			provider.state.Job = &providerJob{Review: jobReview, Phase: "uploading", EnvironmentVerification: true}
+			provider.state.Job.interrupt(&proxmox.StorageCheckError{Message: message})
+			if err := provider.save(); err != nil {
+				t.Fatal(err)
+			}
+			if page := send("GET", "/setup", nil); page.Code != 200 || !strings.Contains(page.Body.String(), message) {
+				t.Fatal("guided setup hid the storage stop reason")
+			}
+			reloaded, err := openProvider(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reloadedHandler := handlerWithProvider(c, reloaded, host, "", "fixture", "", nil)
+			auth := httptest.NewRequest("POST", "http://"+host+"/auth/local", strings.NewReader(url.Values{"csrf": {"fixture"}, "password": {password[1]}}.Encode()))
+			auth.Header.Set("Origin", "http://"+host)
+			auth.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			authResponse := httptest.NewRecorder()
+			reloadedHandler.ServeHTTP(authResponse, auth)
+			if authResponse.Code != http.StatusSeeOther || len(authResponse.Result().Cookies()) != 1 {
+				t.Fatal("reload sign-in failed")
+			}
+			reloadedSession := authResponse.Result().Cookies()[0]
+			read := func() string {
+				request := httptest.NewRequest("GET", "http://"+host+"/setup", nil)
+				request.AddCookie(reloadedSession)
+				response := httptest.NewRecorder()
+				reloadedHandler.ServeHTTP(response, request)
+				if response.Code != 200 {
+					t.Fatalf("reloaded setup returned %d", response.Code)
+				}
+				return response.Body.String()
+			}
+			if !strings.Contains(read(), message) {
+				t.Fatal("reload hid the storage stop reason")
+			}
+			if err := reloaded.reconcileVM(t.Context()); err != nil || !strings.Contains(read(), message) || reloaded.state.Job.Status != "interrupted" || writes.Load() != providerWrites {
+				t.Fatal("read-only environment check lost the storage reason or wrote provider state", err)
+			}
+			reloaded.cancel()
 		}
 	}
 	reopened, err := openProvider(dir)
