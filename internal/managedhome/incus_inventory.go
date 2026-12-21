@@ -137,11 +137,13 @@ func incusExpectedKeys(path string) []string {
 	case "":
 		return []string{"type", "status_code", "metadata", "error", "error_code"}
 	case "/metadata":
-		return []string{"environment", "cpu", "memory"}
+		return []string{"environment", "cpu", "memory", "project", "name", "location", "type", "expanded_config"}
 	case "/metadata/environment":
 		return []string{"server", "server_name"}
 	case "/metadata/cpu", "/metadata/memory":
 		return []string{"total"}
+	case "/metadata/expanded_config":
+		return []string{"limits.cpu", "limits.memory"}
 	default:
 		return nil
 	}
