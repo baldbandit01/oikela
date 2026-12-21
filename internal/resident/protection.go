@@ -60,6 +60,19 @@ func (h householdProtection) Coverage() string {
 
 type backupAttempt struct{ id string }
 
+// Called with p.mu held. A failed rename or directory sync leaves the
+// on-disk outcome uncertain. Keep the last selected receipt in memory until
+// openProvider reconciles the saved operation. p.save blocks further starts.
+func (p *providerControl) saveBackupProgress(previous householdProtection) error {
+	if err := p.save(); err != nil {
+		previous.Status = "interrupted"
+		previous.Detail = "Reopen the controller to check which backup was saved."
+		*p.state.HomeProtection = previous
+		return err
+	}
+	return nil
+}
+
 func (p *providerControl) finishBackup(attempt *backupAttempt, r backup.Receipt, err error, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -67,6 +80,7 @@ func (p *providerControl) finishBackup(attempt *backupAttempt, r backup.Receipt,
 	if h == nil || h.Status != "running" || attempt == nil || p.attempt != attempt || h.CaptureID != attempt.id {
 		return
 	}
+	previous := *h
 	p.attempt = nil
 	p.running = false
 	if err == nil {
@@ -77,5 +91,5 @@ func (p *providerControl) finishBackup(attempt *backupAttempt, r backup.Receipt,
 			h.CaptureID, h.Pending = "", captureWindow{}
 		}
 	}
-	_ = p.save()
+	_ = p.saveBackupProgress(previous)
 }
