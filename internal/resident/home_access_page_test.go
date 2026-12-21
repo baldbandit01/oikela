@@ -65,8 +65,14 @@ func TestHouseholdAccessStaysWithOwnerAfterSetup(t *testing.T) {
 			t.Fatalf("unauthenticated %s leaked or lost its return: %d %q", tc.path, w.Code, w.Header().Get("Location"))
 		}
 	}
-	if w := send("/home/access", "recovery"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/auth/oidc?return_to=%2Fhome%2Faccess" || strings.Contains(w.Body.String(), "Fixture home") {
-		t.Fatalf("recovery session exposed the home: %d %s", w.Code, w.Body.String())
+	if w := send("/home/access", "recovery"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Recovery access") || !strings.Contains(w.Body.String(), "/auth/settings?advanced=1") || strings.Contains(w.Body.String(), "Fixture home") || strings.Contains(w.Body.String(), "/auth/oidc") {
+		t.Fatalf("recovery session lost local controls or exposed the home: %d %s", w.Code, w.Body.String())
+	}
+	if w := send("/auth/settings?advanced=1", "recovery"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Manage SSH access") {
+		t.Fatalf("recovery could not reach controls while provider was unavailable: %d", w.Code)
+	}
+	if w := send("/setup/welcome", "recovery"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="/home/access"`) {
+		t.Fatalf("recovery could not reach access from Welcome: %d", w.Code)
 	}
 	if w := send("/home/access", "other"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/auth/oidc?return_to=%2Fhome%2Faccess" || strings.Contains(w.Body.String(), "Fixture home") {
 		t.Fatalf("non-owner session exposed the home: %d %s", w.Code, w.Body.String())
@@ -75,8 +81,18 @@ func TestHouseholdAccessStaysWithOwnerAfterSetup(t *testing.T) {
 		t.Fatalf("old account entry did not redirect: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	w := send("/home/access", "owner")
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Fixture home") || !strings.Contains(w.Body.String(), "Change recovery password") || !strings.Contains(w.Body.String(), "/setup/welcome") || strings.Contains(w.Body.String(), `type="password"`) || strings.Contains(w.Body.String(), "Continue to Proxmox") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Fixture home") || !strings.Contains(w.Body.String(), "Change recovery password") || !strings.Contains(w.Body.String(), "/setup/welcome") || strings.Contains(w.Body.String(), `type="password"`) || strings.Contains(w.Body.String(), "Continue to Proxmox") || strings.Contains(w.Body.String(), "Protected &amp; ready") || strings.Contains(w.Body.String(), "Fixture home Setup") {
 		t.Fatalf("owner overview incorrect: %d %s", w.Code, w.Body.String())
+	}
+	for _, protection := range []*householdProtection{
+		{Status: "interrupted", Receipt: op.Receipt, VerifiedAt: now.Add(-time.Hour)},
+		verifiedProtection(op.Receipt, captureWindow{}, now.Add(-30*24*time.Hour)),
+	} {
+		provider.state.HomeProtection = protection
+		w := send("/home/access", "owner")
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Protected &amp; ready") || !strings.Contains(w.Body.String(), "Fixture home") {
+			t.Fatalf("access header overstated protection for %s: %d %s", protection.Status, w.Code, w.Body.String())
+		}
 	}
 	w = send("/auth/settings?advanced=1", "owner")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Continue to Proxmox") {

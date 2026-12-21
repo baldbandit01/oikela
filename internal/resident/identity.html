@@ -111,7 +111,7 @@
     {{else}}
       <h1 id="identity-title">Sign in to Oikela</h1>
       {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
-      <div class="setup-actions"><a class="claim-action" href="/auth/oidc">Sign in with your identity provider</a><a href="/auth/local">Use recovery password</a></div>
+      <div class="setup-actions"><a class="claim-action" href="/auth/oidc{{if eq .ReturnTo "/home/access"}}?return_to=%2Fhome%2Faccess&amp;fresh=1{{end}}">{{if .ReturnTo}}Sign in as household owner again{{else}}Sign in with your identity provider{{end}}</a><a href="/auth/local">Use recovery password</a>{{if .ReturnTo}}<a href="/setup/welcome">Back to Welcome</a>{{end}}</div>
     {{end}}
   </section>
 </main>

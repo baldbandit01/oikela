@@ -197,10 +197,11 @@
 {{define "dd-home-header"}}
 <header class="dd-header">
   <div class="dd-header-inner">
-    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if and (ne .Status "ready") (ne .Status "attention") (ne .Status "checking")}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
+    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if and (ne .Status "ready") (ne .Status "attention") (ne .Status "checking") (ne .Status "access")}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
     {{if eq .Status "ready"}}<span class="dd-badge">Protected &amp; ready</span>
     {{else if eq .Status "attention"}}<span class="dd-header-status" role="status">Protection needs attention</span>
     {{else if eq .Status "checking"}}<span class="dd-header-status" role="status">Checking protection</span>
+    {{else if eq .Status "access"}}<span class="dd-header-status">Access</span>
     {{else if eq .Status "preparing"}}<span class="dd-header-status">Safe to close and resume anytime</span>
     {{else}}<span class="dd-header-status">Progress saves automatically</span>{{end}}
   </div>
@@ -691,6 +692,30 @@
         <form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="dd-button dd-secondary">Sign out</button></form>
       </div>
       <details><summary>Advanced controller administration</summary><p>Manage technical access and controller settings separately from everyday household sign-in.</p><a href="/auth/settings?advanced=1">Open controller administration</a></details>
+    </section>
+  </main>
+</body>
+</html>
+{{end}}
+
+{{define "home-recovery-access"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recovery access · Oikela</title>
+  <link rel="stylesheet" href="/brand/css/tokens.css">
+  <link rel="stylesheet" href="/direction-d.css">
+</head>
+<body class="direction-d">
+  {{template "dd-home-header" .Header}}
+  <main class="dd-main dd-setup">
+    <section class="dd-panel" aria-labelledby="recovery-access-title">
+      <div class="dd-intro"><h1 id="recovery-access-title">Recovery access</h1><p>You are using the independent controller recovery sign-in. It remains available when your home's identity provider is down.</p></div>
+      <div class="dd-actions"><a class="dd-button" href="/auth/settings?advanced=1">Open controller administration</a><a href="/setup/welcome">Back to Welcome</a></div>
+      <p>To manage household owner sign-in, use the owner account when the home identity service is available.</p>
+      <form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="dd-button dd-secondary">Sign out</button></form>
     </section>
   </main>
 </body>

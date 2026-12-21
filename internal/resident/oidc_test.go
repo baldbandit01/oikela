@@ -263,6 +263,44 @@ func TestBrowserOIDCAndIndependentRecoveryOverLoopback(t *testing.T) {
 	mu.Unlock()
 	browser = newBrowser()
 	complete(browser, send(browser, "GET", app.URL+"/auth/oidc", nil, ""), 403)
+	// A wrong-account callback for a saved access destination must offer a
+	// fresh owner retry without echoing an arbitrary redirect target.
+	accessBrowser := newBrowser()
+	start := send(accessBrowser, "GET", app.URL+"/auth/oidc?return_to=%2Fhome%2Faccess", nil, "")
+	authorize := send(accessBrowser, "GET", start.Header.Get("Location"), nil, "")
+	callback := send(accessBrowser, "GET", authorize.Header.Get("Location"), nil, "")
+	wrongBody, wrongErr := io.ReadAll(callback.Body)
+	start.Body.Close()
+	authorize.Body.Close()
+	callback.Body.Close()
+	if wrongErr != nil || callback.StatusCode != http.StatusForbidden ||
+		!strings.Contains(string(wrongBody), `href="/auth/oidc?return_to=%2Fhome%2Faccess&amp;fresh=1"`) ||
+		!strings.Contains(string(wrongBody), `href="/auth/local"`) ||
+		!strings.Contains(string(wrongBody), `href="/setup/welcome"`) {
+		t.Fatal("wrong-account callback lost the fixed access retry")
+	}
+	retry := send(accessBrowser, "GET", app.URL+"/auth/oidc?return_to=%2Fhome%2Faccess&fresh=1", nil, "")
+	retryURL, err := url.Parse(retry.Header.Get("Location"))
+	retry.Body.Close()
+	if err != nil || retryURL.Query().Get("prompt") != "login" {
+		t.Fatal("owner retry did not ask the provider for a fresh sign-in")
+	}
+	// Cancellation retains the same destination in the server-side pending
+	// flow, without submitting a code or changing the recorded owner.
+	start = send(accessBrowser, "GET", app.URL+"/auth/oidc?return_to=%2Fhome%2Faccess", nil, "")
+	state, err := url.Parse(start.Header.Get("Location"))
+	start.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback = send(accessBrowser, "GET", app.URL+"/auth/callback?state="+url.QueryEscape(state.Query().Get("state"))+"&error=access_denied", nil, "")
+	cancelBody, cancelErr := io.ReadAll(callback.Body)
+	callback.Body.Close()
+	if cancelErr != nil || callback.StatusCode != http.StatusForbidden ||
+		!strings.Contains(string(cancelBody), `href="/auth/oidc?return_to=%2Fhome%2Faccess&amp;fresh=1"`) ||
+		!strings.Contains(string(cancelBody), `href="/setup/welcome"`) {
+		t.Fatal("cancelled callback lost the fixed access retry")
+	}
 	provider.Close()
 	browser = newBrowser()
 	response = send(browser, "GET", app.URL+"/auth/local", nil, "")

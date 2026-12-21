@@ -23,6 +23,14 @@ func (p *providerControl) serveHouseholdAccess(w http.ResponseWriter, r *http.Re
 		http.Error(w, "Household owner access requires recovery", http.StatusServiceUnavailable)
 		return
 	}
+	if method == "local recovery" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = setupCheckpoint.ExecuteTemplate(w, "home-recovery-access", struct {
+			Header homeHeader
+			CSRF   string
+		}{homeHeader{Name: "Recovery access", Status: "access"}, csrf})
+		return
+	}
 	if method != "OIDC" {
 		http.Redirect(w, r, "/auth/oidc?return_to=%2Fhome%2Faccess", http.StatusSeeOther)
 		return
@@ -31,7 +39,7 @@ func (p *providerControl) serveHouseholdAccess(w http.ResponseWriter, r *http.Re
 		Header  homeHeader
 		HomeURL string
 		CSRF    string
-	}{homeHeader{Name: op.Plan.Home.Name, Status: "ready"}, "https://" + op.Plan.Home.Domain, csrf}
+	}{homeHeader{Name: op.Plan.Home.Name, Status: "access"}, "https://" + op.Plan.Home.Domain, csrf}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = setupCheckpoint.ExecuteTemplate(w, "home-access", model)
 }

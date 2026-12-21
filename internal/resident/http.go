@@ -173,6 +173,7 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 		link, linkErr := identity.record()
 		linked := linkErr == nil && link.Subject != ""
 		if r.Method == http.MethodGet && r.URL.Path == "/auth/callback" {
+			returnTo := identity.callbackReturn(r)
 			householdPath := ""
 			var ownerReady func()
 			var authorizePhotos func(string, string, identityLink) error
@@ -189,14 +190,14 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 						mode = "owner-retry"
 					}
 				}
-				renderIdentity(w, mode, csrf, host, err.Error())
+				renderIdentityReturn(w, mode, csrf, host, err.Error(), returnTo)
 			}
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/auth/oidc" && linked {
 			if err := identity.start(w, r, host, link, false); err != nil {
 				w.WriteHeader(http.StatusServiceUnavailable)
-				renderIdentity(w, "sign-in", csrf, host, err.Error())
+				renderIdentityReturn(w, "sign-in", csrf, host, err.Error(), householdReturnRequest(r, false, ""))
 			}
 			return
 		}

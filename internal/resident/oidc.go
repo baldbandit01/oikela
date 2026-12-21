@@ -267,7 +267,7 @@ func (a *identityAccess) startIdentityFlow(w http.ResponseWriter, r *http.Reques
 	http.SetCookie(w, &http.Cookie{Name: "oikela_oidc", Value: state, Path: "/auth/callback", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: 30 * 60})
 	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
-	if linking || photosReview != "" {
+	if linking || photosReview != "" || (returnTo == "/home/access" && r.URL.Query().Get("fresh") == "1") {
 		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"))
 	}
 	if photosReview != "" {
@@ -376,6 +376,22 @@ func (a *identityAccess) finish(w http.ResponseWriter, r *http.Request, host, ho
 	return nil
 }
 
+// A failed callback may show a fresh fixed-path retry only when the request
+// still proves possession of this browser's pending server-side flow.
+func (a *identityAccess) callbackReturn(r *http.Request) string {
+	cookie, err := r.Cookie("oikela_oidc")
+	if err != nil || !equal(cookie.Value, r.URL.Query().Get("state")) {
+		return ""
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	flow, ok := a.flows[cookie.Value]
+	if ok && time.Now().Before(flow.expires) && flow.returnTo == "/home/access" {
+		return flow.returnTo
+	}
+	return ""
+}
+
 // Keep the post-login destination in the server-side OIDC state. Never use a
 // caller-supplied URL for a redirect after authentication.
 func householdReturnRequest(r *http.Request, linking bool, photosReview string) string {
@@ -393,11 +409,15 @@ func (flow identityFlow) householdDestination(householdPath string) string {
 }
 
 func renderIdentity(w http.ResponseWriter, mode, csrf, host, message string) {
+	renderIdentityReturn(w, mode, csrf, host, message, "")
+}
+
+func renderIdentityReturn(w http.ResponseWriter, mode, csrf, host, message, returnTo string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = identityPage.Execute(w, struct {
-		Mode, CSRF, Callback, Message string
-		Nav                           adminNav
-	}{mode, csrf, "http://" + host + "/auth/callback", message, adminNav{"account", csrf, true}})
+		Mode, CSRF, Callback, Message, ReturnTo string
+		Nav                                     adminNav
+	}{mode, csrf, "http://" + host + "/auth/callback", message, returnTo, adminNav{"account", csrf, true}})
 }
 
 func (a *identityAccess) settings(w http.ResponseWriter, r *http.Request, host, csrf string, linked bool) {

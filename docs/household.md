@@ -34,6 +34,9 @@ It shows your owner sign-in and the independent recovery option, with a way
 back to Welcome. If your controller session has ended, sign in through your
 home's sign-in service and return to that page. Technical controller settings
 are under **Advanced controller administration**.
+If the home sign-in service is unavailable, use your independent recovery
+password. **Manage access** then offers **Open controller administration**
+without sending you back through the unavailable service.
 
 The recovery password is separate from the everyday sign-in password. During
 setup, Oikela asks you to enter it once more to check that you can use it
@@ -46,8 +49,8 @@ If you can’t get back in, [follow the recovery steps](troubleshooting.md#claim
 
 - To change the controller recovery password, use **Manage access → Change recovery password** and provide the current recovery password. Save the replacement privately. The change signs out controller sessions. **Sign out** ends the current browser session.
 - Use **Show password** beside a recovery password field to check what you typed, then **Hide password** when you are done. Each field starts hidden, including setup, recovery sign-in and password change. Showing a password does not save or submit it.
-- Use **Account → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.
-- Use **Account → Controller updates** only with a configured and verified release channel. Read the notes and confirm the release there. See [distribution transition](releases.md#distribution-transition) before relying on in-app updates.
+- Use **Manage access → Advanced controller administration → Open controller administration → Manage SSH access** to replace the controller owner's managed public key or set operator defaults for future workloads. Keep the corresponding private key on your workstation. Existing workload accounts and unrelated authorized keys are preserved.
+- Use **Manage access → Advanced controller administration → Open controller administration → Controller updates** only with a configured and verified release channel. Read the notes and confirm the release there. See [distribution transition](releases.md#distribution-transition) before relying on in-app updates.
 
 Individual administrator lifecycle, successor access, and full household
 invitations and device management still have open qualification or design
