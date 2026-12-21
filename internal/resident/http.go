@@ -282,6 +282,20 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 				}
 				return
 			}
+			if r.Method == http.MethodPost && r.URL.Path == "/home/photos" && provider != nil && linked {
+				r.Body = http.MaxBytesReader(w, r.Body, 4096)
+				if r.Header.Get("Origin") != "http://"+host || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" || r.ParseForm() != nil ||
+					len(r.PostForm["csrf"]) != 1 || len(r.PostForm["review"]) != 1 || len(r.PostForm["action"]) != 1 ||
+					(r.PostForm.Get("action") != "install" && r.PostForm.Get("action") != "protect") {
+					http.Error(w, "Administrator authentication required", http.StatusUnauthorized)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(http.StatusUnauthorized)
+				renderIdentity(w, "photos-sign-in", csrf, host, "Sign in as the household owner to review Photos. This request didn’t start any work.")
+				return
+			}
 			http.Error(w, "Administrator authentication required", http.StatusUnauthorized)
 			return
 		}

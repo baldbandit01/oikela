@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,9 @@ func TestExpiredPhotosRequestOffersFreshReadOnlyReview(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "controller")
 	controller := openFixture(t, dir)
 	defer controller.Close()
+	if _, err := controller.InitializeRecovery(); err != nil {
+		t.Fatal(err)
+	}
 	const domain = "example.test"
 	link := identityLink{Issuer: "https://auth." + domain, ClientID: "controller-client", Subject: "owner-id"}
 	identity := householdIdentity{Domain: domain, Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID}}
@@ -65,7 +69,7 @@ func TestExpiredPhotosRequestOffersFreshReadOnlyReview(t *testing.T) {
 			}{
 				{"expired page", "install", "old", review, "OIDC", "page expired", "/home/photos"},
 				{"changed home", "protect", csrf, "old", "OIDC", "home changed", "/home/photos"},
-				{"ended sign-in", "install", csrf, review, "local", "sign-in ended", "/auth/oidc"},
+				{"ended sign-in", "install", csrf, review, "local", "Sign in as the household owner", "/auth/oidc"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					response := send(http.MethodPost, tc.action, tc.csrf, tc.review, tc.session, "http://"+host)
@@ -97,5 +101,91 @@ func TestExpiredPhotosRequestOffersFreshReadOnlyReview(t *testing.T) {
 	badOrigin := send(http.MethodPost, "install", csrf, review, "OIDC", "http://another.test")
 	if badOrigin.Code != http.StatusForbidden || strings.Contains(badOrigin.Body.String(), "private-progress") {
 		t.Fatal("untrusted origin received a Photos review")
+	}
+	// The real router checks an expired session before Photos dispatch.
+	// Rejected forms must still give a next step without household details.
+	const origin = "http://" + host
+	handler := handlerWithIdentity(controller, p, access, host, "", csrf, "", nil)
+	login := func() *http.Cookie {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if err := access.signInAs(w, "OIDC", link); err != nil {
+			t.Fatal(err)
+		}
+		return w.Result().Cookies()[0]
+	}
+	routed := func(cookie *http.Cookie, method, from, contentType string, form url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, origin+"/home/photos", strings.NewReader(form.Encode()))
+		r.Header.Set("Origin", from)
+		r.Header.Set("Content-Type", contentType)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	form := url.Values{"action": {"install"}, "csrf": {csrf}, "review": {review}}
+	expired := login()
+	access.mu.Lock()
+	session := access.sessions[expired.Value]
+	session.expires = time.Now().Add(-time.Minute)
+	access.sessions[expired.Value] = session
+	access.mu.Unlock()
+	p.state.HomePhotos = &homePhotosOperation{Review: review, Status: "running", Phase: "install", Detail: "private-progress"}
+	if err := p.save(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, providerStateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := json.Marshal(p.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := routed(expired, http.MethodPost, origin, "application/x-www-form-urlencoded", form)
+	body := response.Body.String()
+	if response.Code != http.StatusUnauthorized || response.Header().Get("Cache-Control") != "no-store" ||
+		!strings.Contains(body, "This request didn’t start any work") ||
+		!strings.Contains(body, `href="/auth/oidc">Sign in as owner`) ||
+		strings.Contains(body, "Private fixture") || strings.Contains(body, "private-progress") ||
+		strings.Contains(body, `name="review"`) || strings.Contains(body, `http-equiv="refresh"`) {
+		t.Fatalf("routed expired session lacked safe next step: HTTP %d %s", response.Code, body)
+	}
+	for _, tc := range []struct {
+		name, from, contentType string
+		form                    url.Values
+	}{
+		{"untrusted origin", "http://another.test", "application/x-www-form-urlencoded", form},
+		{"wrong content type", origin, "application/json", form},
+		{"missing review", origin, "application/x-www-form-urlencoded", url.Values{"action": {"install"}, "csrf": {csrf}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := routed(expired, http.MethodPost, tc.from, tc.contentType, tc.form)
+			if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "Administrator authentication required") ||
+				strings.Contains(w.Body.String(), "Sign in as owner") || strings.Contains(w.Body.String(), "Private fixture") {
+				t.Fatalf("malformed request exposed the sign-in page: HTTP %d", w.Code)
+			}
+		})
+	}
+	after, err := json.Marshal(p.state)
+	if err != nil || string(before) != string(after) || p.running {
+		t.Fatal("routed expired request changed saved work")
+	}
+	stillSaved, err := os.ReadFile(filepath.Join(dir, providerStateFile))
+	if err != nil || string(saved) != string(stillSaved) {
+		t.Fatal("routed expired request changed persisted work")
+	}
+	owner := login()
+	valid := routed(owner, http.MethodPost, origin, "application/x-www-form-urlencoded", form)
+	if valid.Code != http.StatusBadRequest || !strings.Contains(valid.Body.String(), "Resume Photos from its recorded stage") ||
+		strings.Contains(valid.Body.String(), "Sign in as owner") {
+		t.Fatalf("valid owner did not reach Photos handler: HTTP %d", valid.Code)
+	}
+	after, err = json.Marshal(p.state)
+	if err != nil || string(before) != string(after) || p.running {
+		t.Fatal("valid-owner fixture unexpectedly started work")
 	}
 }

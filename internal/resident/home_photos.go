@@ -281,7 +281,7 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		if method != "OIDC" || !equal(r.PostForm.Get("csrf"), csrf) || !equal(r.PostForm.Get("review"), review) {
 			switch {
 			case method != "OIDC":
-				model.Error = "Your owner sign-in ended. Sign in again to check Photos. This request didn’t start any work."
+				model.Error = "Sign in as the household owner to check Photos. This request didn’t start any work."
 			case !equal(r.PostForm.Get("csrf"), csrf):
 				model.Error = "This page expired. This request didn’t start any work."
 			default:

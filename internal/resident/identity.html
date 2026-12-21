@@ -95,6 +95,10 @@
         <p><label>Confirm new recovery password <input name="confirm" type="password" autocomplete="new-password" required></label></p>
         <div class="setup-actions"><button class="claim-action">Save password</button><a href="/auth/settings">Cancel</a></div>
       </form>
+    {{else if eq .Mode "photos-sign-in"}}
+      <h1 id="identity-title">Sign in to review Photos</h1>
+      <p class="claim-error" role="alert">{{.Message}}</p>
+      <div class="setup-actions"><a class="claim-action" href="/auth/oidc">Sign in as owner</a><a href="/setup/welcome">Back to your home</a></div>
     {{else}}
       <h1 id="identity-title">Sign in to Oikela</h1>
       {{if .Message}}<p class="claim-error" role="alert">{{.Message}}</p>{{end}}
