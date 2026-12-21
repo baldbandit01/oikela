@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const root = new URL(process.argv[2]);
@@ -47,7 +47,7 @@ try {
   await page.goto(new URL('/setup', root).href);
   await title('Resume your setup');
   await capture('direction-d-resume.png');
-  await page.getByLabel('Setup recovery password').fill(password);
+  await page.getByLabel('Setup recovery password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Resume Setup', exact: true }).click();
 
   await title('Connect Oikela to your home hardware');
@@ -103,7 +103,69 @@ try {
   assert.match(await page.locator(':focus').innerText(), /Update details or run the checks again/);
   await capture('direction-d-connect-ready-mobile-dark.png');
   assert.deepEqual(errors, []);
-  console.log('Passed browser claim, Connect, network plan adoption, saved results and technical access, responsive reflow, dark mode and keyboard focus.');
+
+  // Exercise the shipped script with native browser focus and key handling.
+  const reveal = await browser.newPage();
+  reveal.on('pageerror', error => errors.push(error.message));
+  await reveal.setContent(`<form id="recovery-form">
+    <input id="first" type="password" required>
+    <button type="button" data-password-toggle="first" data-password-label="first recovery" aria-controls="first" aria-describedby="first-visibility" aria-label="Show password for first recovery" hidden>Show password</button>
+    <span id="first-visibility" role="status">Password hidden.</span>
+    <input id="second" type="password" required>
+    <button type="button" data-password-toggle="second" data-password-label="second recovery" aria-controls="second" aria-describedby="second-visibility" aria-label="Show password for second recovery" hidden>Show password</button>
+    <span id="second-visibility" role="status">Password hidden.</span>
+    <button type="submit">Continue</button>
+  </form>`);
+  await reveal.evaluate(() => {
+    window.submissions = 0;
+    document.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault();
+      window.submissions++;
+    });
+  });
+  await reveal.addScriptTag({ content: await readFile(new URL('./setup-secrets.js', import.meta.url), 'utf8') });
+  const first = reveal.locator('#first');
+  const second = reveal.locator('#second');
+  const firstButton = reveal.locator('button[data-password-toggle="first"]');
+  const secondButton = reveal.locator('button[data-password-toggle="second"]');
+  await first.fill('first fixture secret');
+  await second.fill('second fixture secret');
+  assert.equal(await first.getAttribute('type'), 'password');
+  assert.equal(await second.getAttribute('type'), 'password');
+  assert.equal(await firstButton.getAttribute('type'), 'button');
+  assert.equal(await secondButton.getAttribute('type'), 'button');
+  assert.equal(await firstButton.getAttribute('aria-label'), 'Show password for first recovery');
+  assert.equal(await secondButton.getAttribute('aria-label'), 'Show password for second recovery');
+  await first.focus();
+  await reveal.keyboard.press('Tab');
+  assert.equal(await firstButton.evaluate(button => document.activeElement === button), true);
+  await reveal.keyboard.press('Space');
+  assert.equal(await first.getAttribute('type'), 'text');
+  assert.equal(await second.getAttribute('type'), 'password');
+  assert.equal(await firstButton.evaluate(button => document.activeElement === button), true);
+  assert.equal(await firstButton.getAttribute('aria-label'), 'Hide password for first recovery');
+  assert.equal(await reveal.locator('#first-visibility').innerText(), 'Password visible.');
+  await reveal.keyboard.press('Tab');
+  assert.equal(await second.evaluate(field => document.activeElement === field), true);
+  await reveal.keyboard.press('Tab');
+  assert.equal(await secondButton.evaluate(button => document.activeElement === button), true);
+  await reveal.keyboard.press('Enter');
+  assert.equal(await first.getAttribute('type'), 'text');
+  assert.equal(await second.getAttribute('type'), 'text');
+  assert.equal(await secondButton.evaluate(button => document.activeElement === button), true);
+  assert.equal(await secondButton.getAttribute('aria-label'), 'Hide password for second recovery');
+  await reveal.keyboard.press('Space');
+  assert.equal(await second.getAttribute('type'), 'password');
+  assert.equal(await secondButton.getAttribute('aria-label'), 'Show password for second recovery');
+  assert.equal(await reveal.locator('#second-visibility').innerText(), 'Password hidden.');
+  assert.equal(await first.inputValue(), 'first fixture secret');
+  assert.equal(await second.inputValue(), 'second fixture secret');
+  assert.equal(await reveal.evaluate(() => window.submissions), 0);
+  await reveal.getByRole('button', { name: 'Continue' }).click();
+  assert.equal(await reveal.evaluate(() => window.submissions), 1);
+  assert.deepEqual(errors, []);
+  await reveal.close();
+  console.log('Passed browser claim, Connect, responsive reflow, and native recovery reveal keyboard and submission checks.');
 } finally {
   await browser.close();
 }

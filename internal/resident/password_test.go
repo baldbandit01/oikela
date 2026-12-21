@@ -57,9 +57,10 @@ func TestAdministratorNavigationSignOutAndPasswordChange(t *testing.T) {
 	if got := send("POST", "/auth/password", "https://other.example", change, other); got.Code != 403 {
 		t.Fatal("password change accepted cross-origin")
 	}
-	change.Set("current", "incorrect")
-	if got := send("POST", "/auth/password", origin, change, other); got.Code != 400 {
-		t.Fatal("password change accepted wrong current password")
+	change.Set("current", "fixture-secret")
+	if got := send("POST", "/auth/password", origin, change, other); got.Code != 400 ||
+		strings.Contains(got.Body.String(), "fixture-secret") {
+		t.Fatal("password change accepted or echoed the wrong current password")
 	}
 	change.Set("current", old)
 	another := login(old)

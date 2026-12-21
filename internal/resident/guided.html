@@ -593,6 +593,7 @@
   <title>Independent recovery · Oikela</title>
   <link rel="stylesheet" href="/brand/css/tokens.css">
   <link rel="stylesheet" href="/direction-d.css">
+  <script src="/setup-secrets.js" defer></script>
   <script src="/setup-session.js" defer></script>
 </head>
 <body class="direction-d">
@@ -603,15 +604,19 @@
       <section class="dd-panel">
         <div class="dd-intro">
           {{if .Confirmed}}<h1>Recovery password verified</h1><p>Oikela is restoring a copy of your first household backup. It will retire your temporary setup password after the backup is verified.</p>
-          {{else if .Trial}}<h1>Check your recovery password</h1><p>Enter the password you saved. The recovery check works independently of your household sign-in.</p>
-          {{else}}<h1>Set up independent recovery</h1><p>Choose a separate recovery password so you can reach Oikela if household sign-in is unavailable.</p>{{end}}
+          {{else if .Trial}}<h1>Check your recovery password</h1><p>Enter the password you saved once more so you know it works before your first backup. This check works independently of household sign-in.</p>
+          {{else}}<h1>Set up independent recovery</h1><p>Your everyday password belongs on your household sign-in page. Choose a separate recovery password so you can reach Oikela if that sign-in is unavailable. You will check this recovery password once before your first backup.</p>{{end}}
         </div>
         {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
         {{if .Confirmed}}<div class="dd-actions"><a class="dd-button" href="/setup/prepare">Return to preparation</a></div>
         {{else}}<form class="dd-form" method="post" action="{{if .Trial}}/setup/recovery-check{{else}}/setup/recovery{{end}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <label class="dd-field">Independent recovery password <input name="password" type="password" autocomplete="{{if .Trial}}current-password{{else}}new-password{{end}}" minlength="16" maxlength="128" required></label>
-          {{if not .Trial}}<label class="dd-field">Confirm recovery password <input name="confirm" type="password" autocomplete="new-password" minlength="16" maxlength="128" required></label>{{end}}
+          <label class="dd-field">Independent recovery password <input id="independent-recovery-password" name="password" type="password" autocomplete="{{if .Trial}}current-password{{else}}new-password{{end}}" minlength="16" maxlength="128" required></label>
+          <button type="button" class="password-reveal" data-password-toggle="independent-recovery-password" data-password-label="independent recovery" aria-controls="independent-recovery-password" aria-describedby="independent-recovery-password-visibility" aria-label="Show password for independent recovery" hidden>Show password</button>
+          <span id="independent-recovery-password-visibility" class="password-visibility" role="status">Password hidden.</span>
+          {{if not .Trial}}<label class="dd-field">Confirm recovery password <input id="confirm-recovery-password" name="confirm" type="password" autocomplete="new-password" minlength="16" maxlength="128" required></label>
+          <button type="button" class="password-reveal" data-password-toggle="confirm-recovery-password" data-password-label="recovery confirmation" aria-controls="confirm-recovery-password" aria-describedby="confirm-recovery-password-visibility" aria-label="Show password for recovery confirmation" hidden>Show password</button>
+          <span id="confirm-recovery-password-visibility" class="password-visibility" role="status">Password hidden.</span>{{end}}
           <div class="dd-actions"><a href="/setup/prepare">Back</a><button class="dd-button">{{if .Trial}}Verify recovery password{{else}}Save recovery password{{end}}</button></div>
         </form>{{end}}
       </section>

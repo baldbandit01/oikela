@@ -3,6 +3,21 @@ for (const field of document.querySelectorAll("input[data-reveal-on-focus]")) {
   field.addEventListener("blur", () => { field.type = "password"; });
 }
 
+for (const toggle of document.querySelectorAll("button[data-password-toggle]")) {
+  const field = document.getElementById(toggle.dataset.passwordToggle);
+  const status = document.getElementById(`${toggle.dataset.passwordToggle}-visibility`);
+  if (!field || field.type !== "password" || !status) continue;
+  const label = toggle.dataset.passwordLabel || "password";
+  toggle.hidden = false;
+  toggle.addEventListener("click", () => {
+    const showing = field.type === "password";
+    field.type = showing ? "text" : "password";
+    toggle.textContent = showing ? "Hide password" : "Show password";
+    toggle.setAttribute("aria-label", `${showing ? "Hide password for" : "Show password for"} ${label}`);
+    status.textContent = showing ? "Password visible." : "Password hidden.";
+  });
+}
+
 const recovery = document.querySelector("#setup-recovery-password code");
 if (recovery) {
   const copy = document.getElementById("copy-recovery");
