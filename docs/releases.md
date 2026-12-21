@@ -239,7 +239,21 @@ of current main for alpha.14 on merge. Verify both downloads before
 announcing availability. Leave the two drafts intact.
 
 
-Use **Re-run failed jobs** on the same run with the original artifact. An owned draft must match run ID, commit, version, notes and manifest. Only missing assets can be added. An already published match is verified again. Never replace bytes, reuse tags or delete a release to retry. On mismatch, stale main, incomplete upload or expired artifact, preserve evidence and inspect the release and tag. Stop for review if the draft cannot be matched. If publication succeeded but retrieval failed, retry the read-only jobs or dispatch main to verify the existing release before claiming availability. Never promote an experimental build.
+For a dropped connection, timeout or HTTP 408, 500, 502, 503 or 504, the
+publisher checks GitHub again after 1, 2 and 4 seconds. It accepts a matching
+upload even when the response was lost. It sends at most three requests
+per asset. A conflicting or incomplete asset stops recovery.
+
+If attempts run out or main advances during a checked upload, the protected
+job can save a seven-day receipt. Its name binds the draft identity, notes
+and asset digests. Its only file is the qualified checksum manifest. A later
+main can skip the number when the recent 100 artifacts include that receipt
+from a failed Candidate publisher and the draft still matches. The successor
+records the reservation in its immutable notes. An unknown or changed draft,
+missing evidence or a tag conflict requires investigation. Do not delete,
+edit or publish a superseded draft. Verify both downloads as usual.
+
+For the same main revision, use **Re-run failed jobs** with the original artifact. An owned draft must match run ID, commit, version, notes and manifest. Only missing assets can be added. An already published match is verified again. Never replace bytes, reuse tags or delete a release to retry. On mismatch, stale main, incomplete upload or expired artifact, preserve evidence and inspect the release and tag. Stop for review if the draft cannot be matched. If publication succeeded but retrieval failed, retry the read-only jobs or dispatch main to verify the existing release before claiming availability. Never promote an experimental build.
 
 ### Upgrade boundary
 
