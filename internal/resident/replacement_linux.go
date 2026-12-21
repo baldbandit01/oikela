@@ -103,9 +103,7 @@ func (r recoveryReader) Read(p []byte) (int, error) {
 }
 
 // The caller owns the private scratch directory and removes it on return.
-// Existing internal callers exercise archive/profile validation without a
-// separate receipt. Production recovery passes the independently held digest.
-func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destination string, digest ...string) error {
+func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destination, digest string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -127,7 +125,7 @@ func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destina
 	if _, err := io.Copy(io.Discard, stream); err != nil {
 		return err
 	}
-	if len(digest) > 0 && hex.EncodeToString(readback.Sum(nil)) != digest[0] {
+	if hex.EncodeToString(readback.Sum(nil)) != digest {
 		return fmt.Errorf("temporary archive changed during recovery. Check the temporary drive and retry")
 	}
 	marker, err := readRecoveryRecord(filepath.Join(output, "capture-complete"))

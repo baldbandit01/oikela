@@ -24,7 +24,7 @@ func TestCoreArchiveExcludesPhotosFiles(t *testing.T) {
 				t.Error("accepted Photos material during core verification")
 			}
 			dest := filepath.Join(t.TempDir(), "output")
-			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); !errors.Is(err, errInvalidHouseholdArchive) {
+			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest, recoveryFixtureDigest(data)); !errors.Is(err, errInvalidHouseholdArchive) {
 				t.Errorf("recovery did not reject the mixed archive: %v", err)
 			}
 			if _, err := os.Lstat(dest); !os.IsNotExist(err) {
@@ -35,7 +35,7 @@ func TestCoreArchiveExcludesPhotosFiles(t *testing.T) {
 	for _, profile := range []householdArchiveProfile{coreOnlyArchive, coreWithPhotosArchive} {
 		data := fixtureProfileArchive(t, id, verifier, "", string(profile)+"\n", false, nil)
 		dest := filepath.Join(t.TempDir(), "output")
-		if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); err != nil {
+		if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest, recoveryFixtureDigest(data)); err != nil {
 			t.Fatalf("%s: %v", profile, err)
 		}
 		if _, err := os.Stat(filepath.Join(dest, "guest", "identity", ".env")); err != nil {

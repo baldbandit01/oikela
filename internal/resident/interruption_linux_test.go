@@ -93,7 +93,7 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			src := &interruptedArchive{Reader: bytes.NewReader(data), interruptPass: tc.pass, lastBlock: tc.last, interrupt: cancel}
-			err := publishRecovery(ctx, src, t.TempDir(), dest)
+			err := publishRecovery(ctx, src, t.TempDir(), dest, recoveryFixtureDigest(data))
 			if src.interrupt != nil {
 				t.Fatal("interruption point not exercised")
 			}
@@ -106,14 +106,14 @@ func TestReplacementInterruptedPublication(t *testing.T) {
 			if _, err := os.Lstat(dest); !os.IsNotExist(err) {
 				t.Fatal("published interrupted output")
 			}
-			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); err != nil {
+			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest, recoveryFixtureDigest(data)); err != nil {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(filepath.Join(dest, path))
 			if err != nil || string(got) != payload {
 				t.Fatal("retry lost original")
 			}
-			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest); !errors.Is(err, os.ErrExist) {
+			if err := publishRecovery(t.Context(), bytes.NewReader(data), t.TempDir(), dest, recoveryFixtureDigest(data)); !errors.Is(err, os.ErrExist) {
 				t.Fatalf("repeat publication: %v", err)
 			}
 		})

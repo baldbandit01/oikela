@@ -15,6 +15,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func recoveryFixtureDigest(data []byte) string {
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+
 func TestPrivateRecoveryArchive(t *testing.T) {
 	root := t.TempDir()
 	private := filepath.Join(root, "private")
@@ -69,8 +73,8 @@ func TestRecoverySpaceBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name string
-		space unix.Statfs_t
+		name    string
+		space   unix.Statfs_t
 		problem string
 	}{
 		{"exact", unix.Statfs_t{Frsize: 4096, Bavail: 3, Files: 100, Ffree: 6}, ""},
@@ -85,6 +89,22 @@ func TestRecoverySpaceBoundaries(t *testing.T) {
 				t.Fatalf("unexpected estimate: %v", err)
 			}
 		})
+	}
+	// The extracted files fit three target blocks only when the temporary
+	// archive occupies a different drive. These are modeled budgets, not a
+	// promise about filesystem metadata or application startup.
+	separate := unix.Statfs_t{Bsize: 4096, Bavail: 3}
+	shared := separate
+	archiveBlocks := uint64((buf.Len() + 4095) / 4096)
+	if archiveBlocks >= shared.Bavail {
+		t.Fatal("fixture archive unexpectedly consumes the whole target")
+	}
+	shared.Bavail -= archiveBlocks
+	if err := checkRecoverySpace(bytes.NewReader(buf.Bytes()), shared); err == nil || !strings.Contains(err.Error(), "free space") {
+		t.Fatalf("shared-drive estimate: %v", err)
+	}
+	if err := checkRecoverySpace(bytes.NewReader(buf.Bytes()), separate); err != nil {
+		t.Fatalf("separate-drive estimate: %v", err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -101,7 +121,7 @@ func TestRecoveryReceiptRecheckedBeforePublication(t *testing.T) {
 	const file = "guest/library/large.jpg"
 	data := fixtureProfileArchive(t, "0102030405060708090a0b0c", verifier, "", string(coreWithPhotosArchive)+"\n", false,
 		map[string]string{file: strings.Repeat("x", 8192)})
-	digest := fmt.Sprintf("%x", sha256.Sum256(data))
+	digest := recoveryFixtureDigest(data)
 	corrupt := bytes.Clone(data)
 	last := bytes.LastIndex(corrupt, []byte(strings.Repeat("x", 1024)))
 	if last < 0 {
