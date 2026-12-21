@@ -18,7 +18,13 @@ if [[ -e photos-owner-confirmed ]]; then
   [[ -e .photos-admin.json && $(cat photos-owner-confirmed) == "$OIKELA_OPERATION" ]]
 fi
 [[ -f identity/routes.yaml && ! -L identity/routes.yaml ]]
-if grep -Fq '    household-photos:' identity/routes.yaml; then
+route_status=0
+grep -Fq '    household-photos:' identity/routes.yaml || route_status=$?
+if (( route_status > 1 )); then
+  echo 'The household access routes could not be read. Check the saved access configuration before retrying Photos.' >&2
+  exit "$route_status"
+fi
+if (( route_status == 0 )); then
   # A published Photos route is proof of prior access setup even when its
   # marker files have disappeared. Never restart base Compose in that case.
   for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do

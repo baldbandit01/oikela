@@ -39,8 +39,11 @@ database row or provider URL as a binding to review on replacement.
    Preserve secrets and existing originals. Compare the reviewed OAuth
    settings and overlay before applying them. If the recorded route
    baseline exists but the overlay is missing, stop for review. Preserve
-   intervening owner edits. A failed proxy update can restore the old
-   route only while the expected files still match.
+   intervening owner edits. If the current routes file cannot be read, both
+   preparation and connection stop before changing Compose or access records;
+   a failed route search is not evidence that Photos has no route. A failed
+   proxy update can restore the old route only while the expected files still
+   match.
 4. **Interrupted protection.** A controller restart retains the saved phase
    and pending capture ID. The prior core receipt stays selected until
    verification succeeds. A newer combined point is needed after an

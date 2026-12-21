@@ -51,12 +51,19 @@ case "$*" in
     echo pong;;
   *) echo ok;;
 esac""",
+            "grep": """
+if [[ ${1:-} == -Fq && ${2:-} == '    household-photos:' && ${3:-} == identity/routes.yaml && -e $SITE/route-read-error ]]; then
+  echo blocked >>"$SITE/read-error-hit"
+  exit 2
+fi
+exec /usr/bin/grep "$@"
+""",
         }.items():
             tool = self.root / name
             tool.write_text("#!/bin/bash\nset -eu\n" + body)
             tool.chmod(0o700)
 
-    def connect(self, success=True):
+    def connect(self, success=True, include_error=False):
         for name in (".photos-admin.json.new", "photos-config.json.new"):
             (self.root / name).write_text("fixture")
         self.events.write_text("")
@@ -69,9 +76,10 @@ esac""",
                      OIKELA_PORTAL="true", OIKELA_SYSTEM_TRUST="false"))
         self.assertEqual(result.returncode == 0, success, result.stderr)
         self.assertEqual((self.root / "library/original").read_text(), "fixture")
-        return self.events.read_text()
+        events = self.events.read_text()
+        return (events, result.stderr.decode()) if include_error else events
 
-    def prepare(self, success=True):
+    def prepare(self, success=True, include_error=False):
         self.events.write_text("")
         result = subprocess.run(
             ["bash", "-c", PREPARE.replace("/opt/oikela-household", str(self.root))],
@@ -79,7 +87,8 @@ esac""",
             env=dict(PATH=f"{self.root}:/usr/bin:/bin", SITE=str(self.root),
                      OIKELA_OPERATION="fixture"))
         self.assertEqual(result.returncode == 0, success, result.stderr)
-        return self.events.read_text()
+        events = self.events.read_text()
+        return (events, result.stderr.decode()) if include_error else events
 
     def established(self):
         # Render the pinned deployment once, then add original data.
@@ -193,6 +202,23 @@ esac""",
         self.assertEqual(self.routes.read_text(), PHOTOS)
         self.assertEqual((self.root / "library/original").read_text(), "fixture")
         self.assertEqual((self.root / "database/record").read_text(), "fixture row")
+
+    def test_route_read_error_stops_prepare_and_connect(self):
+        self.established()
+        protected = {name: (self.root / name).read_bytes() for name in
+                     (".env", ".photos-admin.json", "photos-config.json", "compose.access.yaml",
+                      "identity/routes.yaml", "database/record", "library/original")}
+        (self.root / "route-read-error").touch()
+        events, error = self.prepare(False, include_error=True)
+        self.assertEqual(events, "")
+        self.assertIn("access routes could not be read", error)
+        events, error = self.connect(False, include_error=True)
+        self.assertEqual(events, "")
+        self.assertIn("access routes could not be read", error)
+        self.assertEqual((self.root / "read-error-hit").read_text().splitlines(),
+                         ["blocked", "blocked"])
+        for name, data in protected.items():
+            self.assertEqual((self.root / name).read_bytes(), data, name)
 
     def test_failure_then_retry(self):
         (self.root / "fail-once").touch()
