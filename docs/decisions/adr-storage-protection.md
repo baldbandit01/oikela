@@ -66,6 +66,4 @@ expansion, bounded capture and replacement budgets in #93–98. Test missing,
 full and changed storage, mapped ownership, competing writers, authenticated
 reads, interrupted recovery and protection after restart.
 
-Backend selection, placement, deletion controls, retention periods, reserve
-sizes, warning lead times, performance targets, format and supported profiles
-remain open. This decision grants no operational access.
+[Managed family hosting](adr-managed-family-hosting.md) selects separate OpenZFS storage as the initial engineering target. Oikela creates, connects, enforces and grows the allocation from the UI. Storage transport, placement details, deletion controls, retention periods, reserve sizes, warning lead times, performance targets, format and qualified limits remain open. This decision grants no operational access.

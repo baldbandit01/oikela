@@ -15,6 +15,10 @@
 
 That is the problem.
 
+## Managed family hosting amendment · December 21, 2026
+
+The owner approved [managed family hosting](decisions/adr-managed-family-hosting.md) for v1. A trusted operator supplies the initial supported environment once. From a browser the operator can create independent homes, give them space, see what is protected and recover from interruptions. Oikela provisions itself and operates the internal network and separate storage. A household can use a private home without operating a server, delegate care, change administrators and leave with its data. An owner may finish setup with no optional applications. The [requirements register](requirements.md#managed-family-hosting) defines observable outcomes. Preserve the discovery record and broader long-term goals below.
+
 ## North Star
 
 **The user should not have to care how it works. It just has to work.**
