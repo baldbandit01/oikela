@@ -44,6 +44,7 @@ func TestHouseholdAccessStaysWithOwnerAfterSetup(t *testing.T) {
 	access := newIdentityAccess(controller)
 	access.sessions["owner"] = loginSession{method: "OIDC", issuer: link.Issuer, subject: link.Subject, expires: now.Add(time.Hour), lastActivity: now}
 	access.sessions["recovery"] = loginSession{method: "local recovery", expires: now.Add(time.Hour), lastActivity: now}
+	access.sessions["other"] = loginSession{method: "OIDC", issuer: link.Issuer, subject: "another-person", expires: now.Add(time.Hour), lastActivity: now}
 	handler := handlerWithIdentity(controller, provider, access, host, "", "fixture-csrf", "", nil)
 	send := func(path, session string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -66,6 +67,9 @@ func TestHouseholdAccessStaysWithOwnerAfterSetup(t *testing.T) {
 	}
 	if w := send("/home/access", "recovery"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/auth/oidc?return_to=%2Fhome%2Faccess" || strings.Contains(w.Body.String(), "Fixture home") {
 		t.Fatalf("recovery session exposed the home: %d %s", w.Code, w.Body.String())
+	}
+	if w := send("/home/access", "other"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/auth/oidc?return_to=%2Fhome%2Faccess" || strings.Contains(w.Body.String(), "Fixture home") {
+		t.Fatalf("non-owner session exposed the home: %d %s", w.Code, w.Body.String())
 	}
 	if w := send("/auth/settings", "owner"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/home/access" {
 		t.Fatalf("old account entry did not redirect: %d %s", w.Code, w.Header().Get("Location"))
