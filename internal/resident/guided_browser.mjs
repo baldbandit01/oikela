@@ -24,6 +24,20 @@ try {
   const capture = async name => {
     if (output) await page.screenshot({ path: join(output, name), fullPage: true });
   };
+  const observeForm = async (targetPage, field) => {
+    const posts = [];
+    targetPage.on('request', request => {
+      if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
+    });
+    await field.evaluate(element => {
+      const key = 'oikela-fixture-submit-count';
+      sessionStorage.setItem(key, '0');
+      element.form.addEventListener('submit', () => {
+        sessionStorage.setItem(key, String(Number(sessionStorage.getItem(key)) + 1));
+      });
+    });
+    return { posts, submits: () => targetPage.evaluate(() => Number(sessionStorage.getItem('oikela-fixture-submit-count'))) };
+  };
 
   await page.goto(new URL('/claim', root).href);
   await title('Claim your installation');
@@ -53,14 +67,10 @@ try {
     const focusPage = await context.newPage();
     focusPage.on('pageerror', error => errors.push(error.message));
     let postCount = 0;
-    let setupPosts = 0;
     let postStarted;
     let releasePost;
     const pendingPost = new Promise(resolve => { postStarted = resolve; });
     const delayedReply = new Promise(resolve => { releasePost = resolve; });
-    focusPage.on('request', request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') setupPosts++;
-    });
     await focusPage.route('**/auth/session-status', async route => {
       const extending = route.request().method() === 'POST';
       if (extending) {
@@ -78,18 +88,27 @@ try {
     await focusPage.goto(new URL('/setup', root).href);
     const unsaved = focusPage.getByLabel('Proxmox administrator');
     await unsaved.fill('fixture owner');
+    const probe = await observeForm(focusPage, unsaved);
     const keepWorking = focusPage.locator('.dd-session button');
     await keepWorking.waitFor();
     assert.equal(await keepWorking.innerText(), 'Keep working');
     await keepWorking.focus();
     await focusPage.keyboard.press('Enter');
-    await pendingPost;
+    let startTimer;
+    try {
+      await Promise.race([pendingPost, new Promise((_, reject) => {
+        startTimer = setTimeout(() => reject(new Error('native continuation POST did not start')), 8000);
+      })]);
+    } finally {
+      clearTimeout(startTimer);
+    }
     assert.equal(await keepWorking.getAttribute('aria-disabled'), 'true');
     assert.equal(await keepWorking.evaluate(element => document.activeElement === element), true);
     await focusPage.keyboard.press('Enter');
     if (moveAway) await unsaved.focus();
     assert.equal(postCount, 1, 'pending keyboard continuation sent more than one POST');
-    assert.equal(setupPosts, 0, 'continuation submitted the setup form');
+    assert.deepEqual(probe.posts, ['/auth/session-status'], 'pending continuation sent an unexpected POST');
+    assert.equal(await probe.submits(), 0, 'continuation submitted the edited form');
     releasePost();
     if (continuationStatus === 200) {
       const message = focusPage.locator('.dd-session [role="status"]');
@@ -103,7 +122,8 @@ try {
     }
     assert.equal(await keepWorking.isHidden(), true);
     assert.equal(postCount, 1, 'continuation replayed after the reply');
-    assert.equal(setupPosts, 0, 'continuation submitted the setup form');
+    assert.deepEqual(probe.posts, ['/auth/session-status'], 'continuation sent an unexpected POST after the reply');
+    assert.equal(await probe.submits(), 0, 'continuation submitted the edited form after the reply');
     assert.equal(await unsaved.inputValue(), 'fixture owner');
     await focusPage.close();
   }
@@ -118,8 +138,11 @@ try {
   await capture('direction-d-connect-authorize.png');
   await page.getByLabel('Proxmox administrator').fill('root@pam');
   await page.getByLabel('Existing Proxmox password').fill('fixture-password');
+  const connectionProbe = await observeForm(page, page.getByLabel('Proxmox administrator'));
   await page.getByRole('button', { name: 'Check connection', exact: true }).click();
   await title('Choose a network for your home');
+  assert.deepEqual(connectionProbe.posts, ['/proxmox/setup/connect'], 'form POST detector missed the real connection action');
+  assert.equal(await connectionProbe.submits(), 1, 'form submit detector missed the real connection action');
   await capture('direction-d-connect-network.png');
   await page.getByText('Preview a dedicated network', { exact: true }).click();
   await page.getByLabel('Reserved IPv4 network').fill('10.244.6.0/28');
