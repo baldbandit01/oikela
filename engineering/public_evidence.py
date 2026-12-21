@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 from .capture import GitHub
-from .evidence import canonical, instant
+from .evidence import canonical, instant, validate
 
 REPOSITORY = "baldbandit01/oikela"
 REPOSITORY_ID = 1473505382
@@ -23,6 +23,17 @@ RESULTS = {"observed", "success", "failure", "incomplete", "unknown"}
 FIELDS = {"schema_version", "repository_id", "cohort", "event", "result",
           "event_at", "observed_at", "issue", "pr", "revision", "count", "duration_seconds"}
 SHA = re.compile(r"[0-9a-f]{40}\Z")
+UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z\Z")
+
+
+def timestamp(value):
+    if type(value) is not str or not UTC.fullmatch(value):
+        raise ValueError("bounded UTC timestamp required")
+    parsed = instant(value)
+    if not 2000 <= parsed.year <= 2100:
+        raise ValueError("timestamp outside public reporting range")
+    precision = "microseconds" if parsed.microsecond else "seconds"
+    return parsed.isoformat(timespec=precision).replace("+00:00", "Z")
 
 
 def repository_guard(api):
@@ -58,9 +69,11 @@ def validate_record(record):
         raise ValueError("wrong public destination")
     if record["cohort"] not in COHORTS or record["event"] not in EVENTS or record["result"] not in RESULTS:
         raise ValueError("unsupported public code")
-    instant(record["observed_at"])
+    if record["observed_at"] != timestamp(record["observed_at"]):
+        raise ValueError("noncanonical observation time")
     if record["event_at"] is not None:
-        instant(record["event_at"])
+        if record["event_at"] != timestamp(record["event_at"]):
+            raise ValueError("noncanonical event time")
         if instant(record["event_at"]) > instant(record["observed_at"]):
             raise ValueError("event follows observation")
     for key in ("issue", "pr"):
@@ -81,6 +94,7 @@ def project(entries, api):
     repository_guard(api)
     output = {}
     for entry in entries:
+        validate(entry)
         if type(entry) is not dict or entry.get("version") != 1 or entry.get("mode") not in COHORTS:
             raise ValueError("unsupported private source")
         source = entry.get("source")
@@ -101,12 +115,23 @@ def project(entries, api):
         if type(related) is not dict or type(entry.get("details")) is not dict:
             raise ValueError("invalid source structure")
         kind = entry.get("event_type")
-        if kind not in EVENTS or (kind == "inventory" and entry["details"].get("kind") != "capture_checkpoint"):
-            continue  # private-only event; never copy arbitrary details
+        if kind not in EVENTS:
+            raise ValueError("unsupported source event for public replay")
+        if kind == "inventory" and entry["details"].get("kind") == "open_work_snapshot":
+            continue  # the one recognized private snapshot, never published
+        if kind == "inventory" and entry["details"].get("kind") != "capture_checkpoint":
+            raise ValueError("unknown inventory source")
         issue = None if issue_ref == "inventory:" + REPOSITORY or issue_ref.startswith("unlinked-pr:") else number(issue_ref, "issue", api)
         pr = number(related.get("pr"), "pr", api)
         if kind in {"pr_opened", "merged", "check"} and pr is None:
             raise ValueError("PR observation lacks public PR")
+        source_number = re.match(re.escape(REPOSITORY) + r"#([1-9][0-9]*):", identifier)
+        if source_number and int(source_number[1]) != (pr if pr is not None else issue):
+            raise ValueError("source reference disagrees with projected reference")
+        if kind in {"intake", "issue_closed"} and source_number is None:
+            raise ValueError("issue source lacks public number")
+        if kind in {"pr_opened", "merged", "check"} and source_number is None:
+            raise ValueError("PR source lacks public number")
         revision = related.get("revision")
         if revision is not None:
             if type(revision) is not str or not SHA.fullmatch(revision):
@@ -128,7 +153,8 @@ def project(entries, api):
         record = validate_record({
             "schema_version": VERSION, "repository_id": REPOSITORY_ID,
             "cohort": entry["mode"], "event": kind, "result": result,
-            "event_at": entry.get("occurred_at"), "observed_at": entry.get("observed_at"),
+            "event_at": timestamp(entry["occurred_at"]) if entry["occurred_at"] is not None else None,
+            "observed_at": timestamp(entry["observed_at"]),
             "issue": issue, "pr": pr, "revision": revision,
             "count": 1, "duration_seconds": None,
         })

@@ -1,7 +1,10 @@
 import copy
+from pathlib import Path
+import tempfile
 import unittest
 
-from engineering.evidence import event
+from engineering.capture import collect
+from engineering.evidence import Ledger, event
 from engineering.public_evidence import REPOSITORY, REPOSITORY_ID, project, validate_record
 
 NOW = "2026-12-20T10:00:00Z"
@@ -30,7 +33,8 @@ class PublicAPI:
 def source(kind="merged"):
     row = event(REPOSITORY + "#170:" + kind, REPOSITORY + "#69", None,
                 kind, NOW, mode="historical",
-                details={"private_note": "secret@example.invalid", "checks": {"private CI name": "success"}},
+                details={"private_note": "secret@example.invalid", "checks": {"private CI name": "success"},
+                         "required_checks": ["private CI name"]},
                 related={"pr": REPOSITORY + "#170", "revision": SHA,
                          "url": "https://private.invalid/key"})
     row["source"] = {"kind": "github_rest", "id": row["event_id"], "verified": True,
@@ -84,6 +88,34 @@ class PublicEvidenceTests(unittest.TestCase):
         result = project([source("check")], PublicAPI())
         self.assertEqual(result[0]["result"], "success")
 
+    def test_source_pr_mismatch_unknown_event_and_unknown_inventory_fail(self):
+        row = source()
+        row["related"]["pr"] = REPOSITORY + "#69"
+        with self.assertRaises(ValueError):
+            project([source(), row], PublicAPI())
+        row = source()
+        row["event_type"] = "typo"
+        with self.assertRaises(ValueError):
+            project([source(), row], PublicAPI())
+        row = source("inventory")
+        row["event_id"] = row["source"]["id"] = REPOSITORY + ":inventory:x"
+        row["issue_id"] = "inventory:" + REPOSITORY
+        row["details"] = {"kind": "unknown"}
+        with self.assertRaises(ValueError):
+            project([source(), row], PublicAPI())
+
+    def test_timestamp_normalization_and_rejection(self):
+        row = source()
+        row["observed_at"] = "2026-12-20T10:00:00.1Z"
+        result = project([row], PublicAPI())[0]
+        self.assertEqual(result["observed_at"], "2026-12-20T10:00:00.100000Z")
+        for invalid in ("2026-12-20T10:00Z", "2026-12-20T10:00:00+00:00",
+                        "2026-12-20T10:00:00.1234567Z", "1999-12-20T10:00:00Z"):
+            candidate = copy.deepcopy(row)
+            candidate["observed_at"] = invalid
+            with self.assertRaises(ValueError):
+                project([candidate], PublicAPI())
+
     def test_capture_checkpoint_projects_without_private_snapshot(self):
         checkpoint = source("inventory")
         checkpoint["event_id"] = checkpoint["source"]["id"] = REPOSITORY + ":checkpoint:" + NOW
@@ -96,6 +128,32 @@ class PublicEvidenceTests(unittest.TestCase):
         self.assertEqual(len(result), 1)
         self.assertIsNone(result[0]["issue"])
         self.assertNotIn("private marker", str(result))
+
+    def test_read_only_replay_of_actual_capture_shape(self):
+        class CaptureAPI:
+            repository = REPOSITORY
+
+            def pages(self, path, key=None):
+                if path.startswith("issues?"):
+                    return [{"number": 69, "created_at": NOW, "state": "open", "labels": []},
+                            {"number": 170, "pull_request": {}}]
+                return []
+
+            def get(self, path):
+                if path == "pulls/170":
+                    return {"created_at": NOW, "merged_at": None,
+                            "head": {"sha": SHA}}
+                raise ValueError(path)
+
+        with tempfile.TemporaryDirectory() as temp:
+            ledger = Ledger(Path(temp) / "private.sqlite")
+            try:
+                collect(CaptureAPI(), ledger, NOW, correlations={"170": {"issue_id": REPOSITORY + "#69", "first_revision": SHA}})
+                result = project(ledger.events(), PublicAPI())
+                self.assertEqual({row["event"] for row in result}, {"intake", "pr_opened", "gap", "inventory"})
+                self.assertNotIn("open_work_snapshot", str(result))
+            finally:
+                ledger.close()
 
 
 if __name__ == "__main__":
