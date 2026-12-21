@@ -4,6 +4,7 @@
 
 ### For households
 
+- After verified recovery extraction, Oikela reminds you to review access from an older backup before reconnecting the restored home.
 - If Photos cannot read your home's access settings, setup now explains the problem and shows how to try again.
 - Photos setup stops and keeps existing data when it cannot read the home's access routes; check that saved access configuration before retrying.
 - If an experimental upload is interrupted, the next download may skip a version number. Use the newest published experimental build for a fresh installation.

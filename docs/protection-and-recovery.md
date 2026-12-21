@@ -80,6 +80,7 @@ archive check does not show that its applications or sign-in will work.
 
 - If ordinary sign-in is unavailable and the controller is reachable, use the previously verified independent recovery path.
 - If the household is lost, start from a clean recovery system. Retrieve the snapshot identified by the receipt, verify the archive, and extract it to a new private directory. Recovery checks estimated space and, where the filesystem reports a fixed limit, free file entries before publishing anything. If the destination is too small, an operator can choose a larger destination or place the temporary archive on a separate private drive. This check does not establish that applications, rebuilt indexes or a fresh backup will fit. The [engineering recovery procedure](resident-controller.md#replacement-recovery-drill) documents the Linux AMD64 recovery command, input format, and prerequisites.
+- Before reconnecting restored services, review who should still have access. An older backup may contain settings for someone you removed later. The extraction command warns about this, but it does not change permissions or make the recovered home safe to reconnect. Keep it offline until access has been reviewed.
 - Reconstruct or rebind provider access, DNS and networking, identity and application state on the replacement environment. Verify sign-in, restored data, and a fresh backup before relying on it. Treat old provider credentials and identifiers as things to review and rebind.
 
 The [recovery drill](resident-controller.md#remaining-acceptance-gates)

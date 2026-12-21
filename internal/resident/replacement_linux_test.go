@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -149,6 +150,53 @@ func disposableRepository(t *testing.T, ctx context.Context, lab string) (string
 		t.Fatal(err)
 	}
 	return binary, binding, startRepository, stopRepository
+}
+
+// Exercise the published command with the same synthetic repository and
+// independently held receipt as the replacement drill. A successful notice
+// must never turn a failed extraction into an apparent recovery.
+func checkRecoveryNotice(t *testing.T, ctx context.Context, binding backup.Binding, point backup.Receipt, cache string) {
+	t.Helper()
+	output := filepath.Join(t.TempDir(), "recovered")
+	bin := filepath.Join(t.TempDir(), "oikela")
+	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "../../cmd/oikela")
+	build.Env = append(os.Environ(), "GOPROXY=off", "GOTOOLCHAIN=local")
+	if result, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("could not build recovery command: %v: %s", err, result)
+	}
+	raw, err := json.Marshal(binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, digest := range []string{strings.Repeat("0", 64), point.SHA256} {
+		cmd := exec.CommandContext(ctx, bin, "recover-household", "--output", output, "--snapshot", point.SnapshotID,
+			"--sha256", digest, "--max-bytes", "1048576", "--tool-cache", cache)
+		cmd.Stdin = bytes.NewReader(raw)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		message := stderr.String()
+		if stdout.Len() != 0 || strings.Contains(message, binding.Password) || strings.Contains(message, point.SnapshotID) || strings.Contains(message, digest) {
+			t.Fatal("unexpected output or private recovery information")
+		}
+		if digest != point.SHA256 {
+			if err == nil || !strings.Contains(message, "did not match") || strings.Contains(message, "Archive verified") ||
+				strings.Contains(message, "No services were started") || strings.Contains(message, "An older backup") {
+				t.Fatal("failed recovery reported the wrong outcome")
+			}
+			if _, err := os.Lstat(output); !os.IsNotExist(err) {
+				t.Fatal("failed command published output")
+			}
+			continue
+		}
+		if err != nil || strings.Count(message, "\n") != 2 || !strings.Contains(message, "No services were started") ||
+			!strings.Contains(message, "someone you removed") || !strings.Contains(message, "offline") {
+			t.Fatal("missing access review after successful extraction", err)
+		}
+		if data, err := os.ReadFile(filepath.Join(output, "guest/library/example.jpg")); err != nil || string(data) != "synthetic original photo" {
+			t.Fatal("missing recovered photo")
+		}
+	}
 }
 
 func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
@@ -351,6 +399,7 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	untrusted.Fingerprint = strings.Repeat("0", 64)
 	attempt(untrusted, receipt, 1<<20, "could not connect")
 	attempt(binding, receipt, 512, "size limit")
+	checkRecoveryNotice(t, ctx, binding, receipt, filepath.Dir(binary))
 }
 
 func TestRefreshHTTPDoesNotFollowClaimRedirect(t *testing.T) {
