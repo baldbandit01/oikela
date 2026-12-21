@@ -107,6 +107,42 @@ class DispatchProcessReplayTests(unittest.TestCase):
                 lines = effects.read_text(encoding="utf-8").splitlines() if effects.exists() else []
                 self.assertEqual(len(lines), effects_expected)
 
+    def test_bound_execution_withdrawal_and_stop_replay_across_processes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            database, effects = root / "claims.sqlite", root / "effects"
+
+            # The first process persists a binding and one fake effect, then
+            # disappears. Every subsequent decision uses a fresh process.
+            first = self.child("start", "effect", database, effects, root / "first.json")
+            self.assertEqual(first["phase"], "in-progress")
+            self.assertEqual(self.child("withdraw", "effect", database, effects,
+                                        root / "withdraw.json")["phase"], "cancel-required")
+            self.assertIn("withdrawn", self.child("replay", "effect", database, effects,
+                                                   root / "replay.json")["blocked"])
+            for stage in ("unknown", "wrong-stop", "absent", "accepted"):
+                with self.subTest(stage=stage):
+                    observed = self.child("observe", stage, database, effects,
+                                          root / (stage + ".json"))
+                    if stage == "unknown":
+                        self.assertEqual(observed["phase"], "cancel-required")
+                    else:
+                        self.assertIn("blocked", observed)
+                    self.assertIn("overlap", self.child("other", "claim_only", database, effects,
+                                                        root / (stage + "-other.json"))["blocked"])
+
+            self.assertEqual(self.child("observe", "stopped", database, effects,
+                                        root / "stopped.json")["phase"], "released")
+            self.assertIn("withdrawn", self.child("replay", "effect", database, effects,
+                                                   root / "after-stop.json")["blocked"])
+            self.assertTrue(self.child("other", "claim_only", database, effects,
+                                       root / "new-claim.json")["created"])
+            with sqlite3.connect(database) as readback:
+                rows = readback.execute("SELECT issue, phase, execution_id, revoked FROM claims ORDER BY issue").fetchall()
+            self.assertEqual(rows, [("A", "released", "fixture-execution", 1),
+                                    ("B", "claimed", None, 0)])
+            self.assertEqual(effects.read_text(encoding="utf-8").splitlines(), ["synthetic effect"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -142,7 +142,14 @@ or authorize unattended dispatch.
 An additional local gate pauses an effect-capable child immediately after
 claim. Withdrawal before executor binding makes the resumed child skip its
 first effect; the control path writes once. This covers that specific ordering,
-not withdrawal after binding or an external effect already in progress.
+not an external effect already in progress. A separate replay now hard-stops a
+child after a bound synthetic effect, then uses fresh processes to withdraw,
+reject replay and competing claims, refuse an unknown, mismatched, absent or
+accepted outcome, and release the slot only on the matching `stopped` fixture
+observation. The effect counter stays at one. The fixture supplies that stop
+observation; it does not read a managed executor or prove cancellation of an
+external effect. Live cancellation, authenticated readback and off-workspace
+claim recovery remain unqualified under #58/#104.
 
 Before live activation, qualify the selected Issue or Project event source, a supported
 managed subscription execution route with exact-key reconciliation and safe interruption, a
