@@ -99,10 +99,11 @@ const listeners = () => ({handlers: {}, addEventListener(name, fn) {
 }, dispatch(name) {
   for (const fn of this.handlers[name] || []) fn();
 }});
-const form = listeners();
+const firstForm = listeners();
+const secondForm = listeners();
 const fields = {
-  first: {type: "password", value: "first fixture secret", form},
-  second: {type: "password", value: "second fixture secret", form},
+  first: {type: "password", value: "first fixture secret", form: firstForm},
+  second: {type: "password", value: "second fixture secret", form: secondForm},
 };
 const statuses = {
   "first-visibility": {textContent: "Password hidden."},
@@ -136,8 +137,8 @@ press("Space");
 assert.equal(document.activeElement, toggles[0]);
 assert.equal(fields.first.type, "text");
 assert.equal(fields.second.type, "password");
-assert.equal(toggles[0].attributes["aria-pressed"], "true");
-assert.equal(toggles[1].attributes["aria-pressed"], "false");
+assert.equal(toggles[0].attributes["aria-pressed"], undefined);
+assert.equal(toggles[1].attributes["aria-pressed"], undefined);
 assert.equal(toggles[0].attributes["aria-label"], "Hide password for first recovery");
 assert.equal(statuses["first-visibility"].textContent, "Password visible.");
 press("Tab");
@@ -154,11 +155,18 @@ assert.equal(toggles[1].attributes["aria-label"], "Show password for second reco
 assert.equal(fields.first.value, "first fixture secret");
 assert.equal(fields.second.value, "second fixture secret");
 for (const event of ["submit", "reset"]) {
-  toggles[0].handlers.click();
-  form.dispatch(event);
+  if (fields.first.type === "password") toggles[0].handlers.click();
+  assert.equal(fields.first.type, "text", event + " before dispatch");
+  firstForm.dispatch(event);
   assert.equal(fields.first.type, "password", event);
-  assert.equal(toggles[0].attributes["aria-pressed"], "false", event);
+  assert.equal(toggles[0].attributes["aria-pressed"], undefined, event);
 }
+toggles[1].handlers.click();
+assert.equal(fields.second.type, "text", "second form before submit");
+firstForm.dispatch("submit");
+assert.equal(fields.second.type, "text", "first form must not mask second form");
+secondForm.dispatch("submit");
+assert.equal(fields.second.type, "password", "second form submit");
 for (const event of ["pagehide", "pageshow"]) {
   toggles[0].handlers.click();
   window.dispatch(event);
@@ -175,5 +183,14 @@ assert.equal(document.activeElement, toggles[1]);
 	command.Stdin = bytes.NewReader(setupSecretsJS)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("password reveal behavior failed: %v: %s", err, output)
+	}
+	withoutSubmit := bytes.Replace(setupSecretsJS, []byte(`field.form.addEventListener("submit", hide);`), nil, 1)
+	if bytes.Equal(withoutSubmit, setupSecretsJS) {
+		t.Fatal("submit handler was not found for behavior check")
+	}
+	command = exec.Command(node, "-e", fixture)
+	command.Stdin = bytes.NewReader(withoutSubmit)
+	if output, err := command.CombinedOutput(); err == nil || !bytes.Contains(output, []byte("submit")) {
+		t.Fatalf("removing submit handler did not fail the behavior check: %v: %s", err, output)
 	}
 }

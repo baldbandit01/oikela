@@ -12,7 +12,6 @@ for (const toggle of document.querySelectorAll("button[data-password-toggle]")) 
     field.type = showing ? "text" : "password";
     toggle.textContent = showing ? "Hide password" : "Show password";
     toggle.setAttribute("aria-label", `${showing ? "Hide password for" : "Show password for"} ${label}`);
-    toggle.setAttribute("aria-pressed", String(showing));
     status.textContent = showing ? "Password visible." : "Password hidden.";
   };
   const hide = () => render(false);
