@@ -180,7 +180,8 @@ func checkRecoveryNotice(t *testing.T, ctx context.Context, binding backup.Bindi
 			t.Fatal("unexpected output or private recovery information")
 		}
 		if digest != point.SHA256 {
-			if err == nil || !strings.Contains(message, "did not match") || strings.Contains(message, "Archive verified") {
+			if err == nil || !strings.Contains(message, "did not match") || strings.Contains(message, "Archive verified") ||
+				strings.Contains(message, "No services were started") || strings.Contains(message, "An older backup") {
 				t.Fatal("failed recovery reported the wrong outcome")
 			}
 			if _, err := os.Lstat(output); !os.IsNotExist(err) {
@@ -188,7 +189,8 @@ func checkRecoveryNotice(t *testing.T, ctx context.Context, binding backup.Bindi
 			}
 			continue
 		}
-		if err != nil || !strings.Contains(message, "No services were started") || !strings.Contains(message, "someone you removed") || !strings.Contains(message, "offline") {
+		if err != nil || strings.Count(message, "\n") != 2 || !strings.Contains(message, "No services were started") ||
+			!strings.Contains(message, "someone you removed") || !strings.Contains(message, "offline") {
 			t.Fatal("missing access review after successful extraction", err)
 		}
 		if data, err := os.ReadFile(filepath.Join(output, "guest/library/example.jpg")); err != nil || string(data) != "synthetic original photo" {
