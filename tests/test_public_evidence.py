@@ -26,17 +26,20 @@ class PublicAPI:
             return {"number": 69}
         if path == "issues/170":
             return {"number": 170, "pull_request": {}}
+        if path == "issues/171":
+            return {"number": 171, "pull_request": {}}
         if path == "commits/" + SHA:
             return {"sha": SHA}
         raise ValueError("unverified public reference")
 
 
-def source(kind="merged"):
-    row = event(REPOSITORY + "#170:" + kind, REPOSITORY + "#69", None,
+def source(kind="merged", pr=170):
+    suffix = "checks:" + "b" * 64 if kind == "check" else kind
+    row = event(REPOSITORY + f"#{pr}:" + suffix, REPOSITORY + "#69", None,
                 kind, NOW, mode="historical",
                 details={"private_note": "secret@example.invalid", "checks": {"private CI name": "success"},
                          "required_checks": ["private CI name"]},
-                related={"pr": REPOSITORY + "#170", "revision": SHA,
+                related={"pr": REPOSITORY + f"#{pr}", "revision": SHA,
                          "url": "https://private.invalid/key"})
     row["source"] = {"kind": "github_rest", "id": row["event_id"], "verified": True,
                      "secret": "do not copy"}
@@ -91,7 +94,7 @@ class PublicEvidenceTests(unittest.TestCase):
 
     def test_source_pr_mismatch_unknown_event_and_unknown_inventory_fail(self):
         row = source()
-        row["related"]["pr"] = REPOSITORY + "#69"
+        row["related"]["pr"] = REPOSITORY + "#171"
         with self.assertRaises(ValueError):
             project([source(), row], PublicAPI())
         row = source()
@@ -118,12 +121,13 @@ class PublicEvidenceTests(unittest.TestCase):
                 project([candidate], PublicAPI())
 
     def test_mixed_cli_batch_leaves_no_export(self):
+        self.assertEqual(len(project([source(), source(pr=171)], PublicAPI())), 2)
         with tempfile.TemporaryDirectory() as temp:
             source_file = Path(temp) / "private.jsonl"
             output_file = Path(temp) / "public.jsonl"
-            bad = source()
-            bad["event_type"] = "typo"
-            source_file.write_text(canonical(source()) + "\n" + canonical(bad) + "\n")
+            bad = source("pr_opened", pr=171)
+            bad["event_type"] = "merged"  # valid PR, false event meaning
+            source_file.write_text(canonical(source()) + "\n" + canonical(source(pr=171)) + "\n" + canonical(bad) + "\n")
             args = ["public_evidence", "--repository", REPOSITORY,
                     "--input", str(source_file), "--output", str(output_file)]
             with patch("sys.argv", args), patch("engineering.public_evidence.GitHub", return_value=PublicAPI()):
@@ -136,9 +140,11 @@ class PublicEvidenceTests(unittest.TestCase):
         checkpoint["event_id"] = checkpoint["source"]["id"] = REPOSITORY + ":checkpoint:" + NOW
         checkpoint["issue_id"] = "inventory:" + REPOSITORY
         checkpoint["details"] = {"kind": "capture_checkpoint", "gaps": "private marker"}
+        checkpoint["related"] = {}
         snapshot = copy.deepcopy(checkpoint)
         snapshot["details"]["kind"] = "open_work_snapshot"
-        snapshot["event_id"] = snapshot["source"]["id"] = REPOSITORY + ":snapshot:private"
+        snapshot["details"]["snapshot_fingerprint"] = "c" * 64
+        snapshot["event_id"] = snapshot["source"]["id"] = REPOSITORY + ":snapshot:" + "c" * 64
         result = project([checkpoint, snapshot], PublicAPI())
         self.assertEqual(len(result), 1)
         self.assertIsNone(result[0]["issue"])

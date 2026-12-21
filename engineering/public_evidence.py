@@ -89,6 +89,42 @@ def validate_record(record):
     return record
 
 
+def collector_identity(entry, issue, pr, revision):
+    """Bind public meaning to the collector's event-specific stable identifier."""
+    kind = entry["event_type"]
+    identifier = entry["event_id"]
+    root = REPOSITORY + "#"
+    if kind == "intake":
+        expected = root + str(issue) + ":intake" if issue is not None and pr is None else None
+    elif kind == "issue_closed":
+        expected = root + str(issue) + ":closed:" + str(entry["occurred_at"]) if issue is not None and pr is None else None
+    elif kind == "pr_opened":
+        expected = root + str(pr) + ":opened" if pr is not None else None
+    elif kind == "merged":
+        expected = root + str(pr) + ":merged" if pr is not None else None
+    elif kind == "check":
+        prefix = root + str(pr) + ":checks:"
+        expected = identifier if pr is not None and identifier.startswith(prefix) and re.fullmatch(r"[0-9a-f]{64}", identifier[len(prefix):]) else None
+    elif kind == "gap":
+        if pr is None:
+            expected = REPOSITORY + ":project-gap" if issue is None else None
+        else:
+            expected = root + str(pr) + ":check-gap:" + str(revision) if revision is not None else None
+    elif kind == "inventory":
+        detail_kind = entry["details"].get("kind")
+        if detail_kind == "capture_checkpoint":
+            expected = REPOSITORY + ":checkpoint:" + entry["observed_at"] if issue is None and pr is None else None
+        elif detail_kind == "open_work_snapshot":
+            digest = entry["details"].get("snapshot_fingerprint")
+            expected = REPOSITORY + ":snapshot:" + digest if issue is None and pr is None and type(digest) is str and re.fullmatch(r"[0-9a-f]{64}", digest) else None
+        else:
+            expected = None
+    else:
+        expected = None
+    if expected is None or identifier != expected:
+        raise ValueError("source identity disagrees with event and references")
+
+
 def project(entries, api):
     """Fail closed on any mixed-scope input; return canonical, deduplicated records."""
     repository_guard(api)
@@ -117,26 +153,18 @@ def project(entries, api):
         kind = entry.get("event_type")
         if kind not in EVENTS:
             raise ValueError("unsupported source event for public replay")
-        if kind == "inventory" and entry["details"].get("kind") == "open_work_snapshot":
-            continue  # the one recognized private snapshot, never published
-        if kind == "inventory" and entry["details"].get("kind") != "capture_checkpoint":
-            raise ValueError("unknown inventory source")
         issue = None if issue_ref == "inventory:" + REPOSITORY or issue_ref.startswith("unlinked-pr:") else number(issue_ref, "issue", api)
         pr = number(related.get("pr"), "pr", api)
         if kind in {"pr_opened", "merged", "check"} and pr is None:
             raise ValueError("PR observation lacks public PR")
-        source_number = re.match(re.escape(REPOSITORY) + r"#([1-9][0-9]*):", identifier)
-        if source_number and int(source_number[1]) != (pr if pr is not None else issue):
-            raise ValueError("source reference disagrees with projected reference")
-        if kind in {"intake", "issue_closed"} and source_number is None:
-            raise ValueError("issue source lacks public number")
-        if kind in {"pr_opened", "merged", "check"} and source_number is None:
-            raise ValueError("PR source lacks public number")
         revision = related.get("revision")
         if revision is not None:
             if type(revision) is not str or not SHA.fullmatch(revision):
                 raise ValueError("invalid source revision")
             api.get("commits/" + revision)  # existence in the pinned public repository
+        collector_identity(entry, issue, pr, revision)
+        if kind == "inventory" and entry["details"]["kind"] == "open_work_snapshot":
+            continue  # recognized private snapshot, never published
         result = "observed"
         if kind == "check":
             checks = entry["details"].get("checks")

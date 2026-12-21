@@ -31,7 +31,8 @@ The command only reads the GitHub API. Inspect the new preview before sharing;
 the output is local and no Git ref is changed. Inputs containing historical
 fixture/import events fail closed. Replay only a separately selected, verified
 `github_rest` cohort, and record coverage gaps. The event schema and source
-reference must match before any projection; the only silently excluded capture
+identifier format must match its event kind and public references before any projection;
+the only silently excluded capture
 row is the recognized private open-work snapshot. Timestamps are bounded UTC
 with canonical whole-second or microsecond serialization. A `success` result
 describes only the observed checks in that source event, not the required set,
