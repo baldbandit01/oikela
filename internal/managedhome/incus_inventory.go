@@ -76,7 +76,7 @@ func incusMetadata(response []byte, destination any) error {
 // last value. Case variants are ambiguous because Go struct matching folds case.
 func incusUniqueKeys(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := incusUniqueValue(decoder); err != nil {
+	if err := incusUniqueValue(decoder, ""); err != nil {
 		return err
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -85,25 +85,35 @@ func incusUniqueKeys(data []byte) error {
 	return nil
 }
 
-func incusUniqueValue(decoder *json.Decoder) error {
+func incusUniqueValue(decoder *json.Decoder, path string) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return err
 	}
 	switch token {
 	case json.Delim('{'):
-		seen := make(map[string]bool)
+		var seen []string
 		for decoder.More() {
 			keyToken, err := decoder.Token()
 			if err != nil {
 				return err
 			}
 			key, ok := keyToken.(string)
-			if !ok || seen[strings.ToLower(key)] {
-				return fmt.Errorf("compute response has conflicting fields")
+			if !ok {
+				return fmt.Errorf("compute response has an invalid field")
 			}
-			seen[strings.ToLower(key)] = true
-			if err := incusUniqueValue(decoder); err != nil {
+			for _, previous := range seen {
+				if strings.EqualFold(key, previous) {
+					return fmt.Errorf("compute response has conflicting fields")
+				}
+			}
+			for _, canonical := range incusExpectedKeys(path) {
+				if strings.EqualFold(key, canonical) && key != canonical {
+					return fmt.Errorf("compute response has a noncanonical field")
+				}
+			}
+			seen = append(seen, key)
+			if err := incusUniqueValue(decoder, path+"/"+key); err != nil {
 				return err
 			}
 		}
@@ -111,12 +121,27 @@ func incusUniqueValue(decoder *json.Decoder) error {
 		return err
 	case json.Delim('['):
 		for decoder.More() {
-			if err := incusUniqueValue(decoder); err != nil {
+			if err := incusUniqueValue(decoder, path); err != nil {
 				return err
 			}
 		}
 		_, err = decoder.Token()
 		return err
+	default:
+		return nil
+	}
+}
+
+func incusExpectedKeys(path string) []string {
+	switch path {
+	case "":
+		return []string{"type", "status_code", "metadata", "error", "error_code"}
+	case "/metadata":
+		return []string{"environment", "cpu", "memory"}
+	case "/metadata/environment":
+		return []string{"server", "server_name"}
+	case "/metadata/cpu", "/metadata/memory":
+		return []string{"total"}
 	default:
 		return nil
 	}

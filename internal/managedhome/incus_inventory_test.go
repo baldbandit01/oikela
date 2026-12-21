@@ -29,9 +29,14 @@ func TestParseIncusCompute(t *testing.T) {
 		{"first server name conflicts", strings.Replace(incusServer, `"server_name":"compute-one"`, `"server_name":"compute-two","server_name":"compute-one"`, 1), incusResources, "compute-one"},
 		{"last server name conflicts", strings.Replace(incusServer, `"server_name":"compute-one"`, `"server_name":"compute-one","server_name":"compute-two"`, 1), incusResources, "compute-one"},
 		{"server name case variant", strings.Replace(incusServer, `"server_name":"compute-one"`, `"Server_Name":"compute-two","server_name":"compute-one"`, 1), incusResources, "compute-one"},
+		{"single server name case variant", strings.Replace(incusServer, `"server_name":"compute-one"`, `"Server_Name":"compute-one"`, 1), incusResources, "compute-one"},
+		{"single Unicode server name variant", strings.Replace(incusServer, `"server_name":"compute-one"`, `"ſerver_name":"compute-one"`, 1), incusResources, "compute-one"},
+		{"Unicode server name collision first", strings.Replace(incusServer, `"server_name":"compute-one"`, `"ſerver_name":"compute-two","server_name":"compute-one"`, 1), incusResources, "compute-one"},
+		{"Unicode server name collision last", strings.Replace(incusServer, `"server_name":"compute-one"`, `"server_name":"compute-one","ſerver_name":"compute-two"`, 1), incusResources, "compute-one"},
 		{"first CPU total conflicts", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":0,"total":8}`, 1), "compute-one"},
 		{"last CPU total conflicts", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":8,"total":0}`, 1), "compute-one"},
 		{"CPU total case variant", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"Total":0,"total":8}`, 1), "compute-one"},
+		{"single CPU total case variant", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"Total":8}`, 1), "compute-one"},
 		{"duplicate CPU object", incusServer, strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":0},"cpu":{"total":8}`, 1), "compute-one"},
 		{"metadata case variant", strings.Replace(incusServer, `"metadata":`, `"Metadata":{},"metadata":`, 1), incusResources, "compute-one"},
 		{"server error code", strings.Replace(incusServer, `"metadata":`, `"error_code":500,"metadata":`, 1), incusResources, "compute-one"},
@@ -49,5 +54,20 @@ func TestParseIncusCompute(t *testing.T) {
 	resourcesWithUnrelatedFields := strings.Replace(incusResources, `"cpu":{"total":8}`, `"cpu":{"total":8,"architecture":"x86_64"}`, 1)
 	if _, err := ParseIncusCompute([]byte(serverWithUnrelatedFields), []byte(resourcesWithUnrelatedFields), "compute-one"); err != nil {
 		t.Fatalf("successful response with unrelated fields rejected: %v", err)
+	}
+}
+
+func TestIncusRejectsNoncanonicalConsumedKeys(t *testing.T) {
+	for _, tc := range []struct{ name, response string }{
+		{"single ASCII server key", strings.Replace(incusServer, `"server_name":`, `"Server_Name":`, 1)},
+		{"single Unicode server key", strings.Replace(incusServer, `"server_name":`, `"ſerver_name":`, 1)},
+		{"single CPU total key", strings.Replace(incusResources, `"total":8`, `"Total":8`, 1)},
+		{"single enclosing object key", strings.Replace(incusResources, `"cpu":`, `"CPU":`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := incusUniqueKeys([]byte(tc.response)); err == nil {
+				t.Fatal("noncanonical consumed key escaped validation")
+			}
+		})
 	}
 }
