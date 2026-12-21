@@ -89,6 +89,9 @@ func TestZFSReadbackRejectsWrongOrIncompleteInventory(t *testing.T) {
 		{"duplicate owned", "pool/homes/blue", []string{"pool/homes/blue", "pool/homes/blue"}, nil},
 		{"wrong pool", "other/homes/blue", []string{"other/homes/blue"}, nil},
 		{"unbounded home", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.QuotaSet = false; m[x.Name] = x }},
+		{"impossible free space", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Available = x.Quota; m[x.Name] = x }},
+		{"used beyond limit", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Used = x.Quota + 1; m[x.Name] = x }},
+		{"reservation beyond limit", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Reservation = x.Quota + 1; m[x.Name] = x }},
 		{"missing home", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { delete(m, "pool/homes/green") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,6 +112,10 @@ func TestZFSReadbackRejectsWrongOrIncompleteInventory(t *testing.T) {
 	datasets[large.Name] = large
 	if _, err := ReviewZFSGrowth(pool, datasets, []string{large.Name}, large.Name, 250*gib, &reserve); err == nil || !strings.Contains(err.Error(), "range") {
 		t.Fatal("quota overflow was accepted")
+	}
+	pool.Allocated = pool.Size
+	if _, err := ReviewZFSGrowth(pool, datasets, []string{large.Name}, large.Name, 1, &reserve); err == nil {
+		t.Fatal("contradictory direct pool observation was accepted")
 	}
 }
 
