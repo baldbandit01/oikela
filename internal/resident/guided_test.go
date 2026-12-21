@@ -54,6 +54,9 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		}
 		return result
 	}
+	dir := filepath.Join(t.TempDir(), "controller")
+	interrupted := t.TempDir()
+	var captured atomic.Bool
 	var writes atomic.Int32
 	var inactive, firewallChanged, hardwareChanged, bridgeMoved atomic.Bool
 	api := &httptest.Server{Listener: loopbackTestListener(t), Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -109,6 +112,14 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			case scope != "":
 				data = map[string]map[string]int{scope: {"Sys.Modify": 1, "Realm.AllocateUser": 1, "User.Modify": 1, "Permissions.Modify": 1}}
 			case strings.HasPrefix(token, "PVEAPIToken=oikela-audit-"):
+				if captured.CompareAndSwap(false, true) {
+					// Copy only the durable journal after the last ACL write,
+					// before either credential has been saved.
+					journal, err := os.ReadFile(filepath.Join(dir, providerStateFile))
+					if err != nil || strings.Contains(string(journal), "fixture-password") || strings.Contains(string(journal), "fixture-token-value") || atomicWrite(filepath.Join(interrupted, providerStateFile), journal) != nil {
+						t.Error("could not preserve a credential-free interrupted enrollment")
+					}
+				}
 				data = grants(target.AuditGrants())
 			case strings.HasPrefix(token, "PVEAPIToken=oikela-work-"):
 				data = grants(target.ManagementGrants())
@@ -135,7 +146,6 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 	api.StartTLS()
 	defer api.Close()
 
-	dir := filepath.Join(t.TempDir(), "controller")
 	c := openFixture(t, dir)
 	defer func() { _ = c.Close() }()
 	target.Origin = api.URL
@@ -385,6 +395,49 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if writes.Load() == 0 {
 			t.Fatal("approval did not create credentials")
 		}
+		t.Run("recover with changed preferences", func(t *testing.T) {
+			if err := atomicWrite(filepath.Join(interrupted, "storage-preferences.json"), []byte(`{"Origin":"https://other.example:8006"}`)); err != nil {
+				t.Fatal(err)
+			}
+			restarted, err := openProvider(interrupted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer restarted.cancel()
+			plan, err := restarted.recoveryPlan()
+			if err != nil || plan.Target != provider.credentials.Target || string(plan.providerCA) != string(provider.credentials.ProviderCA) {
+				t.Fatalf("interrupted enrollment lost the approved server or certificate: %v", err)
+			}
+			if err := os.Remove(filepath.Join(interrupted, "storage-preferences.json")); err != nil {
+				t.Fatal(err)
+			}
+			recorded := restarted.state.PendingSite
+			if recorded == nil || provider.state.PendingSite != nil {
+				t.Fatal("site should be held only during enrollment")
+			}
+			recorded.VMID++
+			if _, err := restarted.recoveryPlan(); err == nil {
+				t.Fatal("scope drift accepted")
+			}
+			recorded.VMID--
+			form := url.Values{"audit_id": {plan.AuditTokenID}, "workload_id": {plan.WorkloadTokenID},
+				"audit_value": {"fixture-recovery-audit"}, "workload_value": {"fixture-recovery-work"}, "recovery_scope": {plan.ReviewScope()}}
+			before := writes.Load()
+			if err := restarted.recoverEnrollment(t.Context(), form); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := openProvider(interrupted)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.cancel()
+			if reopened.credentials == nil || reopened.credentials.Target != plan.Target || reopened.state.EnrollmentPending || reopened.state.PendingSite != nil || writes.Load() != before {
+				t.Fatal("recovery did not finish cleanly without repeating provider writes")
+			}
+			if err := reopened.recoverEnrollment(t.Context(), form); err == nil {
+				t.Fatal("repeated enrollment accepted")
+			}
+		})
 		checkpoint := send("GET", "/setup", nil)
 		if body := checkpoint.Body.String(); checkpoint.Code != 200 ||
 			!strings.Contains(body, "Hardware connection saved") || !strings.Contains(body, "still pending") ||
