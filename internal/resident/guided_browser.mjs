@@ -44,15 +44,35 @@ try {
   const password = await page.locator('.claim-credentials code').innerText();
   await page.getByRole('link', { name: 'Continue setup' }).click();
   await title('Connect Oikela to your home hardware');
-  for (const continuationStatus of [200, 403]) {
+  for (const { continuationStatus, moveAway } of [
+    { continuationStatus: 200, moveAway: false },
+    { continuationStatus: 403, moveAway: false },
+    { continuationStatus: 401, moveAway: false },
+    { continuationStatus: 401, moveAway: true },
+  ]) {
     const focusPage = await context.newPage();
     focusPage.on('pageerror', error => errors.push(error.message));
-    await focusPage.route('**/auth/session-status', route => {
+    let postCount = 0;
+    let setupPosts = 0;
+    let postStarted;
+    let releasePost;
+    const pendingPost = new Promise(resolve => { postStarted = resolve; });
+    const delayedReply = new Promise(resolve => { releasePost = resolve; });
+    focusPage.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') setupPosts++;
+    });
+    await focusPage.route('**/auth/session-status', async route => {
       const extending = route.request().method() === 'POST';
+      if (extending) {
+        postCount++;
+        postStarted();
+        await delayedReply;
+      }
       return route.fulfill({
         status: extending ? continuationStatus : 200,
         contentType: 'application/json',
-        body: JSON.stringify({RemainingSeconds: extending ? 2700 : 120, CanContinue: true}),
+        body: JSON.stringify({RemainingSeconds: extending && continuationStatus !== 200 ? 0 : extending ? 2700 : 120,
+          CanContinue: !extending || continuationStatus === 200}),
       });
     });
     await focusPage.goto(new URL('/setup', root).href);
@@ -63,6 +83,14 @@ try {
     assert.equal(await keepWorking.innerText(), 'Keep working');
     await keepWorking.focus();
     await focusPage.keyboard.press('Enter');
+    await pendingPost;
+    assert.equal(await keepWorking.getAttribute('aria-disabled'), 'true');
+    assert.equal(await keepWorking.evaluate(element => document.activeElement === element), true);
+    await focusPage.keyboard.press('Enter');
+    if (moveAway) await unsaved.focus();
+    assert.equal(postCount, 1, 'pending keyboard continuation sent more than one POST');
+    assert.equal(setupPosts, 0, 'continuation submitted the setup form');
+    releasePost();
     if (continuationStatus === 200) {
       const message = focusPage.locator('.dd-session [role="status"]');
       await focusPage.getByText(/still signed in/).waitFor();
@@ -70,9 +98,12 @@ try {
     } else {
       const resume = focusPage.getByRole('link', { name: 'Sign in to resume setup' });
       await resume.waitFor();
-      assert.equal(await resume.evaluate(element => document.activeElement === element), true);
+      await focusPage.getByText(continuationStatus === 401 ? /Your session ended/ : /This page is out of date/).waitFor();
+      assert.equal(await (moveAway ? unsaved : resume).evaluate(element => document.activeElement === element), true);
     }
     assert.equal(await keepWorking.isHidden(), true);
+    assert.equal(postCount, 1, 'continuation replayed after the reply');
+    assert.equal(setupPosts, 0, 'continuation submitted the setup form');
     assert.equal(await unsaved.inputValue(), 'fixture owner');
     await focusPage.close();
   }
