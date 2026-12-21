@@ -29,6 +29,8 @@
 - If you stop recovery before Oikela finishes checking a backup, it leaves the recovery folder unpublished.
 - If Oikela can’t read the sign-in or Photos database dump, it stops before sending the new backup.
 - If your Proxmox connection expires while choosing where your home will run, Oikela keeps your saved choices and asks you to sign in again before checking the hardware.
+- If Photos stays off after a backup, Household protection now explains
+  how to restart it and check access before backing up again.
 - You can now follow a shorter Windows or Linux download guide. You don’t need a GitHub account for the public alpha.
 - Retrying Photos setup keeps household sign-in in place. Oikela stops if required access records or existing storage are missing.
 - If a backup contains conflicting files that would prevent recovery, Oikela keeps the previous recovery point.

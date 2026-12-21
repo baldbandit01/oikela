@@ -169,7 +169,7 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		protection.Control = control
 	}
-	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" && protection.Control.Status != "offline" {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}

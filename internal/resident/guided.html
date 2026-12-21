@@ -688,9 +688,15 @@
             <input type="hidden" name="server" value="{{.Server}}">
             {{if eq .Status "stopped"}}
               <p role="status">Photos is stopped by the owner. It will stay off across restarts. Combined backups cannot finish while Photos is off.</p>
+              <p>After starting Photos, open a photo to check your access. Then run a new backup.</p>
               <input type="hidden" name="stop" value="{{.Stop}}">
               <button class="dd-button" name="action" value="start">Start Photos</button>
+            {{else if and (eq .Status "offline") (ne $.Protection.Status "running")}}
+              <p role="alert">Photos is off. If a backup just ended, wait a moment and reload this page.</p>
+              <p>If Photos stays off and you want to restart it, first confirm the stop. This keeps Photos off for everyone until you choose Start Photos.</p>
+              <button class="dd-button dd-secondary" name="action" value="confirm-offline">Confirm stop</button>
             {{else}}
+              {{if eq .Status "busy"}}<p role="status">Photos is paused. Wait for the backup to finish and reload this page.</p>{{end}}
               {{if eq .Status "pending"}}<p role="alert">A stop was requested but is unconfirmed. Stop Photos again to finish.</p>{{end}}
               <p>Stopping Photos affects everyone and interrupts combined backups. Photos will stay off until you start it again.</p>
               <button class="dd-button dd-secondary" name="action" value="stop">Stop Photos</button>

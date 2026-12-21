@@ -51,7 +51,7 @@ func (p *providerControl) controlPhotos(ctx context.Context, action, server, sto
 	var result photoControl
 	switch {
 	case action == "status" && server == "" && stop == "":
-	case action == "stop" && photoServerID.MatchString(server) && stop == "":
+	case (action == "stop" || action == "confirm-offline") && photoServerID.MatchString(server) && stop == "":
 	case action == "start" && photoServerID.MatchString(server) && photoStopID.MatchString(stop):
 	default:
 		return result, fmt.Errorf("invalid Photos control")
@@ -75,7 +75,7 @@ func (p *providerControl) controlPhotos(ctx context.Context, action, server, sto
 	}
 	fields := strings.Fields(string(out))
 	if len(fields) != 3 || !photoServerID.MatchString(fields[0]) ||
-		!((fields[1] == "none" && fields[2] == "available") || (photoStopID.MatchString(fields[1]) && (fields[2] == "stopped" || fields[2] == "pending"))) {
+		!((fields[1] == "none" && (fields[2] == "available" || fields[2] == "offline" || fields[2] == "busy")) || (photoStopID.MatchString(fields[1]) && (fields[2] == "stopped" || fields[2] == "pending"))) {
 		return result, fmt.Errorf("could not confirm owner intent")
 	}
 	return photoControl{fields[0], fields[1], fields[2]}, nil
@@ -94,7 +94,7 @@ func (p *providerControl) servePhotoControl(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	action := r.PostForm.Get("action")
-	if action != "start" && action != "stop" {
+	if action != "start" && action != "stop" && action != "confirm-offline" {
 		http.Error(w, "Invalid service request", http.StatusBadRequest)
 		return
 	}
