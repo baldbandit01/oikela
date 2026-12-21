@@ -63,6 +63,8 @@ func TestZFSReadbackRejectsWrongOrIncompleteInventory(t *testing.T) {
 		{"contradictory bytes", "pool\t100\t80\t30\n", "pool"},
 		{"wrong target", "pool\t100\t20\t80\n", "other"},
 		{"unsafe name", "pool;host\t100\t20\t80\n", "pool;host"},
+		{"empty first column", "\tpool\t100\t20\t80\n", "pool"},
+		{"space-prefixed name", " pool\t100\t20\t80\n", "pool"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := ParseZFSPools([]byte(tc.output), tc.target); err == nil {
@@ -72,6 +74,8 @@ func TestZFSReadbackRejectsWrongOrIncompleteInventory(t *testing.T) {
 	}
 	for _, tc := range []string{
 		"pool/homes/blue\t1\t2\t3\n",
+		"pool/homes/blue\t1\t2\t3\t0\t\n",
+		" pool/homes/blue\t1\t2\t3\t0\n",
 		"pool/homes/blue\t1\t2\t3\t0\npool/homes/blue\t1\t2\t3\t0\n",
 		"pool/homes/blue\t1\t2\tunknown\t0\n",
 		"pool/homes/blue\t1\t2\t3\t-1\n",
@@ -89,6 +93,7 @@ func TestZFSReadbackRejectsWrongOrIncompleteInventory(t *testing.T) {
 		{"duplicate owned", "pool/homes/blue", []string{"pool/homes/blue", "pool/homes/blue"}, nil},
 		{"wrong pool", "other/homes/blue", []string{"other/homes/blue"}, nil},
 		{"unbounded home", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.QuotaSet = false; m[x.Name] = x }},
+		{"zero home limit", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Quota = 0; m[x.Name] = x }},
 		{"impossible free space", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Available = x.Quota; m[x.Name] = x }},
 		{"used beyond limit", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Used = x.Quota + 1; m[x.Name] = x }},
 		{"reservation beyond limit", "pool/homes/blue", owned, func(m map[string]ZFSDataset) { x := m["pool/homes/green"]; x.Reservation = x.Quota + 1; m[x.Name] = x }},
@@ -113,8 +118,12 @@ func TestZFSReadbackRejectsWrongOrIncompleteInventory(t *testing.T) {
 	if _, err := ReviewZFSGrowth(pool, datasets, []string{large.Name}, large.Name, 250*gib, &reserve); err == nil || !strings.Contains(err.Error(), "range") {
 		t.Fatal("quota overflow was accepted")
 	}
-	pool.Allocated = pool.Size
-	if _, err := ReviewZFSGrowth(pool, datasets, []string{large.Name}, large.Name, 1, &reserve); err == nil {
+	freshPool, freshDatasets := zfsFixture(t)
+	if review, err := ReviewZFSGrowth(freshPool, freshDatasets, owned, "pool/homes/blue", 250*gib, &reserve); err != nil || !review.FitsObservedHeadroom {
+		t.Fatal("valid pool control did not pass")
+	}
+	freshPool.Allocated = freshPool.Size
+	if _, err := ReviewZFSGrowth(freshPool, freshDatasets, owned, "pool/homes/blue", 250*gib, &reserve); err == nil {
 		t.Fatal("contradictory direct pool observation was accepted")
 	}
 }

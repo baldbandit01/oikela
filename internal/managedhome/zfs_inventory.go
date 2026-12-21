@@ -31,7 +31,7 @@ func ParseZFSPools(output []byte, target string) (ZFSPool, error) {
 	}
 	var selected ZFSPool
 	seen := map[string]bool{}
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
+	for _, line := range zfsLines(output) {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 4 || !validZFSName(fields[0]) || strings.Contains(fields[0], "/") || seen[fields[0]] {
 			return ZFSPool{}, fmt.Errorf("storage pool inventory is incomplete or repeated")
@@ -57,7 +57,7 @@ func ParseZFSPools(output []byte, target string) (ZFSPool, error) {
 // cannot be treated as an assigned household limit.
 func ParseZFSDatasets(output []byte) (map[string]ZFSDataset, error) {
 	result := map[string]ZFSDataset{}
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
+	for _, line := range zfsLines(output) {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 5 || !validZFSName(fields[0]) || !strings.Contains(fields[0], "/") {
 			return nil, fmt.Errorf("storage dataset inventory is incomplete")
@@ -181,6 +181,12 @@ func zfsBytes(value string) (uint64, bool) {
 	}
 	bytes, err := strconv.ParseUint(value, 10, 64)
 	return bytes, err == nil
+}
+
+// Only the command's final line ending may be removed. Trimming whitespace
+// would hide empty tab fields or alter an observed dataset name.
+func zfsLines(output []byte) []string {
+	return strings.Split(strings.TrimSuffix(string(output), "\n"), "\n")
 }
 
 func addBytes(a, b uint64) (uint64, bool) {
