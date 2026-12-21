@@ -126,14 +126,16 @@ try {
   await reveal.addScriptTag({ content: await readFile(new URL('./setup-secrets.js', import.meta.url), 'utf8') });
   const first = reveal.locator('#first');
   const second = reveal.locator('#second');
-  const firstButton = reveal.getByRole('button', { name: 'Show password for first recovery' });
-  const secondButton = reveal.getByRole('button', { name: 'Show password for second recovery' });
+  const firstButton = reveal.locator('button[data-password-toggle="first"]');
+  const secondButton = reveal.locator('button[data-password-toggle="second"]');
   await first.fill('first fixture secret');
   await second.fill('second fixture secret');
   assert.equal(await first.getAttribute('type'), 'password');
   assert.equal(await second.getAttribute('type'), 'password');
   assert.equal(await firstButton.getAttribute('type'), 'button');
   assert.equal(await secondButton.getAttribute('type'), 'button');
+  assert.equal(await firstButton.getAttribute('aria-label'), 'Show password for first recovery');
+  assert.equal(await secondButton.getAttribute('aria-label'), 'Show password for second recovery');
   await first.focus();
   await reveal.keyboard.press('Tab');
   assert.equal(await firstButton.evaluate(button => document.activeElement === button), true);
