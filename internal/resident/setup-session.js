@@ -6,6 +6,8 @@
   const notice = document.createElement("div");
   notice.className = "dd-alert dd-session";
   const message = document.createElement("p");
+  message.id = "setup-session-message";
+  message.tabIndex = -1;
   message.setAttribute("role", "status");
   message.setAttribute("aria-atomic", "true");
   const button = document.createElement("button");
@@ -16,23 +18,32 @@
   resume.href = "/setup/resume";
   resume.textContent = "Sign in to resume setup";
   notice.hidden = button.hidden = resume.hidden = true;
+  button.setAttribute("aria-describedby", message.id);
+  resume.setAttribute("aria-describedby", message.id);
   notice.append(message, button, resume);
   main.prepend(notice);
 
   let sequence = 0;
+  let extending = false;
   function show(text, canContinue, expired) {
     notice.hidden = false;
-    button.hidden = !canContinue;
     resume.hidden = !expired;
     if (message.textContent !== text) message.textContent = text;
+    // Move focus before hiding the focused control. Replies must not steal
+    // focus from someone who has already returned to the form.
+    if (!canContinue && document.activeElement === button) {
+      (expired ? resume : message).focus();
+    }
+    button.hidden = !canContinue;
   }
 
   async function check(extend = false) {
-    if (button.disabled || !resume.hidden) return;
+    if (extending || !resume.hidden) return;
     const request = ++sequence;
     const options = {cache: "no-store", credentials: "same-origin", redirect: "error"};
     if (extend) {
-      button.disabled = true;
+      extending = true;
+      button.setAttribute("aria-disabled", "true");
       options.method = "POST";
       options.body = new URLSearchParams({action: "continue", csrf: csrf.value});
     }
@@ -80,7 +91,10 @@
       }
     } finally {
       clearTimeout(timer);
-      if (extend) button.disabled = false;
+      if (extend) {
+        extending = false;
+        button.setAttribute("aria-disabled", "false");
+      }
     }
   }
   button.addEventListener("click", () => {

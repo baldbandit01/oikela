@@ -8,6 +8,12 @@ your home can keep running while you lose the connection you need to
 manage it. [Reconnect from the original computer](troubleshooting.md#claim-or-setup-was-interrupted)
 before starting over.
 
+If you see **Keep working**, select it to stay on this form. If setup asks you
+to save changes, do so before time runs out. The confirmation follows the
+button so keyboard users can find it. If your session has already ended,
+follow **Sign in to resume setup** and review saved choices. Changes you have
+not submitted may still need to be entered again.
+
 ## Finish household setup
 
 1. **Claim.** Use the browser address and code printed by the installer through the trusted local connection. Save the offered temporary recovery material privately. If interrupted, [resume the existing controller](troubleshooting.md#claim-or-setup-was-interrupted).

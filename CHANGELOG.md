@@ -4,6 +4,7 @@
 
 ### For households
 
+- After **Keep working**, keyboard focus follows the session result or the sign-in link without discarding what you typed on the setup form.
 - You can show or hide each recovery password while entering it during setup, sign-in and password changes.
 - Setup explains which Proxmox password to use and shows the connected server so you can switch before approving changes.
 - Replacement recovery checks the room needed to unpack a verified backup before publishing it, and can keep its temporary archive on a separate private drive.
