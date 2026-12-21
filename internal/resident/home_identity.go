@@ -205,7 +205,7 @@ func (a *identityAccess) managedIdentityClient(link identityLink) (*http.Client,
 	if err := readPrivateJSON(a.controller.dir, householdCertificateFile, &cert); err != nil {
 		return nil, err
 	}
-	return household.IdentityClient(cert, state.Address)
+	return a.managedClientFactory(cert, state.Address)
 }
 
 func (a *identityAccess) isManagedOwner(link identityLink) bool {
