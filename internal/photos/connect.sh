@@ -22,7 +22,8 @@ route_status=0
 grep -Fq '    household-photos:' identity/routes.yaml || route_status=$?
 if (( route_status > 1 )); then
   echo 'The household access routes could not be read. Check the saved access configuration before retrying Photos.' >&2
-  exit "$route_status"
+  printf '%s\n' 'OIKELA_PHOTOS_ROUTE_READ_ERROR' >&2
+  exit 77
 fi
 if (( route_status == 0 )); then
   # The route may survive damaged access records. Reject that state before

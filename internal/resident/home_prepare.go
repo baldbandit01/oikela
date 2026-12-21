@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -42,6 +43,7 @@ func (plan homePreparationPlan) digest() string {
 type homePreparation struct {
 	Plan                                                 homePreparationPlan
 	Status, Phase, Detail                                string
+	Issue                                                string `json:",omitempty"`
 	Updated                                              time.Time
 	CaptureID                                            string `json:",omitempty"`
 	Window                                               captureWindow
@@ -106,7 +108,7 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 		(operation.Phase != "resources" && operation.Phase != "applications" && operation.Phase != "identity" && operation.Phase != "owner") || form.Get("action") != "retry" {
 		return fmt.Errorf("this preparation is already recorded; review its current status")
 	}
-	operation.Status, operation.Detail, operation.Updated = "running", "", time.Now().UTC()
+	operation.Status, operation.Detail, operation.Issue, operation.Updated = "running", "", "", time.Now().UTC()
 	if err := p.save(); err != nil {
 		return err
 	}
@@ -119,9 +121,15 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 		defer p.jobs.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, 30*time.Minute)
 		defer cancel()
-		_, client, err := p.credentials.clients(ctx)
-		if err == nil {
-			err = client.PrepareHomeResources(ctx, workload.Plan, workload.Digest)
+		var err error
+		if p.syntheticHomeRun.resources != nil {
+			err = p.syntheticHomeRun.resources(ctx)
+		} else {
+			_, client, prepareErr := p.credentials.clients(ctx)
+			err = prepareErr
+			if err == nil {
+				err = client.PrepareHomeResources(ctx, workload.Plan, workload.Digest)
+			}
 		}
 		if err == nil {
 			err = p.verifyGuest(ctx, workload.Plan, hostKey)
@@ -145,24 +153,37 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 			p.mu.Unlock()
 		}
 		if err == nil {
-			err = p.prepareHomeIdentity(ctx, workload.Plan, hostKey, plan.Home, plan.CoreOnly)
+			if p.syntheticHomeRun.identity != nil {
+				err = p.syntheticHomeRun.identity(ctx)
+			} else {
+				err = p.prepareHomeIdentity(ctx, workload.Plan, hostKey, plan.Home, plan.CoreOnly)
+			}
 		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.running = false
-		operation.Status, operation.Detail = "interrupted", "Oikela could not complete this preparation step. Check the activity details and retry."
-		if err == nil {
-			operation.Status, operation.Phase, operation.Detail = "waiting", "owner-activation", "Household sign-in is installed. Activate the owner account to continue."
-			if !plan.CoreOnly {
-				operation.Detail = "Photos and household sign-in are installed. Activate the owner account to continue."
-			}
-		} else {
-			operation.Detail += " " + err.Error()
-		}
-		operation.Updated = time.Now().UTC()
-		_ = p.save()
+		p.finishHomePreparation(operation, plan, err)
 	}()
 	return nil
+}
+
+// finishHomePreparation runs under p.mu and persists the observed result before
+// the owner can resume an interrupted stage.
+func (p *providerControl) finishHomePreparation(operation *homePreparation, plan homePreparationPlan, err error) {
+	p.running = false
+	operation.Status, operation.Detail = "interrupted", "Oikela could not complete this preparation step. Check the activity details and retry."
+	if err == nil {
+		operation.Status, operation.Phase, operation.Detail = "waiting", "owner-activation", "Household sign-in is installed. Activate the owner account to continue."
+		if !plan.CoreOnly {
+			operation.Detail = "Photos and household sign-in are installed. Activate the owner account to continue."
+		}
+	} else {
+		if errors.Is(err, errPhotosRoutesUnreadable) {
+			operation.Issue = "photos-routes"
+		}
+		operation.Detail += " " + err.Error()
+	}
+	operation.Updated = time.Now().UTC()
+	_ = p.save()
 }
 
 func (p *providerControl) prepareCoreRuntime(ctx context.Context, plan proxmox.WorkloadPlan, hostKey string) error {
@@ -195,8 +216,10 @@ func (p *providerControl) preparePhotos(ctx context.Context, plan proxmox.Worklo
 	defer cleanup()
 	command := exec.CommandContext(ctx, "ssh", append(args, "sudo -n bash -s")...)
 	command.Stdin = strings.NewReader(script)
+	var stderr photosStderr
+	command.Stderr = &stderr
 	if err := command.Run(); err != nil {
-		return fmt.Errorf("the Photos installation did not confirm a healthy application: %w", err)
+		return photosGuestError(photosRouteResult(err, stderr.marked), "the Photos installation did not confirm a healthy application")
 	}
 	return nil
 }
@@ -258,12 +281,20 @@ func (p *providerControl) serveHomePrepare(w http.ResponseWriter, r *http.Reques
 		Plan                         homePreparationPlan
 		Operation                    *homePreparation
 		CSRF, Digest, Error, Warning string
-	}{header, access.isManagedOwner(link), "https://photos." + plan.Home.Domain, "https://" + plan.Home.Domain, identity.Clients.PortalID != "", plan, view.State.HomePreparation, csrf, plan.digest(), message, view.State.HomeCertificateIssue}
+		PhotosRouteIssue             string
+	}{header, access.isManagedOwner(link), "https://photos." + plan.Home.Domain, "https://" + plan.Home.Domain, identity.Clients.PortalID != "", plan, view.State.HomePreparation, csrf, plan.digest(), message, view.State.HomeCertificateIssue, photosRouteIssue(view.State.HomePreparation)}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	}
 	_ = setupCheckpoint.ExecuteTemplate(w, "home-prepare", model)
+}
+
+func photosRouteIssue(op *homePreparation) string {
+	if op != nil && op.Status == "interrupted" && op.Issue == "photos-routes" {
+		return errPhotosRoutesUnreadable.Error()
+	}
+	return ""
 }
 
 func (p *providerControl) serveHomeWelcome(w http.ResponseWriter, r *http.Request, access *identityAccess) {

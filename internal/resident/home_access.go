@@ -3,6 +3,7 @@ package resident
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -35,7 +36,7 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 	if err != nil || !access.isManagedOwner(link) {
 		return fmt.Errorf("activate the permanent owner account first")
 	}
-	op.Status, op.Phase, op.Detail, op.Updated = "running", "photos-access", "Connecting Photos to your household account and private address.", time.Now().UTC()
+	op.Status, op.Phase, op.Detail, op.Issue, op.Updated = "running", "photos-access", "Connecting Photos to your household account and private address.", "", time.Now().UTC()
 	coreOnly := op.Plan.CoreOnly
 	if coreOnly {
 		op.Phase, op.Detail = "core-access", "Connecting your home to your permanent owner account."
@@ -54,20 +55,28 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 		err := p.prepareHomeAccess(ctx, job, home, coreOnly)
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.running = false
-		op.Status, op.Detail = "interrupted", "Oikela could not confirm household access. "
-		if err != nil {
-			op.Detail += err.Error()
-		} else {
-			op.Status, op.Phase, op.Detail = "waiting", "access-verification", "Open Photos and sign in with your household account to verify access."
-			if coreOnly {
-				op.Detail = "Confirm your owner access to the household."
-			}
-		}
-		op.Updated = time.Now().UTC()
-		_ = p.save()
+		p.finishHomeAccess(op, coreOnly, err)
 	}()
 	return nil
+}
+
+// finishHomeAccess runs under p.mu and preserves the exact retry stage.
+func (p *providerControl) finishHomeAccess(op *homePreparation, coreOnly bool, err error) {
+	p.running = false
+	op.Status, op.Detail = "interrupted", "Oikela could not confirm household access. "
+	if err != nil {
+		if errors.Is(err, errPhotosRoutesUnreadable) {
+			op.Issue = "photos-routes"
+		}
+		op.Detail += err.Error()
+	} else {
+		op.Status, op.Phase, op.Detail = "waiting", "access-verification", "Open Photos and sign in with your household account to verify access."
+		if coreOnly {
+			op.Detail = "Confirm your owner access to the household."
+		}
+	}
+	op.Updated = time.Now().UTC()
+	_ = p.save()
 }
 
 func (p *providerControl) prepareHomeAccess(ctx context.Context, job providerJob, home homeIntent, coreOnly bool) error {
@@ -114,6 +123,9 @@ func (p *providerControl) prepareHomeAccess(ctx context.Context, job providerJob
 	if err := p.installPhotosAccess(ctx, job, home, identity, cert, portal); err != nil {
 		return err
 	}
+	if p.syntheticHomeRun.afterAccess != nil {
+		return p.syntheticHomeRun.afterAccess(ctx)
+	}
 	var dns dnsprovider.Binding
 	if err := readPrivateJSON(p.dir, dnsCredentialsFile, &dns); err != nil || dns.Zone != home.Domain+"." {
 		return fmt.Errorf("the reviewed DNS credential is unavailable")
@@ -144,7 +156,10 @@ func (p *providerControl) installPhotosAccess(ctx context.Context, job providerJ
 	}
 	defer cleanup()
 	if err := runPhotosConnect(ctx, args, job.Review.Plan.OperationID, script); err != nil {
-		return fmt.Errorf("Photos did not confirm its protected sign-in configuration: %w", err)
+		return photosGuestError(err, "Photos did not confirm its protected sign-in configuration")
+	}
+	if p.syntheticPhotosTLS != nil {
+		return p.syntheticPhotosTLS(ctx)
 	}
 	return verifyHouseholdPhotosTLS(ctx, cert, identity.Address)
 }

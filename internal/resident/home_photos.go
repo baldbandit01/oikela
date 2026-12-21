@@ -77,16 +77,21 @@ func (p *providerControl) startHouseholdPhotos(review, token string, link identi
 		err := p.installOptionalPhotos(ctx, job, details, identity, token)
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.running = false
-		op.Updated = time.Now().UTC()
-		if err != nil {
-			op.Status, op.Detail = "interrupted", err.Error()
-		} else {
-			op.Status, op.Phase, op.Detail = "waiting", "owner", "Sign in to Photos with your household account, then verify and protect it."
-		}
-		_ = p.save()
+		p.finishOptionalPhotos(op, err)
 	}()
 	return nil
+}
+
+// finishOptionalPhotos runs under p.mu and records the retryable install stage.
+func (p *providerControl) finishOptionalPhotos(op *homePhotosOperation, err error) {
+	p.running = false
+	op.Updated = time.Now().UTC()
+	if err != nil {
+		op.Status, op.Detail = "interrupted", err.Error()
+	} else {
+		op.Status, op.Phase, op.Detail = "waiting", "owner", "Sign in to Photos with your household account, then verify and protect it."
+	}
+	_ = p.save()
 }
 
 func (p *providerControl) installOptionalPhotos(ctx context.Context, job providerJob, home homeIntent, identity householdIdentity, token string) error {
@@ -94,19 +99,26 @@ func (p *providerControl) installOptionalPhotos(ctx context.Context, job provide
 	if err := readPrivateJSON(p.dir, householdCertificateFile, &certificate); err != nil || certificate.Domain != home.Domain {
 		return fmt.Errorf("Photos needs verified HTTPS for its application address")
 	}
-	client, err := household.IdentityClient(certificate, identity.Address)
-	if err != nil {
-		return err
-	}
-	registry := household.Registry{Client: client, Issuer: "https://auth." + home.Domain, Token: token}
-	clients, err := registry.RegisterPhotos(ctx, job.Review.Plan.OperationID, home.Domain, identity.Clients, func(clients household.Clients) error {
-		identity.Clients = clients
-		data, err := json.Marshal(identity)
+	var clients household.Clients
+	var err error
+	if p.syntheticHomeRun.registerPhotos != nil {
+		clients, err = p.syntheticHomeRun.registerPhotos(ctx, identity.Clients)
+	} else {
+		var client *http.Client
+		client, err = household.IdentityClient(certificate, identity.Address)
 		if err != nil {
 			return err
 		}
-		return atomicWrite(filepath.Join(p.dir, householdIdentityFile), data)
-	})
+		registry := household.Registry{Client: client, Issuer: "https://auth." + home.Domain, Token: token}
+		clients, err = registry.RegisterPhotos(ctx, job.Review.Plan.OperationID, home.Domain, identity.Clients, func(clients household.Clients) error {
+			identity.Clients = clients
+			data, err := json.Marshal(identity)
+			if err != nil {
+				return err
+			}
+			return atomicWrite(filepath.Join(p.dir, householdIdentityFile), data)
+		})
+	}
 	if err != nil {
 		return fmt.Errorf("the household owner authorization could not register the Photos sign-in client: %w", err)
 	}
@@ -125,6 +137,9 @@ func (p *providerControl) installOptionalPhotos(ctx context.Context, job provide
 	}
 	if err := p.installPhotosAccess(ctx, job, home, identity, certificate, true); err != nil {
 		return err
+	}
+	if p.syntheticHomeRun.afterPhotos != nil {
+		return p.syntheticHomeRun.afterPhotos(ctx)
 	}
 	var binding dnsprovider.Binding
 	if err := readPrivateJSON(p.dir, dnsCredentialsFile, &binding); err != nil || binding.Zone != home.Domain+"." {
@@ -292,8 +307,10 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		Operation                   *homePhotosOperation
 		CSRF, Review, URL, Error    string
 		OwnerSession, ReviewExpired bool
+		RouteIssue                  bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
-		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
+		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC",
+		RouteIssue: view.State.HomePhotos != nil && view.State.HomePhotos.Detail == errPhotosRoutesUnreadable.Error()}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil {

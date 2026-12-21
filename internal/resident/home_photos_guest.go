@@ -6,12 +6,57 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 )
+
+var errPhotosRoutesUnreadable = errors.New("Oikela couldn't read your home's access settings. Your existing Photos data was kept. Use the button below to try again. If this happens again, get help checking your home's access settings.")
+
+const photosRouteReadMarker = "OIKELA_PHOTOS_ROUTE_READ_ERROR"
+
+// Scan stderr for the complete route marker line without retaining guest logs.
+// A long line cannot turn into a marker when writes split at any byte.
+type photosStderr struct {
+	line   []byte
+	long   bool
+	marked bool
+}
+
+func (capture *photosStderr) Write(p []byte) (int, error) {
+	for _, b := range p {
+		if b == '\n' {
+			if !capture.long && string(capture.line) == photosRouteReadMarker {
+				capture.marked = true
+			}
+			capture.line = capture.line[:0]
+			capture.long = false
+		} else if len(capture.line) < len(photosRouteReadMarker) {
+			capture.line = append(capture.line, b)
+		} else {
+			capture.long = true
+		}
+	}
+	return len(p), nil
+}
+
+func photosRouteResult(err error, marked bool) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 77 && marked {
+		return errPhotosRoutesUnreadable
+	}
+	return err
+}
+
+func photosGuestError(err error, fallback string) error {
+	if errors.Is(err, errPhotosRoutesUnreadable) {
+		return errPhotosRoutesUnreadable
+	}
+	return fmt.Errorf("%s: %w", fallback, err)
+}
 
 func runPhotosConnect(ctx context.Context, args []string, operation, script string) error {
 	executable, err := os.Executable()
@@ -55,5 +100,7 @@ OIKELA_CONNECT="$scratch/oikela" bash "$scratch/connect.sh"
 `, operation, hex.EncodeToString(hash.Sum(nil)))
 	command := exec.CommandContext(ctx, "ssh", append(args, "sudo -n bash -c '"+strings.ReplaceAll(stage, "'", "'\\''")+"'")...)
 	command.Stdin = &packet
-	return command.Run()
+	var stderr photosStderr
+	command.Stderr = &stderr
+	return photosRouteResult(command.Run(), stderr.marked)
 }

@@ -497,6 +497,7 @@
     <section class="dd-panel">
       {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
       {{if .Warning}}<p class="dd-alert" role="alert">{{.Warning}}</p>{{end}}
+      {{if .PhotosRouteIssue}}<p class="dd-alert" role="alert">{{.PhotosRouteIssue}}</p>{{end}}
       {{if not .Operation}}
       <div class="dd-intro">
         <h1>Review {{.Plan.Home.Name}} before we build it</h1>
@@ -799,7 +800,7 @@
       <div class="dd-intro"><h1>Photos</h1><p>Add a private photo library to {{.Header.Name}}.</p></div>
       {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
       {{with .Operation}}
-        {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{.Detail}}</p>
+        {{if eq .Status "interrupted"}}<p class="dd-alert" role="alert">{{if and $.RouteIssue (not $.OwnerSession)}}Sign in as owner, then resume Photos setup. Your existing Photos data was kept.{{else}}{{.Detail}}{{end}}</p>
         {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
       {{end}}
       {{if .ReviewExpired}}
