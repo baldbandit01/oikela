@@ -19,6 +19,25 @@ writable user cache that is available to the task, or set
 See the [Cloud environment configuration guide](https://learn.chatgpt.com/docs/environments/cloud-environments)
 for the environment's install script and start skill fields.
 
+## Before changing models or runners
+
+Check what the next task needs before moving an active assignment. For
+networking work that requires Daybreak, confirm that the selected model
+and session actually offer Daybreak. A repository grant alone cannot
+supply that capability. Recheck after switching models or resuming in a
+new environment. Ordinary source checks have no Daybreak prerequisite.
+
+For disposable integration tests, verify the required runtime, pinned
+images and space for expanded layers, volumes and test output. A small
+download can still exceed the runner's free space during extraction.
+
+If a prerequisite is missing, preserve the current revision and record
+which check could not run, what was observed and the smallest change
+needed to retry. Distinguish missing capability, insufficient disk space
+and missing authorization. Keep model and account details in private
+handoffs. Continue independent checks within scope. A runner failure
+leaves product behavior unverified and grants no new access.
+
 ## Source checks
 
 ```sh
