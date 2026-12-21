@@ -14,8 +14,12 @@ finish() {
        ! mv "$stage/old.key" tls.key ||
        ! docker compose up -d --no-deps --force-recreate proxy >&2; then
       result=75
-    elif [ "$OIKELA_EXPANDING_PHOTOS" = true ] && ! wait_for_core; then
-      result=75
+    elif [ "$OIKELA_EXPANDING_PHOTOS" = true ]; then
+      if wait_for_core && served_leaf_matches tls.pem; then
+        result=74
+      else
+        result=75
+      fi
     fi
   fi
   rm -rf -- "$stage"
@@ -60,6 +64,12 @@ wait_for_core() {
   done
   return 1
 }
+served_leaf_matches() {
+  local deployed expected
+  deployed=$(openssl s_client -connect "$OIKELA_ADDRESS:443" -servername "auth.$OIKELA_DOMAIN" -verify_hostname "auth.$OIKELA_DOMAIN" -verify_return_error "${openssl_trust[@]}" </dev/null 2>/dev/null | openssl x509 -outform DER | sha256sum) || return 1
+  expected=$(openssl x509 -in "$1" -outform DER | sha256sum) || return 1
+  test "$deployed" = "$expected"
+}
 
 # After a lost acknowledgement the new pair can already be on disk.
 # Expansion still has to preserve the working core until both routes pass.
@@ -83,9 +93,7 @@ if [ "$installed" = 0 ]; then
 fi
 docker compose up -d --no-deps --force-recreate proxy >&2
 wait_for_core
-deployed=$(openssl s_client -connect "$OIKELA_ADDRESS:443" -servername "auth.$OIKELA_DOMAIN" -verify_hostname "auth.$OIKELA_DOMAIN" -verify_return_error "${openssl_trust[@]}" </dev/null 2>/dev/null | openssl x509 -outform DER | sha256sum)
-expected=$(openssl x509 -in tls.pem -outform DER | sha256sum)
-test "$deployed" = "$expected"
+served_leaf_matches tls.pem
 if grep -Fq '    household-photos:' routes.yaml; then
   curl -fsS --max-time 5 "${curl_trust[@]}" --resolve "photos.$OIKELA_DOMAIN:443:$OIKELA_ADDRESS" "https://photos.$OIKELA_DOMAIN/api/server/ping" >/dev/null
 fi

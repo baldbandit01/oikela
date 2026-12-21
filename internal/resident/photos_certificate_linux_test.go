@@ -2,6 +2,7 @@ package resident
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"oikela/internal/backup"
+	"oikela/internal/household"
 )
 
 // The guest-side TLS and rollback probes are exercised separately in
@@ -39,19 +41,30 @@ func TestPhotosCertificateFailureKeepsCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	checked := time.Now().UTC()
-	for _, tc := range []struct{ code, want string }{{"1", "resume Photos setup"}, {"75", "use recovery on your setup computer"}} {
+	for _, tc := range []struct{ code, want string }{{"74", "resume Photos setup"}, {"75", "use recovery on your setup computer"}} {
 		t.Run(tc.code, func(t *testing.T) {
 			p, a := syntheticHome(t, false)
+			staged, err := json.Marshal(household.Certificate{Domain: "example.test", SystemTrust: true, PhotosName: true})
+			if err != nil || atomicWrite(filepath.Join(p.dir, nextHomeCertificateFile), staged) != nil {
+				t.Fatal("could not stage fixture certificate", err)
+			}
 			op := p.state.HomePreparation
 			op.Receipt, op.BackupVerifiedAt, op.Window = receipt, checked, captureWindow{Start: start, End: checked}
 			p.state.HomeProtection = verifiedProtection(receipt, op.Window, checked)
 			fault := exec.CommandContext(ctx, "sh", "-c", "exit "+tc.code).Run()
-			detail := photosCertificateError(fmt.Errorf("fixture: %w", fault)).Error()
+			detail := p.reconcilePhotosCertificateFailure(fmt.Errorf("fixture: %w", fault)).Error()
 			p.state.HomePhotos = &homePhotosOperation{Status: "interrupted", Phase: "install", Review: photosReview(op), Detail: detail}
 			if err := p.save(); err != nil {
 				t.Fatal(err)
 			}
 			reopened := restartHome(t, p)
+			var pending household.Certificate
+			if err := readPrivateJSON(reopened.dir, nextHomeCertificateFile, &pending); err != nil {
+				t.Fatal(err)
+			}
+			if (tc.code == "74" && pending.Domain != "") || (tc.code == "75" && !pending.PhotosName) {
+				t.Fatal("core renewal blocked after confirmed rollback or uncertain Photos state discarded")
+			}
 			h := reopened.state.HomeProtection
 			if h == nil || h.Receipt != receipt || !h.VerifiedAt.Equal(checked) || !reopened.state.HomePreparation.complete() || reopened.state.HomePreparation.Receipt != receipt || !reopened.state.HomePreparation.Plan.CoreOnly {
 				t.Fatal("prior core point changed")

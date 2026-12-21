@@ -55,7 +55,9 @@ set -eu
 test "$*" = "compose up -d --no-deps --force-recreate proxy"
 if cmp -s tls.pem ../new.pem; then version=new; else version=old; fi
 cmp tls.key "../$version.key"
-echo "$version" >../served
+if test "$version" != old || ! test -f ../freeze-rollback; then
+  echo "$version" >../served
+fi
 """)
         (root / "docker").chmod(0o700)
         (root / "sleep").write_text("#!/bin/bash\nexit 0\n")
@@ -77,6 +79,8 @@ echo "$version" >../served
                         ("auth.home.test", "/.well-known/openid-configuration"): 200}.get(pair, 404)
                 if (version == "new" or fixture.outage == "both") and fixture.outage in (service, "both"):
                     code = 302
+                if fixture.outage == "home-while-new-on-disk" and service == "home.test" and (identity / "tls.pem").read_bytes() == (root / "new.pem").read_bytes():
+                    code = 302
                 self.send_response(code)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -97,7 +101,7 @@ echo "$version" >../served
             (self.identity / ("tls."+ext)).write_bytes((self.root / (version+"."+ext)).read_bytes())
         (self.root / "served").write_text(version)
 
-    def rotate(self, success, rollback_failed=False, expansion=True):
+    def rotate(self, success, rollback_failed=False, expansion=True, stale_served=False):
         port = self.server.server_port
         env = dict(PATH=f"{self.root}:/usr/bin:/bin", SSL_CERT_FILE=str(self.root / "authority.pem"),
                    CURL_CA_BUNDLE=str(self.root / "authority.pem"),
@@ -113,16 +117,19 @@ echo "$version" >../served
         script = script.replace(":443", f":{port}").replace("https://$1/", f"https://$1:{port}/")
         run = subprocess.run(["bash", "-c", script], env=env, timeout=20, capture_output=True)
         self.assertEqual(run.returncode == 0, success, self.probes[:4])
-        self.assertEqual(run.returncode == 75, rollback_failed)
+        self.assertEqual(run.returncode == 75, rollback_failed, (run.returncode, run.stderr.decode()))
+        if expansion and not success and not rollback_failed:
+            self.assertEqual(run.returncode, 74)
         expected = "new" if success else "old"
         for ext in ("pem", "key"):
             self.assertEqual((self.identity / ("tls."+ext)).read_bytes() ==
                              (self.root / (expected+"."+ext)).read_bytes(), True, ext)
-        self.assertEqual((self.root / "served").read_text().strip(), expected)
+        self.assertEqual((self.root / "served").read_text().strip(),
+                         "new" if stale_served else expected)
         self.assertFalse(list(self.identity.glob(".certificate.*")))
         if expansion and not rollback_failed:
             self.assertIn((expected, "home.test"), self.probes)
-        self.assertIn((expected, "auth.home.test"), self.probes)
+        self.assertIn(("new" if stale_served else expected, "auth.home.test"), self.probes)
 
     def test_portal_redirect_blocks_expansion(self):
         self.outage = "home.test"
@@ -143,6 +150,11 @@ echo "$version" >../served
         self.outage = "both"
         self.rotate(False, rollback_failed=True)
         self.assertIn(("new", "auth.home.test"), self.probes)
+
+    def test_rollback_files_do_not_prove_served_leaf(self):
+        (self.root / "freeze-rollback").write_text("")
+        self.outage = "home-while-new-on-disk"
+        self.rotate(False, rollback_failed=True, stale_served=True)
 
     def test_interrupted_between_file_replacements(self):
         (self.identity / "tls.pem").write_bytes((self.root / "new.pem").read_bytes())
