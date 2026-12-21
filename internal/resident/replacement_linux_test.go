@@ -342,7 +342,6 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 		t.Fatal("the earlier receipt did not restore its own capture")
 	}
 	recovered := attempt(binding, receipt, 1<<20, "")
-	checkRecoveryNotice(t, ctx, binding, receipt, filepath.Dir(binary))
 	if marker, err := os.ReadFile(filepath.Join(recovered, "capture-complete")); err != nil || string(marker) != afterID+"\n" {
 		t.Fatal("wrong capture restored")
 	}
@@ -398,6 +397,7 @@ func TestReplacementRecoversFromDisposableKopia(t *testing.T) {
 	untrusted.Fingerprint = strings.Repeat("0", 64)
 	attempt(untrusted, receipt, 1<<20, "could not connect")
 	attempt(binding, receipt, 512, "size limit")
+	checkRecoveryNotice(t, ctx, binding, receipt, filepath.Dir(binary))
 }
 
 func TestRefreshHTTPDoesNotFollowClaimRedirect(t *testing.T) {
