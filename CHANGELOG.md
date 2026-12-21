@@ -4,8 +4,8 @@
 
 ### For households
 
-- When saving a Proxmox connection, setup keeps only valid public certificates
-  from a supplied certificate file. It refuses a file with no usable certificate.
+- When saving a Proxmox connection, setup keeps only valid public certificates from a supplied certificate file. It refuses a file with no usable certificate.
+- A backup marked core-only now rejects files reserved for Photos during capture and before recovery publication, so it cannot silently include Photos settings.
 - If a connected backup drive fills up, Household protection explains how
   to retry. You can still download the previous recovery receipt. Oikela
   checks for an existing copy before starting another backup.
