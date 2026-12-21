@@ -96,12 +96,12 @@ versions independently. The sequence below proposes how to collect evidence.
 | First application | Use #42 with its existing #61/#63 boundaries and #43 with its prerequisites. | Derive a narrow draft, examples and compatibility tests. Challenge it with an [independent reader](https://github.com/baldbandit01/oikela/issues/132) outside #70. |
 | Stability | Assess supported lifecycle and intended users under #65. | Review each contract against independent evidence, failures and migration limits before recommending a stable version. |
 
-### Proposed application sequencing
+### Application integration sequencing
 
-Pending [native capability reuse](decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](decisions/adr-application-catalog.md). Keep #192 first and preserve #175, #70 and the independent export exercise below.
+Apply [native capability reuse](decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](decisions/adr-application-catalog.md). Keep #192 first and preserve #175, #70 and the independent export exercise below.
 
-- If #199 is accepted, use #42 to define the smallest testable boundary before extending application-specific deployment in #193. Feed storage declarations into #194 and exercise two independent installations in #196. Continue infrastructure-only work independently.
-- If #198 is accepted, use #66 and #91 to inform #96. Require the selected Photos consistency method and availability evidence before accepting the Photos portion of #195. Keep legacy restore and independent protection requirements intact.
+- Under #199, use #42 to define the smallest testable boundary before extending application-specific deployment in #193. Feed storage declarations into #194 and exercise two independent installations in #196. Continue infrastructure-only work independently.
+- Under #198, use #66 and #91 to inform #96. Require the selected Photos consistency method and availability evidence before accepting the Photos portion of #195. Keep legacy restore and independent protection requirements intact.
 
 The [one photograph experiment](one-photograph-experiment.md) under #132
 has Class C approval for P1–P3 only (December 19, 2026). Use separate

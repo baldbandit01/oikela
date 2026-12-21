@@ -1,8 +1,8 @@
 # A curated application catalog and versioned lifecycle contract
 
-**Proposed · Class C · December 21, 2026 · [Owner decision #199](https://github.com/baldbandit01/oikela/issues/199)**
+**Accepted · Class C · December 21, 2026 · [Owner decision #199](https://github.com/baldbandit01/oikela/issues/199)**
 
-## Decision requested
+## Decision
 
 Make [#42](https://github.com/baldbandit01/oikela/issues/42) foundational for application integrations. Separate the household capability (Photos), the provider (Immich) and the integration that manages it. Present a curated first-party catalog. Each entry supplies a machine-readable manifest and implements a narrow versioned lifecycle API. Keep core-only setup complete and useful.
 
@@ -31,4 +31,4 @@ Core enforces policy, placement, identity boundaries, operation state, protectio
 
 Using the same core binary, add a qualified Immich integration and a contrasting synthetic application with no database. Demonstrate discovery, installation, sign-in where applicable, interrupted retry, health, backup, clean restore, export and removal with data retained. Compare core build identities. Reject incompatible versions, missing permissions and unsupported placement without changing the home. Failure of an optional app must preserve core readiness. A new integration using supported capabilities must require no core modification or rebuild.
 
-If accepted, refine F-APPS and [integration independence](adr-integration-independence.md). Keep #132 focused on independent personal export. No approved decision is revoked. Exact wire format, execution isolation, permanent schema and distribution mechanism remain open. No public marketplace, unreviewed third-party code, stable SDK, second production application or changes to #70 are required. Native-operation selection is a separate decision in #198.
+This refines F-APPS and [integration independence](adr-integration-independence.md). Keep #132 focused on independent personal export. No approved decision is revoked. Exact wire format, execution isolation, permanent schema and distribution mechanism remain open. No public marketplace, unreviewed third-party code, stable SDK, second production application or changes to #70 are required. Native-operation selection is a separate decision in #198.

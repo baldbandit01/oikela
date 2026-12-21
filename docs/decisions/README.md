@@ -81,14 +81,14 @@ exit. Git-backed history, a universal adapter schema, permanent agent, Restic
 and alternative providers are *not rejected* — they are candidates or open.
 See [roadmap](../roadmap.md#explicitly-later--candidate-work).
 
-## Proposed application decisions
+## Accepted application decisions
 
-Review independently under Class C. Both remain open. They address Q6 and leave current approvals in force.
+The owner approved both Class C decisions on December 21, 2026. They resolve the direction for Q6. Concrete formats, storage policies and implementation evidence remain open.
 
-| Record | Owner question | Evidence |
+| Record | Accepted direction | Evidence |
 |---|---|---|
-| [Native application capabilities](adr-native-capabilities.md) · [#198](https://github.com/baldbandit01/oikela/issues/198) | Should an integration demonstrate a gap before replacing upstream behavior? | #66, #91, #96, #195 |
-| [Catalog and lifecycle API](adr-application-catalog.md) · [#199](https://github.com/baldbandit01/oikela/issues/199) | Should adding a supported integration leave the core binary unchanged? | #42, #43, #194, #196 |
+| [Native application capabilities](adr-native-capabilities.md) · [#198](https://github.com/baldbandit01/oikela/issues/198) | Demonstrate a gap before replacing supported upstream behavior. | #66, #91, #96, #195 |
+| [Catalog and lifecycle API](adr-application-catalog.md) · [#199](https://github.com/baldbandit01/oikela/issues/199) | Add supported integrations without modifying or rebuilding core. | #42, #43, #194, #196 |
 
 ## Architectural questions for owner review
 

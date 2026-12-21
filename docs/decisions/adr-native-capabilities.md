@@ -1,8 +1,8 @@
 # Use supported application capabilities first
 
-**Proposed · Class C · December 21, 2026 · [Owner decision #198](https://github.com/baldbandit01/oikela/issues/198)**
+**Accepted · Class C · December 21, 2026 · [Owner decision #198](https://github.com/baldbandit01/oikela/issues/198)**
 
-## Decision requested
+## Decision
 
 For each lifecycle operation, prefer a supported upstream mechanism that meets the household's requirements. Oikela owns orchestration, understandable status, verification and recovery. The integration owns application-specific behavior. A working upstream feature should be usable without changing the upstream application or sending a household to its administration console.
 
@@ -27,4 +27,4 @@ Under #66, #91 and #96, measure usable read and write interruption separately fr
 
 ## Scope and effect
 
-Refines F-APPS, R-BACKUP-001/002 and [integration independence](adr-integration-independence.md) if accepted. Supersedes no existing recovery guarantee. No particular tool, zero-downtime claim, archive migration, verification reduction or live trial is approved. This decision can stand independently of the catalog proposal.
+Refines F-APPS, R-BACKUP-001/002 and [integration independence](adr-integration-independence.md). Supersedes no existing recovery guarantee. No particular tool, zero-downtime claim, archive migration, verification reduction or live trial is approved. This decision can stand independently of the catalog decision.
