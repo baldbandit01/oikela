@@ -420,13 +420,20 @@ trap 'mv library alternate; mv original library' EXIT
                     self.assertEqual((entry.uid, entry.gid, entry.mode),
                                      (photo.stat().st_uid, photo.stat().st_gid, 0o640))
                     self.assertEqual(archive.getmember("library/link").linkname, "./old")
-                    self.assertEqual(archive.getmember("library/nested/hard").linkname, "library/old")
+                    pair = (archive.getmember("library/old"),
+                            archive.getmember("library/nested/hard"))
+                    links = [member for member in pair if member.islnk()]
+                    self.assertEqual(len(links), 1)
+                    self.assertEqual(links[0].linkname,
+                                     next(member.name for member in pair if not member.islnk()))
                     archive.extractall(restored, filter="data")
                 self.assertEqual((restored / "library/old").read_text(), "original")
                 self.assertEqual((restored / "library/nested/with spaces").read_text(), "kept")
                 self.assertEqual((restored / "library/.hidden").read_text(), "hidden")
                 self.assertEqual((restored / "library/link").readlink(), Path("./old"))
                 self.assertEqual((restored / "library/nested/hard").read_text(), "original")
+                self.assertEqual((restored / "library/nested/hard").stat().st_ino,
+                                 (restored / "library/old").stat().st_ino)
                 self.assertEqual((restored / ".env").read_text(), "original")
                 self.assertNotIn(b"unrelated", data)
                 self.assertEqual((self.home / "alternate/old").read_text(), "unrelated")
