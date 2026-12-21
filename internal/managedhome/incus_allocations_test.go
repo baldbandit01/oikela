@@ -32,6 +32,9 @@ func TestParseIncusAllocations(t *testing.T) {
 	}{
 		{"missing roster entry", instanceInventory, "compute-one", []IncusInstanceID{{"oikela", "missing"}}},
 		{"owned instance moved", strings.Replace(instanceInventory, `"name":"home-a","location":"compute-one"`, `"name":"home-a","location":"compute-two"`, 1), "compute-one", roster},
+		{"stopped unrelated instance padded location", strings.Replace(instanceInventory, `"name":"mail","location":"compute-one"`, `"name":"mail","location":"compute-one "`, 1), "compute-one", roster},
+		{"stopped unrelated instance blank location", strings.Replace(instanceInventory, `"name":"mail","location":"compute-one"`, `"name":"mail","location":" "`, 1), "compute-one", roster},
+		{"stopped unrelated instance control location", strings.Replace(instanceInventory, `"name":"mail","location":"compute-one"`, `"name":"mail","location":"compute-one\u0000"`, 1), "compute-one", roster},
 		{"duplicate instance identity", strings.Replace(instanceInventory, `]}`, `,`+ownedInstance+`]}`, 1), "compute-one", roster},
 		{"missing CPU limit", strings.Replace(instanceInventory, `"limits.cpu":"2",`, ``, 1), "compute-one", roster},
 		{"unbounded unrelated instance", strings.Replace(instanceInventory, `"limits.cpu":"3",`, ``, 1), "compute-one", roster},
@@ -39,12 +42,17 @@ func TestParseIncusAllocations(t *testing.T) {
 		{"unbounded memory", strings.Replace(instanceInventory, `"limits.memory":"4GiB"`, `"limits.memory":"none"`, 1), "compute-one", roster},
 		{"unsupported memory fraction", strings.Replace(instanceInventory, `"limits.memory":"4GiB"`, `"limits.memory":"4.5GiB"`, 1), "compute-one", roster},
 		{"memory overflow", strings.Replace(instanceInventory, `"limits.memory":"4GiB"`, `"limits.memory":"18446744073709551615GiB"`, 1), "compute-one", roster},
+		{"aggregate CPU overflow", strings.Replace(instanceInventory, `"limits.cpu":"2"`, `"limits.cpu":"18446744073709551615"`, 1), "compute-one", roster},
+		{"aggregate memory overflow", strings.Replace(instanceInventory, `"limits.memory":"4GiB"`, `"limits.memory":"18446744073709551615B"`, 1), "compute-one", roster},
 		{"unknown instance type", strings.Replace(instanceInventory, `"type":"container"`, `"type":"unknown"`, 1), "compute-one", roster},
 		{"missing project", strings.Replace(instanceInventory, `"project":"oikela"`, `"project":""`, 1), "compute-one", roster},
+		{"padded observed project", strings.Replace(instanceInventory, `"project":"oikela"`, `"project":"oikela "`, 1), "compute-one", roster},
+		{"padded observed name", strings.Replace(instanceInventory, `"name":"home-a"`, `"name":" home-a"`, 1), "compute-one", roster},
 		{"missing location", strings.Replace(instanceInventory, `"location":"compute-one"`, `"location":""`, 1), "compute-one", roster},
 		{"conflicting expanded limit", strings.Replace(instanceInventory, `"limits.cpu":"2"`, `"limits.cpu":"0","limits.cpu":"2"`, 1), "compute-one", roster},
 		{"failed API response", strings.Replace(instanceInventory, `"metadata":`, `"error_code":500,"metadata":`, 1), "compute-one", roster},
 		{"no selected server", instanceInventory, "", roster},
+		{"padded selected server", instanceInventory, "compute-one ", roster},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := ParseIncusAllocations([]byte(tc.response), tc.server, tc.roster); err == nil {
@@ -54,6 +62,9 @@ func TestParseIncusAllocations(t *testing.T) {
 	}
 	if _, err := ParseIncusAllocations([]byte(instanceInventory), "compute-one", []IncusInstanceID{roster[0], roster[0]}); err == nil {
 		t.Fatal("duplicate caller roster was accepted")
+	}
+	if _, err := ParseIncusAllocations([]byte(instanceInventory), "compute-one", []IncusInstanceID{{"oikela ", "home-a"}}); err == nil {
+		t.Fatal("padded caller roster was accepted")
 	}
 }
 

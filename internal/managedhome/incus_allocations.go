@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"unicode"
 )
 
 // IncusInstanceID names one instance across the all-projects inventory.
@@ -37,12 +38,12 @@ type IncusAllocationInventory struct {
 // response. The caller must verify the endpoint, query scope, grant, roster
 // provenance and freshness. A missing or nonnumeric limit stops the review.
 func ParseIncusAllocations(response []byte, selectedServer string, roster []IncusInstanceID) (IncusAllocationInventory, error) {
-	if selectedServer == "" {
+	if !validIncusObservationID(selectedServer) {
 		return IncusAllocationInventory{}, fmt.Errorf("select a compute host before reviewing allocations")
 	}
 	rosterSet := make(map[IncusInstanceID]bool)
 	for _, id := range roster {
-		if id.Project == "" || id.Name == "" || rosterSet[id] {
+		if !validIncusObservationID(id.Project) || !validIncusObservationID(id.Name) || rosterSet[id] {
 			return IncusAllocationInventory{}, fmt.Errorf("review the recorded home allocations")
 		}
 		rosterSet[id] = true
@@ -62,7 +63,8 @@ func ParseIncusAllocations(response []byte, selectedServer string, roster []Incu
 	matched := make(map[IncusInstanceID]bool)
 	for _, instance := range instances {
 		id := IncusInstanceID{instance.Project, instance.Name}
-		if id.Project == "" || id.Name == "" || instance.Location == "" || seen[id] {
+		if !validIncusObservationID(id.Project) || !validIncusObservationID(id.Name) ||
+			!validIncusObservationID(instance.Location) || seen[id] {
 			return IncusAllocationInventory{}, fmt.Errorf("compute instance identity is missing or repeated")
 		}
 		seen[id] = true
@@ -113,6 +115,18 @@ func ParseIncusAllocations(response []byte, selectedServer string, roster []Incu
 		return a.Name < b.Name
 	})
 	return result, nil
+}
+
+func validIncusObservationID(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, char := range value {
+		if unicode.IsSpace(char) || !unicode.IsPrint(char) {
+			return false
+		}
+	}
+	return true
 }
 
 func incusCPUCount(value string) (uint64, error) {
