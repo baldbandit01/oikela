@@ -7,6 +7,8 @@
 - If a connected backup drive fills up, Household protection explains how
   to retry. You can still download the previous recovery receipt. Oikela
   checks for an existing copy before starting another backup.
+- Household protection shows that attention is needed while a backup is
+  interrupted or overdue, and shows a checking status during a new backup.
 - If a connected backup drive reports no usable space, setup asks you to
   free space and try again before creating the backup folder.
 - Setup shows connected backup storage first and explains how to check

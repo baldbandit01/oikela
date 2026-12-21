@@ -191,8 +191,10 @@
 {{define "dd-home-header"}}
 <header class="dd-header">
   <div class="dd-header-inner">
-    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if ne .Status "ready"}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
+    <div class="dd-brand">{{template "dd-mark" .}}<span>{{if .Name}}{{.Name}}{{if and (ne .Status "ready") (ne .Status "attention") (ne .Status "checking")}} Setup{{end}}{{else}}Digital Home Setup{{end}}</span></div>
     {{if eq .Status "ready"}}<span class="dd-badge">Protected &amp; ready</span>
+    {{else if eq .Status "attention"}}<span class="dd-header-status" role="status">Protection needs attention</span>
+    {{else if eq .Status "checking"}}<span class="dd-header-status" role="status">Checking protection</span>
     {{else if eq .Status "preparing"}}<span class="dd-header-status">Safe to close and resume anytime</span>
     {{else}}<span class="dd-header-status">Progress saves automatically</span>{{end}}
   </div>
