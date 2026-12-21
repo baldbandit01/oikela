@@ -25,6 +25,12 @@ type householdProtection struct {
 	VerifiedAt, NextAt time.Time
 }
 
+// Display only the known space warning inline. Other stored diagnostic
+// details remain in the activity panel and never control retry behavior.
+func (h householdProtection) DriveFull() bool {
+	return h.Detail == backup.ErrDestinationFull.Error()
+}
+
 func (p *providerControl) backupSchedule(access *identityAccess) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
