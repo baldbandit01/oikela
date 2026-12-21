@@ -1,0 +1,27 @@
+{
+  "format": "experiment-1",
+  "id": "synthetic-notes",
+  "capability": "notes",
+  "category": "writing",
+  "name": "Synthetic Notes",
+  "upstream": "fictional test application",
+  "documentation": "https://example.org/fictional-notes",
+  "license": "fictional test data",
+  "support": "synthetic fixture only",
+  "application_version": "1.0.0",
+  "integration_version": "0.1.0",
+  "api_version": "candidate-1",
+  "deployment": "compose",
+  "platforms": ["linux/amd64"],
+  "permissions": ["workload:manage", "storage:allocate"],
+  "operations": ["install", "health"],
+  "volumes": [
+    {"purpose": "documents", "minimum_gib": 1, "performance": "capacity", "persistence": "durable"}
+  ],
+  "database": null,
+  "trust": {
+    "operator_can_read": true,
+    "key_custody": "no application encryption in this fictional fixture",
+    "limit": "There is no deployed app or verified sign-in, backup, export or recovery behavior."
+  }
+}
