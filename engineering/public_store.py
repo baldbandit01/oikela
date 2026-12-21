@@ -6,6 +6,7 @@ on this data-only ref are preserved by blob identity and never parsed or run.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -109,6 +110,22 @@ def read(api):
     return head, tree_sha, records_from_bytes(blob(api, files[PUBLIC_FILE]["sha"]), api)
 
 
+def snapshot(api):
+    """Return only validated, canonical public rows for a local read-only copy."""
+    head, _, records = read(api)
+    payload = "".join(canonical(row) + "\n" for row in records).encode("utf-8")
+    return head, payload
+
+
+def replay(api, saved):
+    """Compare a saved public copy with the current ref without any mutation."""
+    head, current = snapshot(api)
+    records_from_bytes(saved, api)
+    if saved != current:
+        raise ValueError("saved public evidence differs from current data ref")
+    return head, len(saved.splitlines()), hashlib.sha256(saved).hexdigest()
+
+
 def merge(remote, proposed):
     for row in proposed:
         validate_record(row)
@@ -158,16 +175,36 @@ def append(api, private_entries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("command", choices=["inspect", "append"])
-    parser.add_argument("--input", help="selected local private JSONL source for append")
+    parser.add_argument("command", choices=["inspect", "snapshot", "replay", "append"])
+    parser.add_argument("--input", help="local JSONL source for replay or controlled append")
+    parser.add_argument("--output", help="new local sanitized JSONL file for snapshot")
     args = parser.parse_args()
     api = PublicAPI(args.repository)
     if args.command == "inspect":
-        if args.input:
-            parser.error("inspect does not accept an input")
+        if args.input or args.output:
+            parser.error("inspect does not accept an input or output")
         head, _, records = read(api)
         print(f"Public evidence ref {head}: {len(records)} sanitized records (read-only)")
         return
+    if args.command == "snapshot":
+        if args.input or not args.output:
+            parser.error("snapshot requires only --output")
+        head, payload = snapshot(api)
+        with Path(args.output).open("xb") as file:
+            file.write(payload)
+        print(f"Saved {len(payload.splitlines())} sanitized records from public evidence ref {head} (read-only)")
+        return
+    if args.command == "replay":
+        if not args.input or args.output:
+            parser.error("replay requires only --input")
+        path = Path(args.input)
+        if path.stat().st_size > LIMIT:
+            raise ValueError("saved public evidence exceeds reviewed size")
+        head, count, digest = replay(api, path.read_bytes())
+        print(f"Saved public evidence matches ref {head}: {count} sanitized records, SHA-256 {digest} (read-only)")
+        return
+    if args.output:
+        parser.error("append does not accept an output")
     if not args.input:
         parser.error("append requires a selected local input")
     raw = Path(args.input).read_bytes()

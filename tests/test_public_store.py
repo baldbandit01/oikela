@@ -7,7 +7,7 @@ import unittest
 from engineering.evidence import canonical, event
 from engineering.public_evidence import REPOSITORY, REPOSITORY_ID, project
 from engineering.public_store import (HISTORICAL, MARKER, MARKER_FILE, PUBLIC_FILE,
-                                      PublicAPI, append, read)
+                                      PublicAPI, append, read, replay, snapshot)
 from engineering.retained_store import APIError
 
 NOW = "2026-12-20T10:00:00Z"
@@ -116,6 +116,38 @@ class MemoryPublic(PublicAPI):
 
 
 class PublicStoreTests(unittest.TestCase):
+    def test_read_only_snapshot_replays_from_independent_bytes(self):
+        api = MemoryPublic()
+        head = append(api, [source()])
+        saved_head, saved = snapshot(api)
+        self.assertEqual(saved_head, head)
+        self.assertNotIn(b"private-secret-marker", saved)
+
+        # Reconstruct the public Git objects from serialized bytes, not a live
+        # reference to the writer's in-memory dictionaries.
+        isolated = MemoryPublic()
+        for key in ("meta", "head", "trees", "commits", "blobs"):
+            setattr(isolated, key, json.loads(json.dumps(getattr(api, key))))
+        self.assertEqual(replay(isolated, bytes(saved)),
+                         (head, 1, hashlib.sha256(saved).hexdigest()))
+        self.assertEqual(isolated.writes, 0)
+
+        for changed in (saved + b"\n", saved.replace(b'"count":1', b'"count":2'),
+                        saved.replace(b'"count":1', b'"private_marker":"secret","count":1')):
+            with self.assertRaises(ValueError):
+                replay(isolated, changed)
+            self.assertEqual(isolated.writes, 0)
+
+        append(api, [source(171)])
+        with self.assertRaisesRegex(ValueError, "differs from current data ref"):
+            replay(api, saved)
+        self.assertEqual(isolated.writes, 0)
+
+        isolated.meta["private"] = True
+        with self.assertRaises(ValueError):
+            replay(isolated, saved)
+        self.assertEqual(isolated.writes, 0)
+
     def test_append_readback_idempotence_and_independent_restore(self):
         api = MemoryPublic()
         self.assertEqual(read(api)[2], [])

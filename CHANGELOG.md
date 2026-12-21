@@ -47,6 +47,7 @@
 
 ### Other changes
 
+- Add a read-only local replay check for saved sanitized public evidence, reporting drift without writing to the data branch.
 - Add a read-only weekly public GitHub metadata report with explicit missing
   Ready, acceptance and execution evidence; it does not schedule or dispatch work.
 - Add a controlled public evidence store adapter that appends only validated
