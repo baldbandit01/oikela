@@ -103,13 +103,15 @@ const firstForm = listeners();
 const secondForm = listeners();
 const fields = {
   first: {type: "password", value: "first fixture secret", form: firstForm},
-  second: {type: "password", value: "second fixture secret", form: secondForm},
+  second: {type: "password", value: "second fixture secret", form: firstForm},
+  third: {type: "password", value: "third fixture secret", form: secondForm},
 };
 const statuses = {
   "first-visibility": {textContent: "Password hidden."},
   "second-visibility": {textContent: "Password hidden."},
+  "third-visibility": {textContent: "Password hidden."},
 };
-const toggles = ["first", "second"].map(id => {
+const toggles = ["first", "second", "third"].map(id => {
   const toggle = {
     dataset: {passwordToggle: id, passwordLabel: id + " recovery"},
     hidden: true, textContent: "Show password", attributes: {}, handlers: {},
@@ -154,6 +156,7 @@ assert.equal(statuses["second-visibility"].textContent, "Password hidden.");
 assert.equal(toggles[1].attributes["aria-label"], "Show password for second recovery");
 assert.equal(fields.first.value, "first fixture secret");
 assert.equal(fields.second.value, "second fixture secret");
+assert.equal(fields.third.value, "third fixture secret");
 for (const event of ["submit", "reset"]) {
   if (fields.first.type === "password") toggles[0].handlers.click();
   assert.equal(fields.first.type, "text", event + " before dispatch");
@@ -161,12 +164,16 @@ for (const event of ["submit", "reset"]) {
   assert.equal(fields.first.type, "password", event);
   assert.equal(toggles[0].attributes["aria-pressed"], undefined, event);
 }
+toggles[0].handlers.click();
 toggles[1].handlers.click();
-assert.equal(fields.second.type, "text", "second form before submit");
+toggles[2].handlers.click();
+assert.ok(Object.values(fields).every(field => field.type === "text"), "all three visible before drive submit");
 firstForm.dispatch("submit");
-assert.equal(fields.second.type, "text", "first form must not mask second form");
+assert.equal(fields.first.type, "password", "drive password masked on submit");
+assert.equal(fields.second.type, "password", "drive confirmation masked on submit");
+assert.equal(fields.third.type, "text", "drive submit must not mask account password");
 secondForm.dispatch("submit");
-assert.equal(fields.second.type, "password", "second form submit");
+assert.equal(fields.third.type, "password", "account password masked on submit");
 for (const event of ["pagehide", "pageshow"]) {
   toggles[0].handlers.click();
   window.dispatch(event);
