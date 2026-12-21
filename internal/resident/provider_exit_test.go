@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"oikela/internal/backup"
 )
 
 // #60 research only. Start with a working local controller and saved
@@ -20,6 +23,12 @@ func TestProviderExitLocalRecovery(t *testing.T) {
 	const password = "synthetic separate recovery password"
 	p.state.HomePreparation.Plan.Home = homeIntent{Name: "Household", Domain: domain, Access: "private", AddressMode: "assigned"}
 	p.state.HomeCertificateIssue = "The original address can no longer renew its certificate."
+	p.state.HomePreparation.Receipt.SnapshotID = "b15d6e9330734530a33e977dbdc5f73f"
+	wantReceipt := p.state.HomePreparation.Receipt
+	wantVerifiedAt := p.state.HomePreparation.BackupVerifiedAt
+	if wantReceipt.SnapshotID == "" || wantReceipt.SHA256 == "" || wantVerifiedAt.IsZero() {
+		t.Fatal("fixture has no verified pre-outage recovery point")
+	}
 	if err := p.save(); err != nil {
 		t.Fatal(err)
 	}
@@ -83,8 +92,8 @@ func TestProviderExitLocalRecovery(t *testing.T) {
 	if w := send("/auth/oidc", ""); w.Code != 503 || !strings.Contains(w.Body.String(), "/auth/local") {
 		t.Fatal("missing certificate did not offer local recovery")
 	}
-	if w := send(receiptPath, ""); json.Valid(w.Body.Bytes()) {
-		t.Fatal("receipt available before sign-in")
+	if w := send(receiptPath, ""); !((w.Code == http.StatusOK && strings.Contains(w.Body.String(), "Administrator access")) || w.Code == http.StatusUnauthorized || w.Code == http.StatusForbidden) || strings.Contains(w.Body.String(), wantReceipt.SnapshotID) {
+		t.Fatal("anonymous request did not require sign-in or exposed the original recovery point")
 	}
 	for _, wrong := range []string{initial, password + "!"} {
 		if w := send("/auth/local", wrong); w.Code != 401 || len(w.Result().Cookies()) != 0 {
@@ -100,7 +109,12 @@ func TestProviderExitLocalRecovery(t *testing.T) {
 		t.Fatalf("missing address warning on return: %d", w.Code)
 	}
 	receipt := send(receiptPath, "")
-	if receipt.Code != 200 || !json.Valid(receipt.Body.Bytes()) || !strings.Contains(receipt.Body.String(), p.state.HomePreparation.Receipt.SnapshotID) {
+	var decoded struct {
+		backup.Receipt
+		VerifiedAt time.Time
+	}
+	if receipt.Code != http.StatusOK || json.Unmarshal(receipt.Body.Bytes(), &decoded) != nil ||
+		decoded.Receipt != wantReceipt || !decoded.VerifiedAt.Equal(wantVerifiedAt) {
 		t.Fatal("lost previous receipt during address outage")
 	}
 	link, err := access.record()
