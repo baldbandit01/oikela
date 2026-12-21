@@ -131,6 +131,14 @@ The isolated model demonstrates duplicate prevention, dependency and C/D gates,
 component overlap, two concurrent process claims, paused operation, measurement
 gate, unverified/agent Ready rejection, withdrawal and recovery of an unknown
 launch without creating another assignment. See [verification](verification.md).
+The [disposable process replay](../../tests/test_dispatch_process_replay.py)
+hard-stops a local child after a claim, with and without a synthetic effect.
+Fresh processes reuse the retained SQLite claim, suppress duplicate effects,
+hold an overlapping assignment, and deny replay after withdrawal. A bound
+execution requires confirmed stop; an unbound failed start requires exact-key
+absence. This tests local process interruption only. It does not authenticate
+an owner, cancel a managed Cloud run, prove durable off-workspace retention,
+or authorize unattended dispatch.
 
 Before live activation, qualify the selected Issue or Project event source, a supported
 managed subscription execution route with exact-key reconciliation and safe interruption, a
