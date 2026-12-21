@@ -4,7 +4,7 @@
 
 ### For households
 
-- If Oikela cannot save Photos setup progress, it pauses and asks you to reopen the controller and check again. It does not claim Photos or its new backup is ready until that result is saved.
+- If Oikela cannot save Photos setup progress, it pauses and asks the person who manages your home to check storage and restart Oikela. It does not claim Photos or its new backup is ready until that result is saved.
 - After verified recovery extraction, Oikela reminds you to review access from an older backup before reconnecting the restored home.
 - If Photos cannot read your home's access settings, setup now explains the problem and shows how to try again.
 - Photos setup stops and keeps existing data when it cannot read the home's access routes; check that saved access configuration before retrying.
