@@ -47,7 +47,7 @@ try {
   await page.goto(new URL('/setup', root).href);
   await title('Resume your setup');
   await capture('direction-d-resume.png');
-  await page.getByLabel('Setup recovery password').fill(password);
+  await page.getByLabel('Setup recovery password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Resume Setup', exact: true }).click();
 
   await title('Connect Oikela to your home hardware');
