@@ -214,7 +214,7 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(value)
 		}
 		names := []string{domain, "auth." + domain}
-		if orders >= 3 {
+		if orders == 3 && req.URL.Path != "/new-order" {
 			names = append(names, "photos."+domain)
 		}
 		order := func(status string) map[string]any {
@@ -422,10 +422,36 @@ func testLocalACMEProductLifecycle(t *testing.T) {
 	}
 	deployed.Store(&expandedPair)
 	verifyEndpoint(expanded)
+	// A confirmed Photos rollback must leave the core issuer usable after
+	// restart, without asking for or reusing the staged Photos expansion.
+	deployed.Store(&renewed)
+	verifyEndpoint(second)
+	staged, err := json.Marshal(expanded)
+	if err != nil || atomicWrite(filepath.Join(dir, nextHomeCertificateFile), staged) != nil {
+		t.Fatal("could not stage Photos certificate", err)
+	}
+	reopened := &providerControl{dir: dir}
+	if err := reopened.reconcilePhotosCertificateFailure(exec.Command("sh", "-c", "exit 74").Run()); err == nil {
+		t.Fatal("confirmed rollback did not pause Photos")
+	}
+	var pending household.Certificate
+	if err := readPrivateJSON(dir, nextHomeCertificateFile, &pending); err != nil || pending.Domain != "" {
+		t.Fatal("confirmed rollback left a staged Photos leaf blocking core renewal", err)
+	}
+	coreRenewed, err := reopened.issueHomeACME(ctx, domain, saved, false)
+	if err != nil || !coreRenewed.SystemTrust || coreRenewed.PhotosName || coreRenewed.Leaf == second.Leaf {
+		t.Fatalf("core renewal after Photos rollback failed: %v", err)
+	}
+	corePair, err := tls.X509KeyPair([]byte(coreRenewed.Leaf), []byte(coreRenewed.LeafKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	deployed.Store(&corePair)
+	verifyEndpoint(coreRenewed)
 	orderMu.Lock()
 	defer orderMu.Unlock()
-	if accountRegistrations != 1 || orders != 3 {
-		t.Fatalf("expected one account and three orders, got %d and %d", accountRegistrations, orders)
+	if accountRegistrations != 1 || orders != 4 {
+		t.Fatalf("expected one account and four orders, got %d and %d", accountRegistrations, orders)
 	}
 	mu.Lock()
 	defer mu.Unlock()
