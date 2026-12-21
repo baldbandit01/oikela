@@ -77,16 +77,21 @@ func (p *providerControl) startHouseholdPhotos(review, token string, link identi
 		err := p.installOptionalPhotos(ctx, job, details, identity, token)
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.running = false
-		op.Updated = time.Now().UTC()
-		if err != nil {
-			op.Status, op.Detail = "interrupted", err.Error()
-		} else {
-			op.Status, op.Phase, op.Detail = "waiting", "owner", "Sign in to Photos with your household account, then verify and protect it."
-		}
-		_ = p.save()
+		p.finishOptionalPhotos(op, err)
 	}()
 	return nil
+}
+
+// finishOptionalPhotos runs under p.mu and records the retryable install stage.
+func (p *providerControl) finishOptionalPhotos(op *homePhotosOperation, err error) {
+	p.running = false
+	op.Updated = time.Now().UTC()
+	if err != nil {
+		op.Status, op.Detail = "interrupted", err.Error()
+	} else {
+		op.Status, op.Phase, op.Detail = "waiting", "owner", "Sign in to Photos with your household account, then verify and protect it."
+	}
+	_ = p.save()
 }
 
 func (p *providerControl) installOptionalPhotos(ctx context.Context, job providerJob, home homeIntent, identity householdIdentity, token string) error {
@@ -292,8 +297,10 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		Operation                   *homePhotosOperation
 		CSRF, Review, URL, Error    string
 		OwnerSession, ReviewExpired bool
+		RouteIssue                  bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
-		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC"}
+		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC",
+		RouteIssue: view.State.HomePhotos != nil && view.State.HomePhotos.Detail == errPhotosRoutesUnreadable.Error()}
 	if r.Method == http.MethodPost {
 		r.Body = http.MaxBytesReader(w, r.Body, 4096)
 		if r.Header.Get("Origin") != "http://"+host || r.ParseForm() != nil {

@@ -55,23 +55,28 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 		err := p.prepareHomeAccess(ctx, job, home, coreOnly)
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.running = false
-		op.Status, op.Detail = "interrupted", "Oikela could not confirm household access. "
-		if err != nil {
-			if errors.Is(err, errPhotosRoutesUnreadable) {
-				op.Issue = "photos-routes"
-			}
-			op.Detail += err.Error()
-		} else {
-			op.Status, op.Phase, op.Detail = "waiting", "access-verification", "Open Photos and sign in with your household account to verify access."
-			if coreOnly {
-				op.Detail = "Confirm your owner access to the household."
-			}
-		}
-		op.Updated = time.Now().UTC()
-		_ = p.save()
+		p.finishHomeAccess(op, coreOnly, err)
 	}()
 	return nil
+}
+
+// finishHomeAccess runs under p.mu and preserves the exact retry stage.
+func (p *providerControl) finishHomeAccess(op *homePreparation, coreOnly bool, err error) {
+	p.running = false
+	op.Status, op.Detail = "interrupted", "Oikela could not confirm household access. "
+	if err != nil {
+		if errors.Is(err, errPhotosRoutesUnreadable) {
+			op.Issue = "photos-routes"
+		}
+		op.Detail += err.Error()
+	} else {
+		op.Status, op.Phase, op.Detail = "waiting", "access-verification", "Open Photos and sign in with your household account to verify access."
+		if coreOnly {
+			op.Detail = "Confirm your owner access to the household."
+		}
+	}
+	op.Updated = time.Now().UTC()
+	_ = p.save()
 }
 
 func (p *providerControl) prepareHomeAccess(ctx context.Context, job providerJob, home homeIntent, coreOnly bool) error {

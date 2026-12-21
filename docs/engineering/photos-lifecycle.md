@@ -86,7 +86,7 @@ Apply [native capability reuse](../decisions/adr-native-capabilities.md) and [th
 ```sh
 python3 -B -m unittest discover -s tests -p test_photos_retry.py
 go test -race -count=1 ./internal/photos ./internal/resident \
-  -run 'TestPhotosLifecycle|TestPhotosReview|TestConfigure|TestCoreArchiveRequires'
+  -run 'TestPhotosLifecycle|TestPhotosReview|TestPhotosRoute|TestPhotosConnectCarries|TestOptionalPhotosRoute|TestConfigure|TestCoreArchiveRequires'
 ```
 
 These checks run the real guest scripts with stand-ins for Docker and HTTP,
@@ -96,8 +96,15 @@ scripts return a distinct internal result before access changes, then removes
 the fault and verifies a clean retry with the original library and database.
 The controller maps that result to a saved issue and owner-visible retry
 message in both preparation and access setup; optional Photos shows the same
-safe message on its own screen. Other guest failures retain their existing
-generic handling. This does not cover every possible late read error after a
+safe message on its own screen and asks a signed-out owner to sign in first.
+Synthetic controller tests reload the saved interruption, submit both setup
+retry actions and the optional Photos authorization action, then check that
+the stale issue is cleared and the ready core remains intact. They do not
+complete an external identity round trip or a live Photos installation.
+The route branch carries a distinct stderr marker as well as an exit code;
+an unrelated guest failure with the same code keeps generic guidance. Other
+guest failures retain their existing generic handling. This does not cover
+every possible late read error after a
 `grep -q` match or prove a live household Resume. The
 [access rehearsal](../ownership-rehearsal.md) uses synthetic tables.
 Native Immich startup, live issuer behavior, migration, access after

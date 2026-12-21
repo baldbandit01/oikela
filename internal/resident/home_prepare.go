@@ -151,23 +151,29 @@ func (p *providerControl) startHomePreparation(ctx context.Context, form url.Val
 		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.running = false
-		operation.Status, operation.Detail = "interrupted", "Oikela could not complete this preparation step. Check the activity details and retry."
-		if err == nil {
-			operation.Status, operation.Phase, operation.Detail = "waiting", "owner-activation", "Household sign-in is installed. Activate the owner account to continue."
-			if !plan.CoreOnly {
-				operation.Detail = "Photos and household sign-in are installed. Activate the owner account to continue."
-			}
-		} else {
-			if errors.Is(err, errPhotosRoutesUnreadable) {
-				operation.Issue = "photos-routes"
-			}
-			operation.Detail += " " + err.Error()
-		}
-		operation.Updated = time.Now().UTC()
-		_ = p.save()
+		p.finishHomePreparation(operation, plan, err)
 	}()
 	return nil
+}
+
+// finishHomePreparation runs under p.mu and persists the observed result before
+// the owner can resume an interrupted stage.
+func (p *providerControl) finishHomePreparation(operation *homePreparation, plan homePreparationPlan, err error) {
+	p.running = false
+	operation.Status, operation.Detail = "interrupted", "Oikela could not complete this preparation step. Check the activity details and retry."
+	if err == nil {
+		operation.Status, operation.Phase, operation.Detail = "waiting", "owner-activation", "Household sign-in is installed. Activate the owner account to continue."
+		if !plan.CoreOnly {
+			operation.Detail = "Photos and household sign-in are installed. Activate the owner account to continue."
+		}
+	} else {
+		if errors.Is(err, errPhotosRoutesUnreadable) {
+			operation.Issue = "photos-routes"
+		}
+		operation.Detail += " " + err.Error()
+	}
+	operation.Updated = time.Now().UTC()
+	_ = p.save()
 }
 
 func (p *providerControl) prepareCoreRuntime(ctx context.Context, plan proxmox.WorkloadPlan, hostKey string) error {
@@ -200,8 +206,10 @@ func (p *providerControl) preparePhotos(ctx context.Context, plan proxmox.Worklo
 	defer cleanup()
 	command := exec.CommandContext(ctx, "ssh", append(args, "sudo -n bash -s")...)
 	command.Stdin = strings.NewReader(script)
+	var stderr photosStderr
+	command.Stderr = &stderr
 	if err := command.Run(); err != nil {
-		return photosGuestError(err, "the Photos installation did not confirm a healthy application")
+		return photosGuestError(photosRouteResult(err, stderr.String()), "the Photos installation did not confirm a healthy application")
 	}
 	return nil
 }

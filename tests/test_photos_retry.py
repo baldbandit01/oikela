@@ -38,6 +38,7 @@ case "$2" in
 esac""",
             "docker": """
 echo "$*" >>"$SITE/events"
+if [[ -e $SITE/docker-77 ]]; then exit 77; fi
 if [[ $* == *proxy && -e $SITE/fail-once ]]; then
   rm "$SITE/fail-once"
   if [[ -e $SITE/change ]]; then echo 'new owner edit' >>routes.yaml; fi
@@ -213,10 +214,12 @@ exec /usr/bin/grep "$@"
         self.assertEqual(events, "")
         self.assertEqual(code, 77)
         self.assertIn("access routes could not be read", error)
+        self.assertIn("OIKELA_PHOTOS_ROUTE_READ_ERROR", error)
         events, error, code = self.connect(False, include_error=True)
         self.assertEqual(events, "")
         self.assertEqual(code, 77)
         self.assertIn("access routes could not be read", error)
+        self.assertIn("OIKELA_PHOTOS_ROUTE_READ_ERROR", error)
         self.assertEqual((self.root / "read-error-hit").read_text().splitlines(),
                          ["blocked", "blocked"])
         for name, data in protected.items():
@@ -226,6 +229,23 @@ exec /usr/bin/grep "$@"
         self.assertIn("compose -f compose.yaml -f compose.access.yaml up", self.connect())
         for name, data in protected.items():
             self.assertEqual((self.root / name).read_bytes(), data, name)
+
+    def test_other_status_77_does_not_claim_route_error(self):
+        for name in ("compose.yaml", ".env", "library/original"):
+            (self.root / name).unlink()
+        (self.root / "docker-77").touch()
+        events, error, code = self.prepare(False, include_error=True)
+        self.assertEqual(code, 77)
+        self.assertIn("compose pull", events)
+        self.assertNotIn("OIKELA_PHOTOS_ROUTE_READ_ERROR", error)
+        (self.root / "docker-77").unlink()
+        (self.root / "library/original").write_text("fixture")
+        self.established()
+        (self.root / "docker-77").touch()
+        events, error, code = self.connect(False, include_error=True)
+        self.assertEqual(code, 77)
+        self.assertIn("compose -f compose.yaml -f compose.access.yaml up", events)
+        self.assertNotIn("OIKELA_PHOTOS_ROUTE_READ_ERROR", error)
 
     def test_failure_then_retry(self):
         (self.root / "fail-once").touch()

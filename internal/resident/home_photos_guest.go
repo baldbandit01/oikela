@@ -16,9 +16,35 @@ import (
 
 var errPhotosRoutesUnreadable = errors.New("Oikela couldn't read your home's access settings. Your existing Photos data was kept. Use the button below to try again. If this happens again, get help checking your home's access settings.")
 
-func photosGuestError(err error, fallback string) error {
+const photosRouteReadMarker = "OIKELA_PHOTOS_ROUTE_READ_ERROR"
+
+// Keep only the beginning of guest stderr. The route marker is emitted before
+// any later work; a noisy guest must not make the controller retain its logs.
+type photosStderr struct{ first []byte }
+
+func (capture *photosStderr) Write(p []byte) (int, error) {
+	if room := 16<<10 - len(capture.first); room > 0 {
+		capture.first = append(capture.first, p[:min(len(p), room)]...)
+	}
+	return len(p), nil
+}
+
+func (capture *photosStderr) String() string { return string(capture.first) }
+
+func photosRouteResult(err error, stderr string) error {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 77 {
+		for _, line := range strings.Split(stderr, "\n") {
+			if line == photosRouteReadMarker {
+				return errPhotosRoutesUnreadable
+			}
+		}
+	}
+	return err
+}
+
+func photosGuestError(err error, fallback string) error {
+	if errors.Is(err, errPhotosRoutesUnreadable) {
 		return errPhotosRoutesUnreadable
 	}
 	return fmt.Errorf("%s: %w", fallback, err)
@@ -66,5 +92,7 @@ OIKELA_CONNECT="$scratch/oikela" bash "$scratch/connect.sh"
 `, operation, hex.EncodeToString(hash.Sum(nil)))
 	command := exec.CommandContext(ctx, "ssh", append(args, "sudo -n bash -c '"+strings.ReplaceAll(stage, "'", "'\\''")+"'")...)
 	command.Stdin = &packet
-	return command.Run()
+	var stderr photosStderr
+	command.Stderr = &stderr
+	return photosRouteResult(command.Run(), stderr.String())
 }
