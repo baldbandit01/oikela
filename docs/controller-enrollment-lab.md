@@ -132,6 +132,8 @@ for the run. Its exit handler signals background jobs started by the script,
 then removes the namespaces it created in reverse order after checking each
 device and inode. A failed check or deletion fails the run. Keep the unresolved
 names in the private record and confirm ownership before any manual cleanup.
+A signal between creation and identity registration leaves that name unresolved
+and does not authorize automatic deletion.
 A name check cannot prevent concurrent replacement during deletion. The
 in-memory list cannot recover after worker loss or an uncatchable signal.
 

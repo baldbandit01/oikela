@@ -16,6 +16,7 @@ rogue="oikela-rogue-$suffix"
 
 declare -a owned=()
 declare -A identities=()
+pending=""
 namespace_id() {
   stat -Lc '%d:%i' -- "/run/netns/$1"
 }
@@ -29,6 +30,10 @@ cleanup() {
   for pid in $(jobs -p); do
     kill "$pid" 2>/dev/null || true
   done
+  if [[ -n $pending ]]; then
+    printf 'Cleanup unresolved for %s. Verify ownership before retrying.\n' "$pending" >&2
+    result=1
+  fi
   for ((i=${#owned[@]}-1; i>=0; i--)); do
     namespace=${owned[i]}
     if ! current=$(namespace_id "$namespace") ||
@@ -45,9 +50,11 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
 for namespace in "$home" "$nat" "$relay" "$device" "$rogue"; do
+  pending=$namespace
   ip netns add "$namespace"
-  owned+=("$namespace")
   identities[$namespace]=$(namespace_id "$namespace")
+  owned+=("$namespace")
+  pending=""
   ip -n "$namespace" link set lo up
 done
 link() {

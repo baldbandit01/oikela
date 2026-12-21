@@ -24,7 +24,8 @@ case ${0##*/} in
     case "$1 $2" in
       'netns add')
         set -C
-        echo new > "$state/$3" ;;
+        echo new > "$state/$3"
+        if [[ $mode == add-interrupted && $3 == oikela-nat-fixture ]]; then kill -TERM "$PPID"; fi ;;
       'netns del')
         echo "delete $3" >> "$state/events"
         if [[ ( $mode == denied || $mode == cleanup ) && $3 == oikela-nat-fixture ]]; then exit 1; fi
@@ -75,9 +76,9 @@ class PrivateLab(unittest.TestCase):
             self.assertEqual((state / "oikela-home-fixture").read_text(), "deleted\n")
             if mode in ("collision", "reused"):
                 self.assertEqual(nat.read_text(), "foreign\n")
-            if mode in ("cleanup", "denied", "unreadable"):
+            if mode in ("cleanup", "denied", "unreadable", "add-interrupted"):
                 self.assertEqual(nat.read_text(), "new\n")
-            if mode in ("cleanup", "denied", "unreadable", "reused"):
+            if mode in ("cleanup", "denied", "unreadable", "reused", "add-interrupted", "collision"):
                 self.assertIn("Cleanup unresolved for oikela-nat-fixture", result.stderr)
             if mode == "failure":
                 self.assertEqual(result.returncode, 7)
@@ -99,6 +100,9 @@ class PrivateLab(unittest.TestCase):
 
     def test_term_during_setup(self):
         self.exercise("interrupted", ["nat", "home"])
+
+    def test_term_immediately_after_add(self):
+        self.exercise("add-interrupted", ["home"])
 
     def test_successful_setup_and_cleanup(self):
         self.exercise("complete", ["rogue", "device", "relay", "nat", "home"])
