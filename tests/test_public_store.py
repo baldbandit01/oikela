@@ -24,6 +24,22 @@ def source(pr=170):
     return row
 
 
+def gap_source(pr=None):
+    if pr is None:
+        identifier = REPOSITORY + ":project-gap"
+        issue = "inventory:" + REPOSITORY
+        related = {}
+    else:
+        identifier = REPOSITORY + f"#{pr}:check-gap:" + REVISION
+        issue = REPOSITORY + "#69"
+        related = {"pr": REPOSITORY + f"#{pr}", "revision": REVISION}
+    row = event(identifier, issue, None, "gap", None, mode="historical",
+                details={"kind": "synthetic gap"}, related=related)
+    row["observed_at"] = NOW
+    row["source"] = {"kind": "github_rest", "id": identifier, "verified": True}
+    return row
+
+
 def replace_blob(api, item, raw):
     sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
     api.blobs[sha] = {"size": len(raw), "encoding": "base64", "content": base64.b64encode(raw).decode()}
@@ -185,6 +201,29 @@ class PublicStoreTests(unittest.TestCase):
         self.assertEqual(read(api)[0], head)
         self.assertEqual(read(api)[2], project([source()], api))
         self.assertEqual(api.head, head)
+
+    def test_project_and_pr_gap_shapes_match_projector(self):
+        api = MemoryPublic()
+        sources = [gap_source(), gap_source(170)]
+        expected = project(sources, api)
+        head = append(api, sources)
+        self.assertEqual(read(api)[2], expected)
+        self.assertEqual({row["pr"] for row in expected}, {None, 170})
+        self.assertEqual(api.head, head)
+
+        tree = api.trees[api.commits[head]["tree"]["sha"]]["tree"]
+        payload = next(item for item in tree if item["path"] == PUBLIC_FILE)
+        original = payload["sha"]
+        project_gap = next(row for row in expected if row["pr"] is None)
+        pr_gap = next(row for row in expected if row["pr"] == 170)
+        for bad in (dict(project_gap, issue=69), dict(pr_gap, revision=None)):
+            rows = sorted([bad, pr_gap if bad["pr"] is None else project_gap], key=canonical)
+            replace_blob(api, payload, ("".join(canonical(row) + "\n" for row in rows)).encode())
+            writes = api.writes
+            with self.assertRaises(ValueError): read(api)
+            with self.assertRaises(ValueError): append(api, [source(171)])
+            self.assertEqual((api.head, api.writes), (head, writes))
+        payload["sha"] = original
 
     def test_interrupted_update_keeps_prior_ref_and_no_partial_batch(self):
         api = MemoryPublic()

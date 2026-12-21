@@ -46,7 +46,8 @@ def validate_stored(record, api, verified):
     if ((kind in {"intake", "issue_closed"} and (issue is None or pr is not None)) or
             (kind in {"pr_opened", "merged", "check"} and pr is None) or
             (kind == "inventory" and (issue is not None or pr is not None)) or
-            (kind == "gap" and issue is None and pr is None and record["result"] != "unknown") or
+            (kind == "gap" and ((pr is None and (issue is not None or revision is not None)) or
+                                 (pr is not None and revision is None))) or
             (kind == "check" and record["result"] not in {"success", "failure", "incomplete", "unknown"}) or
             (kind == "gap" and record["result"] != "unknown") or
             (kind not in {"check", "gap"} and record["result"] != "observed")):
