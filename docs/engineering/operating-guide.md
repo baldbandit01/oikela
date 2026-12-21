@@ -2,12 +2,19 @@
 
 [Backlog and coverage index](https://github.com/baldbandit01/oikela/issues/14) · [Owner decisions](https://github.com/baldbandit01/oikela/issues?q=is%3Aopen+label%3Akind%3Adecision) · [Private alpha qualification](https://github.com/baldbandit01/oikela/milestone/1)
 
-The December 12, 2026 backlog assignment and measurement addendum authorize
-backlog/tooling changes, isolated demonstration and eligible Governance v4
-integration. They do not authorize implementation of the product backlog or
-unattended real dispatch. The pilot remains paused.
+The December 20 [standing owner amendment](https://github.com/baldbandit01/oikela/issues/67#issuecomment-7900613236)
+authorizes eligible Class A/B engineering selection and integration in the
+current authorized execution context, including the wider backlog. It does
+not activate unattended dispatch or automatic Ready transitions. The dispatch
+pilot remains paused.
 
 ## Owner workflow
+
+[Bounded A/B delegation](../decisions/adr-bounded-delegation.md) is active for
+in-turn selection under the standing owner assignment. Step 3 describes a
+separate future unattended dispatch route; no issue is grandfathered into
+delegated Ready. An agent's issue comment or status edit does not become an
+owner Ready event.
 
 1. Review the outcome, original acceptance criteria, dependencies, complexity
    and any Class C/D decisions. Recommended priority is advice, not authority.
