@@ -178,6 +178,7 @@ jobs:
           permission-actions: read
           permission-pull-requests: read
       - name: Publish qualified bytes without Latest
+        id: publish_kit
         env:
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
           NOTES_BASE: ${{ needs.plan.outputs.notes_base }}
@@ -186,6 +187,14 @@ jobs:
           BEFORE: ${{ github.event.before }}
           MANIFEST: ${{ needs.qualify.outputs.manifest }}
         run: python3 -I .github/scripts/prerelease.py publish "$RUNNER_TEMP/kit" "$VERSION" "$MANIFEST"
+      - name: Save interrupted upload receipt
+        if: failure() && steps.publish_kit.outputs.receipt != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ steps.publish_kit.outputs.receipt }}
+          path: ${{ runner.temp }}/kit/SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
   retrieve:
     needs: [publish, plan, qualify]
     if: "!cancelled() && (needs.publish.result == 'success' || needs.plan.outputs.mode == 'retry')"

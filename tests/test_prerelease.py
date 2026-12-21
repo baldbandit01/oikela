@@ -75,7 +75,7 @@ class Policy(unittest.TestCase):
                     published_at="today", prerelease=True, immutable=True)
         with (patch.object(rc, "guard"), patch.object(rc, "verified", return_value=True),
               patch.object(rc, "pages", side_effect=lambda p: [last] if p == "releases" else []),
-              patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}),
+              patch.object(rc, "api", return_value={"object": {"sha": "a"*40}, "artifacts": []}),
               patch.object(rc, "changes", return_value=["docs/releases.md"]) as diff,
               patch.dict(os.environ, GITHUB_EVENT_NAME="push", BEFORE="b"*40)):
             self.assertEqual(rc.decision(), ("build", "0.4.0-alpha.14", "a"*40))
@@ -193,7 +193,7 @@ esac
         releases = [historical]
         with patch.object(rc, "guard"), patch.object(rc, "pages", side_effect=lambda p: (
                 releases if p == "releases" else [])), patch.object(rc, "verified", return_value=True) as done, \
-                patch.object(rc, "api", return_value={"object": {"sha": "a"*40}}), \
+                patch.object(rc, "api", return_value={"object": {"sha": "a"*40}, "artifacts": []}), \
                 patch.object(rc, "changes", return_value=["go.sum"]) as diff, \
                 patch.dict(os.environ, GITHUB_EVENT_NAME="push"):
             self.assertEqual(rc.decision(), ("test", "0.4.0-alpha.1", ""))
@@ -232,6 +232,84 @@ esac
             with self.assertRaises(SystemExit):
                 rc.guard()
             api.assert_not_called()
+
+    def test_retry_after_disconnect(self):
+        release = dict(draft=True, assets=[])
+        asset = dict(name="kit", state="uploaded", digest="sha256:expected")
+        with (patch.object(rc, "upload") as send, patch.object(rc.time, "sleep") as sleep,
+              patch.object(rc, "guard") as guard, patch.object(rc, "api", side_effect=lambda p:
+                  {"object": {"sha": rc.SHA}} if p == "git/ref/heads/main" else []),
+              patch.object(rc, "record_interruption") as record):
+            def attempt():
+                rc.upload_missing(17, Path("kit"), lambda: release, {"kit": "expected"}, "v0.4.0-alpha.15")
+            send.side_effect = [rc.http.client.RemoteDisconnected(), None]
+            attempt()
+            self.assertEqual(send.call_count, 2)
+            guard.assert_called_once()
+            send.reset_mock()
+            release["assets"] = [asset]
+            send.side_effect = TimeoutError()
+            attempt()
+            send.assert_called_once()
+            for invalid in (dict(asset, digest="bad"), dict(asset, state="starter")):
+                release["assets"] = [invalid]
+                with self.assertRaisesRegex(SystemExit, "altered asset"):
+                    attempt()
+            record.assert_not_called()
+            release["assets"] = []
+            send.reset_mock()
+            sleep.reset_mock()
+            send.side_effect = rc.TransientUpload()
+            with self.assertRaisesRegex(SystemExit, "Attempts exhausted"):
+                attempt()
+            self.assertEqual(send.call_count, 3)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2, 4])
+            record.assert_called_once_with(release)
+
+    def test_superseded_upload(self):
+        tag = "v0.4.0-alpha.15"
+        last = dict(tag_name="v0.4.0-alpha.14", draft=False, immutable=True, created_at="earlier")
+        draft = dict(id=7, name=tag, tag_name=tag, draft=True, prerelease=True, target_commitish="a"*40,
+                     author={"id": 371574101}, assets=[], body="original")
+        source = dict(id=123, head_sha="a"*40, head_branch="main", head_repository_id=rc.REPO_ID)
+        run = dict(source, path=".github/workflows/candidate.yml", event="push", conclusion="failure")
+        step = dict(name="Save interrupted upload receipt", conclusion="success")
+        job = dict(name="publish", conclusion="failure", steps=[step])
+        with (tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, GITHUB_OUTPUT=tmp+"/out"),
+              patch.object(rc, "SHA", "b"*40), patch.object(rc, "api") as api):
+            with patch.object(rc, "SHA", "a"*40):
+                with self.assertRaises(SystemExit):
+                    rc.record_interruption(dict(draft, author={"id": 42}))
+                rc.record_interruption(draft)
+            name = Path(tmp, "out").read_text().strip().removeprefix("receipt=")
+            evidence = dict(name=name, expired=False, workflow_run=source)
+            replies = {"actions/artifacts?per_page=100": {"artifacts": [evidence]},
+                       "actions/runs/123": run, "actions/runs/123/jobs": {"jobs": [job]}}
+            api.side_effect = replies.__getitem__
+            for publisher in (True, False):
+                rows = [last, draft] if publisher else [last]
+                pins, pending = rc.interrupted(last, rows, [], publisher)
+                self.assertEqual(rc.allocate([], rows, pins), "v0.4.0-alpha.16")
+                self.assertEqual(pending, ["<!-- "+name+" -->"])
+            for rows, tags in (([], []), ([draft], [tag]), ([dict(draft, body="changed")], [])):
+                with self.assertRaises(SystemExit):
+                    rc.interrupted(last, rows, tags, True)
+            for obj, change in ((run, {"event": "pull_request"}), (source, {"head_repository_id": 1}),
+                                (step, {"conclusion": "failure"}), (evidence, {"expired": True})):
+                with patch.dict(obj, change):
+                    pins, _ = rc.interrupted(last, [draft], [], True)
+                    with self.assertRaises(SystemExit):
+                        rc.allocate([], [draft], pins)
+            with patch.object(rc, "SHA", "a"*40):
+                pins, _ = rc.interrupted(last, [draft], [], True)
+                self.assertEqual(rc.allocate([], [draft], pins), tag)
+            evidence["expired"] = True
+            successor = dict(last, tag_name="v0.4.0-alpha.16", body=pending[0])
+            pins, new = rc.interrupted(successor, [successor, draft], [], True)
+            self.assertEqual(new, [])
+            self.assertIn(tag, pins)
+            with self.assertRaises(SystemExit):
+                rc.interrupted(successor, [successor, dict(draft, id=8)], [], True)
 
     def test_interrupted_upload_and_duplicate(self):
         version = "0.4.0-alpha.1"
