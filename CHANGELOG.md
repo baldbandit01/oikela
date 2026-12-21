@@ -32,6 +32,7 @@
 
 ### Other changes
 
+- Private network lab teardown checks recorded namespace identities and reports uncertain allocations, mismatches or failed cleanup; synthetic tests cover interruption and collisions.
 - Reject ambiguous Debian VM image choices and check the dated SHA-512 list before presenting a build for review.
 
 - Rehearse losing the VM start response during installation. The synthetic
