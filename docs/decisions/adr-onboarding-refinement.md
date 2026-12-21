@@ -56,6 +56,13 @@ Do not weaken existing backup requirements. Local drive, external drive,
 same-location NAS and off-site backup have different failure domains, and
 storage discovery must distinguish physical and logical relationships.
 
+## First owner activation · December 20, 2026
+
+Follow the [owner sign-in decision](adr-provider-hosted-owner-sign-in.md) during Prepare.
+Establish trusted access before the household provider creates the everyday
+credential. Return to the saved step and keep independent recovery and the
+first verified backup ahead of Welcome.
+
 ## Qualification and continuity
 
 See the [requirements register](../requirements.md#owner-approved-onboarding-refinement-acceptance-gates-2026-12-09)

@@ -142,3 +142,12 @@ tunnels/routes; preserve service identities, independent loopback rescue and
 admin/household separation. Acceptance is F-SETUP-LAKE, across every provider.
 The current native installer is noncompliant before the resident exists;
 research checkpoint evidence is scoped separately.
+
+## Owner sign-in from first activation (2026-12-20)
+
+[F-SETUP-ACCESS, F-ADMIN, F-PEOPLE, N-SEC and R-SECRETS-001](decisions/adr-provider-hosted-owner-sign-in.md)
+apply during initial enrollment and later sign-in. Verify the branded provider
+receives the everyday password directly, interruption preserves the correct
+owner, a fresh phone can return, and local recovery survives issuer loss.
+Track [#175](https://github.com/baldbandit01/oikela/issues/175) separately
+from continuous household qualification.

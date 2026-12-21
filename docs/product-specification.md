@@ -2572,3 +2572,11 @@ and [delivery sequence](roadmap.md#application-and-specification).
 The application may qualify a supported profile while related contracts are
 still drafts. A successful product run does not certify interoperability.
 These principles select no release date, protocol or hosting service.
+
+# Appendix J — Owner sign-in from first activation
+
+Approved December 20, 2026. Establish trusted access before the owner creates
+their everyday credential. Household-hosted ZITADEL presents an Oikela-branded
+experience from the first visit onward. Neither installer nor controller may
+receive the everyday password. Preserve separate independent recovery.
+See the [owner sign-in decision](decisions/adr-provider-hosted-owner-sign-in.md).
