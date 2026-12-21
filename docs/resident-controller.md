@@ -337,6 +337,16 @@ the sign-in. Near the eight-hour limit, save your changes and sign in again.
 After expiry, choose **Sign in to resume setup** to reopen the saved step.
 Unsaved edits and passwords may need to be entered again.
 
+Before entering credentials, compare the Proxmox address with the web console
+you normally use. The controller and apps can have different addresses.
+Use the existing Proxmox administrator account for automatic setup. Oikela
+shows the connected address and selected computer through permission review.
+**Choose another server** drops the temporary connection and returns to the
+editable address. It cannot undo a sign-in already sent to that server. Saved
+preferences for the original address do not authorize a new connection.
+If a dedicated network trial is unsettled, remove or reconcile it first. A
+failed preview or computer change keeps the trial warning and removal action.
+
 Temporary Proxmox access ends five minutes after discovery. Oikela can
 still save one late host, ordinary network and disk, or staging selection
 from that screen if it matches the options previously shown. It discards

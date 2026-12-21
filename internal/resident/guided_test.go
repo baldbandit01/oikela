@@ -1,10 +1,13 @@
 package resident
 
 import (
+	"context"
+	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -106,6 +109,8 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		case r.Method == "GET" && path == "/nodes/home/qemu/101/config":
 			data = map[string]any{} // Read-only reconciliation cannot confirm this unfinished guest.
 		case r.Method == "GET" && (path == "/cluster/sdn/vnets" || path == "/cluster/sdn/zones"):
+			data = json.RawMessage(`[]`)
+		case r.Method == "GET" && path == "/cluster/sdn/vnets/ovdddddd/subnets":
 			data = json.RawMessage(`[]`)
 		case r.Method == "GET" && path == "/cluster/nextid":
 			data = "101"
@@ -234,6 +239,12 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		if connect.Header().Get("Location") != "/proxmox/setup/connect" {
 			t.Fatal("setup did not resume at the next required action")
 		}
+		page := send("GET", "/proxmox/setup/connect", nil)
+		for _, cue := range []string{"address you use to open Proxmox", "before signing in", "Existing Proxmox password", "root@pam", "Oikela sign-in or recovery password", "never saves the password", "two limited access tokens"} {
+			if page.Code != 200 || !strings.Contains(page.Body.String(), cue) {
+				t.Fatalf("missing Connect guidance %q", cue)
+			}
+		}
 		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {api.URL},
 			"bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
 		// Advance only the provider clock. Oikela sign-in remains current.
@@ -260,6 +271,132 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			return provider.view("", nil).Draft.ID
 		}
 		draft := provider.view("", nil).Draft.ID
+		placement := send("GET", "/proxmox/setup/placement", nil)
+		targetLabel := "Connected to Proxmox at <strong>" + api.URL + "</strong>. Selected computer <strong>home</strong>"
+		if placement.Code != 200 || !strings.Contains(placement.Body.String(), targetLabel) || !strings.Contains(placement.Body.String(), "Choose another server") || strings.Contains(placement.Body.String(), "fixture-password") {
+			t.Fatal("placement must identify the server and allow correction without exposing credentials")
+		}
+		change := url.Values{"action": {"change-server"}, "draft": {draft}, "csrf": {"fixture"}}
+		operation := strings.Repeat("d", 24)
+		allocation := netip.MustParsePrefix("172.30.249.0/28")
+		segment, err := proxmox.PlanManagedSegment("home", operation, allocation, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		intent := proxmox.ManagedHostIntent{Node: "home", Operation: operation, Allocation: allocation, VMID: 101}
+		var hostPhase atomic.Value
+		hostPhase.Store("not-started")
+		managedHostServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var request proxmox.ManagedHostRequest
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&request) != nil || request.Intent != intent {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			phase := hostPhase.Load().(string)
+			if request.Action == "cancel" && phase == "awaiting-access" {
+				phase = "rolled-back"
+				hostPhase.Store(phase)
+			} else if request.Action != "status" {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			result := proxmox.ManagedHostResult{Intent: intent, Phase: phase}
+			if phase != "not-started" {
+				result.Plan, result.Deadline = segment, time.Now().Add(time.Minute)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(result)
+		}))
+		defer managedHostServer.Close()
+		certificate := managedHostServer.TLS.Certificates[0]
+		privateKey, err := x509.MarshalPKCS8PrivateKey(certificate.PrivateKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Certificate[0]})
+		connection := proxmox.ManagedHostConnection{Origin: managedHostServer.URL, HostCertificate: certPEM, ControllerCertificate: certPEM,
+			ControllerKey: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privateKey}), Intent: intent}
+		connectionJSON, err := json.Marshal(connection)
+		if err != nil || atomicWrite(filepath.Join(dir, managedHostConnectionFile), connectionJSON) != nil {
+			t.Fatal("could not prepare synthetic managed host")
+		}
+		previewForm := url.Values{"action": {"preview-managed-network"}, "draft": {draft}, "delegated_network": {allocation.String()}}
+		post("/proxmox/setup/placement", previewForm, "/proxmox/setup/placement")
+		if current := provider.view("", nil).Draft; current.ManagedHostPhase != "not-started" || current.ManagedOperation != operation || current.ManagedPreview == nil || *current.ManagedPreview != segment {
+			t.Fatal("fresh host status did not produce the reviewed local plan")
+		}
+		managedDir := filepath.Join(t.TempDir(), "managed-placement")
+		if err := os.Mkdir(managedDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := atomicWrite(filepath.Join(managedDir, managedHostConnectionFile), connectionJSON); err != nil {
+			t.Fatal(err)
+		}
+		provider.mu.Lock()
+		managedDraft := *provider.draft
+		provider.mu.Unlock()
+		managed := &providerControl{dir: managedDir, draft: &managedDraft}
+		if err := managed.selectProviderSite(context.Background(), url.Values{"draft": {draft}, "vmid": {"101"}, "disk_storage": {"disks"}, "network_choice": {"managed"}, "reservation_reviewed": {"yes"}}); err != nil ||
+			managedDraft.Target.Zone != segment.Zone || managedDraft.Target.Bridge != segment.VNet || managedDraft.Target.DiskStorage != "disks" {
+			t.Fatalf("fresh enrolled plan could not reach managed placement: %v", err)
+		}
+		failedLocal := send("POST", "/proxmox/setup/placement", url.Values{"action": {"preview-managed-network"}, "draft": {draft}, "csrf": {"fixture"}, "delegated_network": {"192.0.2.0/28"}})
+		if failedLocal.Code != 409 {
+			t.Fatal("invalid local network review was accepted")
+		}
+		if current := provider.view("", nil).Draft; current.ManagedHostPhase != "not-started" || current.ManagedOperation != operation || current.ManagedPreview == nil || *current.ManagedPreview != segment {
+			t.Fatal("failed local review discarded the enrolled operation")
+		}
+		hostPhase.Store("awaiting-access")
+		post("/proxmox/setup/placement", previewForm, "/proxmox/setup/placement")
+		failedPreview := send("POST", "/proxmox/setup/placement", url.Values{"action": {"preview-managed-network"}, "draft": {draft}, "csrf": {"fixture"}, "delegated_network": {"not-a-range"}})
+		if failedPreview.Code != 409 || !strings.Contains(failedPreview.Body.String(), "unsettled managed network") ||
+			!strings.Contains(failedPreview.Body.String(), "Remove trial network") || strings.Contains(failedPreview.Body.String(), "Choose another server") {
+			t.Fatal("failed preview lost the unsettled trial warning or recovery action")
+		}
+		if changedNode := send("POST", "/proxmox/setup/placement", url.Values{"action": {"select-node"}, "draft": {draft}, "csrf": {"fixture"}, "node": {"home"}}); changedNode.Code != 409 || !strings.Contains(changedNode.Body.String(), "remove the unsettled managed network trial") {
+			t.Fatal("node reselection discarded an unsettled trial")
+		}
+		if current := provider.view("", nil).Draft; current == nil || current.ID != draft || current.ManagedHostPhase != "awaiting-access" || current.ManagedOperation != operation || current.ManagedPreview == nil || *current.ManagedPreview != segment {
+			t.Fatal("failed retry changed the known managed operation")
+		}
+		if blocked := send("POST", "/proxmox/setup/placement", change); blocked.Code != 409 || strings.Contains(blocked.Body.String(), "Choose another server") {
+			t.Fatal("an unsettled network trial allowed switching servers")
+		}
+		ordinary := url.Values{"action": {"select-site"}, "draft": {draft}, "csrf": {"fixture"}, "vmid": {"101"}, "disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}}
+		if blocked := send("POST", "/proxmox/setup/placement", ordinary); blocked.Code != 409 || !strings.Contains(blocked.Body.String(), "Remove trial network") || provider.view("", nil).Draft.Target.DiskStorage != "" {
+			t.Fatal("ordinary placement hid the unsettled trial")
+		}
+		post("/proxmox/setup/placement", url.Values{"action": {"cancel-managed-network"}, "draft": {draft}, "operation": {operation}}, "/proxmox/setup/placement")
+		if current := provider.view("", nil).Draft; current.ManagedHostPhase != "rolled-back" || current.ManagedOperation != operation {
+			t.Fatal("synthetic host rollback was not confirmed")
+		}
+		post("/proxmox/setup/placement", ordinary, "/proxmox/setup/storage")
+		post("/proxmox/setup/storage", change, "/proxmox/setup/connect")
+		if provider.view("", nil).Draft != nil || writes.Load() != 0 {
+			t.Fatal("switching servers retained a draft or wrote to the provider")
+		}
+		second := httptest.NewTLSServer(api.Config.Handler)
+		defer second.Close()
+		secondPreferences, err := json.Marshal(proxmox.EnrollmentPreferences{EnrollmentTarget: proxmox.EnrollmentTarget{Origin: second.URL}, ProviderCA: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: second.Certificate().Raw})})
+		if err != nil || atomicWrite(filepath.Join(dir, "storage-preferences.json"), secondPreferences) != nil {
+			t.Fatal("could not prepare the second synthetic server")
+		}
+		post("/proxmox/setup/connect", url.Values{"action": {"discover"}, "method": {"create"}, "origin": {second.URL}, "bootstrap_user": {"root@pam"}, "bootstrap_password": {"fixture-password"}}, "/proxmox/setup/placement")
+		secondDraft := provider.view("", nil).Draft
+		if secondDraft == nil || secondDraft.Target.Origin != second.URL || secondDraft.ID == draft || writes.Load() != 0 {
+			t.Fatal("the confirmed rollback did not permit a distinct server")
+		}
+		post("/proxmox/setup/placement", url.Values{"action": {"change-server"}, "draft": {secondDraft.ID}}, "/proxmox/setup/connect")
+		if err := atomicWrite(filepath.Join(dir, "storage-preferences.json"), preferences); err != nil {
+			t.Fatal(err)
+		}
+		draft = reconnect()
+		for _, stale := range []url.Values{change, {"action": {"discover"}, "csrf": {"fixture"}, "origin": {api.URL}}} {
+			if send("POST", "/proxmox/setup/placement", stale).Code != 409 || provider.view("", nil).Draft.ID != draft || writes.Load() != 0 {
+				t.Fatal("a stale tab replaced the current connection")
+			}
+		}
 		expire()
 		late := url.Values{"action": {"select-site"}, "csrf": {"fixture"}, "draft": {draft}, "vmid": {"107"}, "disk_storage": {"disks"}, "network_choice": {"localnetwork/vmbr0"}, "bootstrap_password": {"do-not-save"}}
 		late.Set("network_choice", "unknown/bridge")
@@ -312,7 +449,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			len(changedHardware.Networks) != 1 || changedHardware.Networks[0].Bridge != "vmbr1" || writes.Load() != 0 {
 			t.Fatal("reconnection did not separate saved preferences from current eligible hardware")
 		}
-		placement := send("GET", "/proxmox/setup/placement", nil)
+		placement = send("GET", "/proxmox/setup/placement", nil)
 		if placement.Code != 200 || strings.Contains(placement.Body.String(), `<option value="disks"`) ||
 			strings.Contains(placement.Body.String(), `<option value="localnetwork/vmbr0"`) {
 			t.Fatal("stale disk or network remained an eligible option")
@@ -324,6 +461,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 			t.Fatal("stale placement caused a hardware change")
 		}
 		hardwareChanged.Store(false)
+		post("/proxmox/setup/placement", url.Values{"action": {"change-server"}, "draft": {changedDraft}}, "/proxmox/setup/connect")
 		draft = reconnect()
 		placement = send("GET", "/proxmox/setup/placement", nil)
 		if !strings.Contains(placement.Body.String(), `required value="107"`) {
@@ -382,7 +520,7 @@ func TestGuidedSetupConnectsPreparedHardware(t *testing.T) {
 		post("/proxmox/setup/storage", url.Values{"action": {"select-staging"}, "draft": {draft}, "image_storage": {"images"}},
 			"/proxmox/setup/review")
 		review := send("GET", "/proxmox/setup/review", nil)
-		if review.Code != 200 || !strings.Contains(review.Body.String(), "See exact permissions") {
+		if review.Code != 200 || !strings.Contains(review.Body.String(), targetLabel) || !strings.Contains(review.Body.String(), "See exact permissions") {
 			t.Fatal("review did not show the approved scope")
 		}
 		reviewed := regexp.MustCompile(`name="reviewed_scope" value="([^"]+)"`).FindStringSubmatch(review.Body.String())

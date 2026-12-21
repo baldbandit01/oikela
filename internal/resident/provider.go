@@ -380,11 +380,21 @@ func providerTokenID(token string) (string, string) {
 	return id, user
 }
 
+func (d *providerDraft) CanChangeServer() bool {
+	return d != nil && d.ID != "" && !d.UnsettledManagedTrial()
+}
+
+func (d *providerDraft) UnsettledManagedTrial() bool {
+	return d != nil && d.ManagedHostPhase != "" && d.ManagedHostPhase != "not-started" && d.ManagedHostPhase != "rolled-back"
+}
+
 func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 	if p.credentials != nil || p.state.EnrollmentPending {
 		return fmt.Errorf("an enrollment is already recorded; reconcile it before creating identities")
 	}
-	p.draft = nil
+	if p.draft != nil {
+		return fmt.Errorf("A server is already connected. Review it before choosing another server.")
+	}
 	p.expired = nil
 	origin, err := proxmox.EnrollmentOrigin(form.Get("origin"))
 	if err != nil {
@@ -479,6 +489,9 @@ func (p *providerControl) discover(ctx context.Context, form url.Values) error {
 }
 
 func loadProviderNode(ctx context.Context, draft *providerDraft, node string) error {
+	if draft.UnsettledManagedTrial() {
+		return fmt.Errorf("remove the unsettled managed network trial before choosing another computer")
+	}
 	found := false
 	for _, allowed := range draft.Nodes {
 		found = found || allowed == node
@@ -521,14 +534,16 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 	if draft == nil || !equal(draft.ID, form.Get("draft")) || draft.Target.Node == "" || draft.Target.DiskStorage != "" {
 		return fmt.Errorf("reconnect to your hardware and choose a computer before reviewing a managed network")
 	}
-	draft.ManagedPreview = nil
-	draft.ManagedHostPhase, draft.ManagedOperation = "", ""
+	if draft.UnsettledManagedTrial() {
+		return fmt.Errorf("remove the unsettled managed network trial before previewing another range")
+	}
 	prefix, err := netip.ParsePrefix(strings.TrimSpace(form.Get("delegated_network")))
 	if err != nil {
 		return fmt.Errorf("enter the reserved private IPv4 network in CIDR notation")
 	}
 	id := sha256.Sum256([]byte(draft.ID))
 	operation := fmt.Sprintf("%x", id[:12])
+	phase := ""
 	var connection proxmox.ManagedHostConnection
 	if err := readPrivateJSON(p.dir, managedHostConnectionFile, &connection); err != nil {
 		return fmt.Errorf("the enrolled managed network connection requires recovery")
@@ -540,10 +555,10 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 		if err != nil {
 			return err
 		}
-		draft.ManagedHostPhase = result.Phase
+		phase = result.Phase
 		operation = connection.Intent.Operation
-		draft.ManagedOperation = operation
 		if result.Plan != (proxmox.ManagedSegment{}) {
+			draft.ManagedHostPhase, draft.ManagedOperation = phase, operation
 			draft.ManagedPreview = &result.Plan
 			return nil
 		}
@@ -553,6 +568,12 @@ func (p *providerControl) previewManagedNetwork(ctx context.Context, form url.Va
 		return err
 	}
 	draft.ManagedPreview = &preview
+	draft.ManagedHostPhase = phase
+	if phase == "" {
+		draft.ManagedOperation = ""
+	} else {
+		draft.ManagedOperation = operation
+	}
 	return nil
 }
 
@@ -585,6 +606,9 @@ func (p *providerControl) selectProviderSite(ctx context.Context, form url.Value
 	draft := p.draft
 	if draft == nil || !equal(draft.ID, form.Get("draft")) {
 		return fmt.Errorf("Your temporary hardware authorization expired. Reconnect to review your saved choices against the current hardware.")
+	}
+	if draft.UnsettledManagedTrial() {
+		return fmt.Errorf("remove the unsettled managed network trial before choosing an ordinary network")
 	}
 	target := draft.Target
 	target.DiskStorage = form.Get("disk_storage")
@@ -1159,6 +1183,12 @@ func (p *providerControl) action(ctx context.Context, form url.Values) error {
 	switch form.Get("action") {
 	case "check-site":
 		return p.checkSite(ctx, form)
+	case "change-server":
+		if p.running || p.credentials != nil || p.state.EnrollmentPending || !p.draft.CanChangeServer() || !equal(p.draft.ID, form.Get("draft")) {
+			return fmt.Errorf("The connection changed or needs attention. Review the current setup before switching servers.")
+		}
+		p.draft, p.expired = nil, nil
+		return nil
 	case "discover":
 		return p.discover(ctx, form)
 	case "select-node":

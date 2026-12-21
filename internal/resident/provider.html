@@ -162,6 +162,16 @@
       </section>
     {{else if .Provider.Draft}}
       {{if .Guided}}<p class="dd-info">Hardware access lasts five minutes. If it ends, sign in to Proxmox again. Oikela keeps your saved choices and checks them before asking for approval.</p>{{end}}
+      <div class="dd-info">
+        <p>Connected to Proxmox at <strong>{{.Provider.Draft.Target.Origin}}</strong>{{with .Provider.Draft.Target.Node}}. Selected computer <strong>{{.}}</strong>{{end}}. Check that this is the server you want to use.</p>
+        {{if .Provider.Draft.CanChangeServer}}
+        <form method="post" action="{{.Provider.SetupPath}}">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
+          <button class="{{if .Guided}}dd-button dd-secondary{{else}}setup-secondary-action{{end}}" name="action" value="change-server">Choose another server</button>
+        </form>
+        {{end}}
+      </div>
       {{$prior := .Provider.Draft.Preferences}}
       {{$sameNode := eq $prior.Node .Provider.Draft.Target.Node}}
       {{if not .Provider.Draft.Target.Node}}
@@ -178,7 +188,7 @@
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
         <div class="dd-intro"><h1>Choose a network for your home</h1></div>
         <p>Choose an existing network. During the connection check, you can import an address plan or enter the reserved address yourself.</p>
-        <details class="setup-details" {{if .Provider.Draft.ManagedPreview}}open{{end}}>
+        <details class="setup-details" {{if or .Provider.Draft.ManagedPreview .Provider.Draft.UnsettledManagedTrial}}open{{end}}>
           <summary>Preview a dedicated network</summary>
           <p>A reviewed host enrollment lets Oikela try a dedicated network with automatic rollback.</p>
           <form method="post" action="{{$.Provider.SetupPath}}">
@@ -204,6 +214,9 @@
           </form>{{end}}
           {{end}}
         </details>
+        {{if .Provider.Draft.UnsettledManagedTrial}}
+        <p class="dd-info">Finish or remove the unsettled trial network before choosing an ordinary network.</p>
+        {{else}}
         <form method="post" action="{{$.Provider.SetupPath}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="draft" value="{{.Provider.Draft.ID}}">
@@ -224,6 +237,7 @@
           </details>
           <div class="dd-actions dd-end"><button class="{{if $.Guided}}dd-button{{end}}" name="action" value="select-site">Continue with this network</button></div>
         </form>
+        {{end}}
       </section>
       {{else}}
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}"><div class="dd-intro"><h1>{{if .Provider.Draft.Target.ImageStorage}}Review how Oikela will prepare your home{{else}}Choose where setup files go{{end}}</h1></div>
@@ -319,21 +333,22 @@
       <section class="{{if $.Guided}}dd-panel{{else}}detail-section{{end}}">
         <div class="dd-intro">
           <h1>Connect Oikela to your home hardware</h1>
-          <p>Give Oikela permission to look for available computers, networks and storage. You can review the permissions before anything changes.</p>
+          <p>Proxmox manages your hardware. Oikela checks which computers, networks and storage are available before asking you to approve changes.</p>
         </div>
         <form method="post" action="{{$.Provider.SetupPath}}" autocomplete="off">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <p><label>Proxmox address <input name="origin" placeholder="pve.example:8006" required value="{{.Provider.Defaults.Get "origin"}}"></label></p>
+          <p id="server-help">Check that this matches the address you use to open Proxmox in your browser. It can differ from the addresses of Oikela and your home apps. If it looks wrong, correct it before signing in.</p>
+          <p><label>Proxmox address <input aria-describedby="server-help" name="origin" placeholder="pve.example:8006" required value="{{.Provider.Defaults.Get "origin"}}"></label></p>
           <fieldset class="dd-auth-method">
             <legend>Authorization path</legend>
             <label class="dd-choice"><input type="radio" name="method" value="create" {{if ne (.Provider.Defaults.Get "method") "existing"}}checked{{end}}> Automatic setup</label>
             <label class="dd-choice"><input type="radio" name="method" value="existing" {{if eq (.Provider.Defaults.Get "method") "existing"}}checked{{end}}> Use existing credentials</label>
           </fieldset>
           <div class="dd-auth-auto">
-            <div class="dd-info"><strong>Recommended: Automatic scoped access</strong><p>Use the administrator account for this Proxmox server. Oikela keeps the connection open for five minutes and does not save the password.</p></div>
+            <div class="dd-info"><strong>Recommended: Automatic setup</strong><p>Use your existing Proxmox administrator account. For example, enter root@pam for root using Linux PAM. Don’t enter your Oikela sign-in or recovery password here.</p><p>Oikela sends your password to the address above for a five-minute check. It never saves the password. After you approve, Oikela saves two limited access tokens to check your hardware and manage your home apps.</p></div>
             <div class="dd-pairs">
-              <label>Proxmox administrator (including realm) <input name="bootstrap_user" placeholder="root@pam" autocomplete="off"></label>
-              <label>Administrator password <input type="password" name="bootstrap_password" autocomplete="new-password"></label>
+              <label>Proxmox administrator <input name="bootstrap_user" placeholder="root@pam" autocomplete="off"></label>
+              <label>Existing Proxmox password <input type="password" name="bootstrap_password" autocomplete="new-password"></label>
             </div>
             <details><summary>Use temporary administrator API token instead</summary>
               <p><label>Administrator token ID and secret <input type="password" name="bootstrap_token" autocomplete="new-password" placeholder="user@realm!token=secret"></label></p>
