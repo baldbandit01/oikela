@@ -18,27 +18,35 @@ var errPhotosRoutesUnreadable = errors.New("Oikela couldn't read your home's acc
 
 const photosRouteReadMarker = "OIKELA_PHOTOS_ROUTE_READ_ERROR"
 
-// Keep only the beginning of guest stderr. The route marker is emitted before
-// any later work; a noisy guest must not make the controller retain its logs.
-type photosStderr struct{ first []byte }
+// Scan stderr for the complete route marker line without retaining guest logs.
+// A long line cannot turn into a marker when writes split at any byte.
+type photosStderr struct {
+	line   []byte
+	long   bool
+	marked bool
+}
 
 func (capture *photosStderr) Write(p []byte) (int, error) {
-	if room := 16<<10 - len(capture.first); room > 0 {
-		capture.first = append(capture.first, p[:min(len(p), room)]...)
+	for _, b := range p {
+		if b == '\n' {
+			if !capture.long && string(capture.line) == photosRouteReadMarker {
+				capture.marked = true
+			}
+			capture.line = capture.line[:0]
+			capture.long = false
+		} else if len(capture.line) < len(photosRouteReadMarker) {
+			capture.line = append(capture.line, b)
+		} else {
+			capture.long = true
+		}
 	}
 	return len(p), nil
 }
 
-func (capture *photosStderr) String() string { return string(capture.first) }
-
-func photosRouteResult(err error, stderr string) error {
+func photosRouteResult(err error, marked bool) error {
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 77 {
-		for _, line := range strings.Split(stderr, "\n") {
-			if line == photosRouteReadMarker {
-				return errPhotosRoutesUnreadable
-			}
-		}
+	if errors.As(err, &exit) && exit.ExitCode() == 77 && marked {
+		return errPhotosRoutesUnreadable
 	}
 	return err
 }
@@ -94,5 +102,5 @@ OIKELA_CONNECT="$scratch/oikela" bash "$scratch/connect.sh"
 	command.Stdin = &packet
 	var stderr photosStderr
 	command.Stderr = &stderr
-	return photosRouteResult(command.Run(), stderr.String())
+	return photosRouteResult(command.Run(), stderr.marked)
 }

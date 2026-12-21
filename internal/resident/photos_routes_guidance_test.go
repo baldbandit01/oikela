@@ -2,6 +2,7 @@ package resident
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -25,18 +26,15 @@ func TestPhotosRouteReadFailureHasVisibleRecoveryStep(t *testing.T) {
 		"Photos did not confirm its protected sign-in configuration",
 	} {
 		failed := exec.Command("sh", "-c", "exit 77").Run()
-		mapped := photosGuestError(photosRouteResult(failed, "OIKELA_PHOTOS_ROUTE_READ_ERROR\n"), fallback)
+		mapped := photosGuestError(photosRouteResult(failed, true), fallback)
 		if !errors.Is(mapped, errPhotosRoutesUnreadable) || strings.Contains(mapped.Error(), fallback) {
 			t.Fatal("the route-read result became a generic guest failure")
 		}
-		other := photosGuestError(photosRouteResult(failed, "unrelated command failed\n"), fallback)
+		other := photosGuestError(photosRouteResult(failed, false), fallback)
 		if errors.Is(other, errPhotosRoutesUnreadable) || !strings.Contains(other.Error(), fallback) {
 			t.Fatal("an unrelated status 77 was reported as a route-read error")
 		}
-		if errors.Is(photosRouteResult(failed, "unrelated-OIKELA_PHOTOS_ROUTE_READ_ERROR\n"), errPhotosRoutesUnreadable) {
-			t.Fatal("a partial marker was treated as the route read result")
-		}
-		other = photosGuestError(photosRouteResult(exec.Command("sh", "-c", "exit 2").Run(), "OIKELA_PHOTOS_ROUTE_READ_ERROR\n"), fallback)
+		other = photosGuestError(photosRouteResult(exec.Command("sh", "-c", "exit 2").Run(), true), fallback)
 		if errors.Is(other, errPhotosRoutesUnreadable) || !strings.Contains(other.Error(), fallback) {
 			t.Fatal("an unrelated guest failure was reported as a route-read error")
 		}
@@ -109,9 +107,18 @@ func TestPhotosRouteReadFailureHasVisibleRecoveryStep(t *testing.T) {
 
 func TestPhotosConnectCarriesOnlyMarkedRouteFailure(t *testing.T) {
 	var capture photosStderr
-	large := bytes.Repeat([]byte("x"), 1<<20)
-	if n, err := capture.Write(large); err != nil || n != len(large) || len(capture.first) != 16<<10 {
-		t.Fatal("guest stderr capture exceeded its bound")
+	large := append(bytes.Repeat([]byte("x"), 1<<20), '\n')
+	if n, err := capture.Write(large); err != nil || n != len(large) || capture.marked || len(capture.line) != 0 {
+		t.Fatal("long guest output spoofed or filled the marker scanner")
+	}
+	if _, err := capture.Write([]byte("unrelated-" + photosRouteReadMarker + "\n")); err != nil || capture.marked {
+		t.Fatal("a partial marker was treated as the route read result")
+	}
+	if _, err := capture.Write([]byte(photosRouteReadMarker[:12])); err != nil || capture.marked {
+		t.Fatal("incomplete marker was accepted")
+	}
+	if _, err := capture.Write([]byte(photosRouteReadMarker[12:] + "\n")); err != nil || !capture.marked {
+		t.Fatal("complete marker after long output was missed")
 	}
 	dir := t.TempDir()
 	ssh := filepath.Join(dir, "ssh")
@@ -134,15 +141,10 @@ func TestPhotosConnectCarriesOnlyMarkedRouteFailure(t *testing.T) {
 
 func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 	for _, phase := range []struct {
-		name, action string
-		finish       func(*providerControl, *homePreparation, homePreparationPlan, error)
+		name, action, waiting string
 	}{
-		{"preparation", "retry", func(p *providerControl, op *homePreparation, plan homePreparationPlan, err error) {
-			p.finishHomePreparation(op, plan, err)
-		}},
-		{"access", "connect-photos", func(p *providerControl, op *homePreparation, _ homePreparationPlan, err error) {
-			p.finishHomeAccess(op, false, err)
-		}},
+		{"preparation", "retry", "owner-activation"},
+		{"access", "connect-photos", "access-verification"},
 	} {
 		t.Run(phase.name, func(t *testing.T) {
 			p, access := syntheticHome(t, false)
@@ -158,7 +160,7 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 			if !ok || plan.CoreOnly {
 				t.Fatal("synthetic preparation plan unavailable")
 			}
-			op := &homePreparation{Plan: plan, Status: "running", Phase: "applications"}
+			op := &homePreparation{Plan: plan, Status: "interrupted", Phase: "applications"}
 			if phase.action == "connect-photos" {
 				op.Phase = "photos-access"
 				link := identityLink{Issuer: "https://auth.example.test", ClientID: "fixture-client", Subject: "fixture-owner"}
@@ -173,10 +175,42 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 				}
 			}
 			p.state.HomePreparation = op
-			failed := exec.Command("sh", "-c", "exit 77").Run()
-			phase.finish(p, op, plan, photosRouteResult(failed, photosRouteReadMarker+"\n"))
-			if op.Issue != "photos-routes" || op.Status != "interrupted" {
-				t.Fatal("controller did not record the route failure")
+			fault := filepath.Join(t.TempDir(), "route-read-fault")
+			if err := os.WriteFile(fault, []byte("synthetic"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			guestCalls := 0
+			guest := func(context.Context) error {
+				guestCalls++
+				if _, err := os.Stat(fault); err == nil {
+					failed := exec.Command("sh", "-c", "exit 77").Run()
+					return photosRouteResult(failed, true)
+				}
+				return nil
+			}
+			setGuest := func(p *providerControl) {
+				if phase.action == "retry" {
+					p.syntheticHomeRun.prepare = guest
+				} else {
+					p.syntheticHomeRun.access = guest
+				}
+			}
+			form := url.Values{"action": {phase.action}, "csrf": {"fixture-csrf"}, "digest": {plan.digest()}}
+			submit := func(p *providerControl) {
+				request := httptest.NewRequest(http.MethodPost, "http://localhost/setup/prepare", strings.NewReader(form.Encode()))
+				request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				request.Header.Set("Origin", "http://localhost")
+				post := httptest.NewRecorder()
+				p.serveHomePrepare(post, request, "localhost", "fixture-csrf", access)
+				if post.Code != http.StatusSeeOther {
+					t.Fatal("the visible retry control did not start a new attempt", post.Code, post.Body.String())
+				}
+				p.jobs.Wait()
+			}
+			setGuest(p)
+			submit(p)
+			if guestCalls != 1 || p.state.HomePreparation.Issue != "photos-routes" || p.state.HomePreparation.Status != "interrupted" {
+				t.Fatal("the first controller retry did not reach the failing guest")
 			}
 			p = restartHome(t, p)
 			p.credentials = &providerCredentials{Target: target}
@@ -185,24 +219,22 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Your existing Photos data was kept") {
 				t.Fatal("saved route guidance was not visible after reopening", page.Code)
 			}
-			form := url.Values{"action": {phase.action}, "csrf": {"fixture-csrf"}, "digest": {plan.digest()}}
-			request := httptest.NewRequest(http.MethodPost, "http://localhost/setup/prepare", strings.NewReader(form.Encode()))
-			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			request.Header.Set("Origin", "http://localhost")
-			post := httptest.NewRecorder()
-			p.serveHomePrepare(post, request, "localhost", "fixture-csrf", access)
-			if post.Code != http.StatusSeeOther {
-				t.Fatal("the visible retry control did not start a new attempt", post.Code, post.Body.String())
+			if err := os.Remove(fault); err != nil {
+				t.Fatal(err)
 			}
-			p.jobs.Wait()
-			if p.state.HomePreparation.Issue != "" || p.state.HomePreparation.Status != "interrupted" ||
-				p.state.HomeBackup.ID != "fixture-backup" {
-				t.Fatal("retry retained stale guidance or changed backup state")
+			setGuest(p)
+			submit(p)
+			if guestCalls != 2 || p.state.HomePreparation.Issue != "" || p.state.HomePreparation.Status != "waiting" ||
+				p.state.HomePreparation.Phase != phase.waiting || p.state.HomeBackup.ID != "fixture-backup" {
+				t.Fatal("successful controller retry did not reach the next saved stage")
 			}
+			p = restartHome(t, p)
+			p.credentials = &providerCredentials{Target: target}
 			page = httptest.NewRecorder()
 			p.serveHomePrepare(page, httptest.NewRequest(http.MethodGet, "http://localhost/setup/prepare", nil), "localhost", "fixture-csrf", access)
-			if strings.Contains(page.Body.String(), "Your existing Photos data was kept") || page.Code != http.StatusOK {
-				t.Fatal("old route alert survived a new, unrelated interruption")
+			if strings.Contains(page.Body.String(), "Your existing Photos data was kept") || page.Code != http.StatusOK ||
+				p.state.HomePreparation.Status != "waiting" || p.state.HomePreparation.Phase != phase.waiting {
+				t.Fatal("successful retry did not persist after reopening")
 			}
 		})
 	}
@@ -227,10 +259,30 @@ func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 			}
 		}
 	}
-	op := &homePhotosOperation{Review: review, Status: "running", Phase: "install"}
+	op := &homePhotosOperation{Review: review, Status: "interrupted", Phase: "install"}
 	p.state.HomePhotos = op
-	failed := exec.Command("sh", "-c", "exit 77").Run()
-	p.finishOptionalPhotos(op, photosRouteResult(failed, photosRouteReadMarker+"\n"))
+	coreReceipt := p.state.HomePreparation.Receipt
+	fault := filepath.Join(t.TempDir(), "route-read-fault")
+	if err := os.WriteFile(fault, []byte("synthetic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	guestCalls := 0
+	guest := func(context.Context) error {
+		guestCalls++
+		if _, err := os.Stat(fault); err == nil {
+			failed := exec.Command("sh", "-c", "exit 77").Run()
+			return photosRouteResult(failed, true)
+		}
+		return nil
+	}
+	p.syntheticHomeRun.photos = guest
+	if err := p.startHouseholdPhotos(review, "synthetic-owner-token", link); err != nil {
+		t.Fatal("owner-authorized Photos attempt did not start", err)
+	}
+	p.jobs.Wait()
+	if guestCalls != 1 || p.state.HomePhotos.Status != "interrupted" || p.state.HomePhotos.Detail != errPhotosRoutesUnreadable.Error() {
+		t.Fatal("the first optional Photos attempt did not reach the failing guest")
+	}
 	p = restartHome(t, p)
 	p.credentials = &providerCredentials{}
 	page := httptest.NewRecorder()
@@ -261,13 +313,22 @@ func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 	if post.Code != http.StatusSeeOther || !strings.HasPrefix(post.Header().Get("Location"), "https://auth.example.test/authorize") {
 		t.Fatal("Resume Photos setup did not enter the owner authorization flow", post.Code, post.Body.String())
 	}
-	coreReceipt := p.state.HomePreparation.Receipt
+	if err := os.Remove(fault); err != nil {
+		t.Fatal(err)
+	}
+	p.syntheticHomeRun.photos = guest
 	if err := p.startHouseholdPhotos(review, "synthetic-owner-token", link); err != nil {
 		t.Fatal("owner-authorized Resume did not start", err)
 	}
 	p.jobs.Wait()
+	if guestCalls != 2 || !p.state.HomePreparation.complete() || p.state.HomePreparation.Receipt != coreReceipt ||
+		p.state.HomePhotos.Status != "waiting" || p.state.HomePhotos.Phase != "owner" ||
+		p.state.HomePhotos.Detail == errPhotosRoutesUnreadable.Error() {
+		t.Fatal("optional retry did not reach its owner stage or changed the ready core")
+	}
+	p = restartHome(t, p)
 	if !p.state.HomePreparation.complete() || p.state.HomePreparation.Receipt != coreReceipt ||
-		p.state.HomePhotos.Status != "interrupted" || p.state.HomePhotos.Detail == errPhotosRoutesUnreadable.Error() {
-		t.Fatal("optional retry retained stale guidance or changed the ready core")
+		p.state.HomePhotos.Status != "waiting" || p.state.HomePhotos.Phase != "owner" {
+		t.Fatal("successful optional Photos retry did not persist")
 	}
 }

@@ -63,9 +63,9 @@ and [current status](status.md).
 
 From a core home, choose **Set up Photos** in the household portal or open
 **Photos** from **Welcome**. Sign in as the household owner, then choose
-**Authorize Photos installation**. If setup stops and offers **Resume Photos
-setup**, check [secure connection troubleshooting](troubleshooting.md#photos-setup-paused-during-a-secure-connection-check)
-before continuing the recorded operation. If an earlier page expires or your
+**Authorize Photos installation**. If Oikela says it couldn't confirm a secure
+connection, check [secure connection troubleshooting](troubleshooting.md#photos-setup-paused-during-a-secure-connection-check)
+before choosing **Resume Photos setup**. If an earlier page expires or your
 home changes, choose **Review Photos again**. That checks current progress
 without starting another installation. Sign in again if asked.
 

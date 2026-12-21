@@ -196,6 +196,11 @@ type providerControl struct {
 	ctx          context.Context
 	cancel       context.CancelFunc
 	jobs         sync.WaitGroup
+	// Synthetic operation boundaries are set only by same-package tests. Nil
+	// leaves every production step on the normal provider and guest path.
+	syntheticHomeRun struct {
+		prepare, access, photos func(context.Context) error
+	}
 }
 
 func readPrivateJSON(dir, filename string, dst any) error {

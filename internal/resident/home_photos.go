@@ -74,7 +74,12 @@ func (p *providerControl) startHouseholdPhotos(review, token string, link identi
 		defer p.jobs.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, 30*time.Minute)
 		defer cancel()
-		err := p.installOptionalPhotos(ctx, job, details, identity, token)
+		var err error
+		if p.syntheticHomeRun.photos != nil {
+			err = p.syntheticHomeRun.photos(ctx)
+		} else {
+			err = p.installOptionalPhotos(ctx, job, details, identity, token)
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.finishOptionalPhotos(op, err)

@@ -52,7 +52,12 @@ func (p *providerControl) startHomeAccess(access *identityAccess) error {
 		defer p.jobs.Done()
 		ctx, cancel := context.WithTimeout(p.ctx, 20*time.Minute)
 		defer cancel()
-		err := p.prepareHomeAccess(ctx, job, home, coreOnly)
+		var err error
+		if p.syntheticHomeRun.access != nil {
+			err = p.syntheticHomeRun.access(ctx)
+		} else {
+			err = p.prepareHomeAccess(ctx, job, home, coreOnly)
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.finishHomeAccess(op, coreOnly, err)
