@@ -77,6 +77,14 @@ trigger, worker or real Ready transition is activated by this proposal.
 
 ## Proposed live protocol
 
+This section describes the future unattended human Ready route. The separate
+[in-turn standing assignment](../decisions/adr-bounded-delegation.md) permits
+eligible A/B selection inside an already authorized execution context; it is
+not a live dispatch adapter. Any future unattended delegated route needs a
+distinct authenticated mandate and work record at step 1. Steps 2–6 still
+apply. Keep both unattended routes paused. Never feed a delegated record into
+the human verifier.
+
 Use a retained private transactional ledger and a supported managed executor.
 Authenticate the human owner separately from the engineering principal.
 The current GitHub connector acts under the owner’s login; checking that login

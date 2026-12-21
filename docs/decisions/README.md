@@ -11,6 +11,7 @@ approval source/date, validation and supersession.
 
 | Decision | Evidence / scope | Alternatives and implications |
 |---|---|---|
+| Bounded engineering delegation | [Accepted direction](adr-bounded-delegation.md), owner decision 2026-12-12; [standing A/B amendment](https://github.com/baldbandit01/oikela/issues/67#issuecomment-7900613236), 2026-12-20 | In-turn A/B selection is active under the owner mandate. Unattended dispatch and automatic Ready remain paused pending #58/#67 qualification and activation. |
 | [Individual ownership across households](adr-individual-sovereignty.md) | Class C, 2026-12-18 · F-PEOPLE, R-EXIT-001, R-PORTABILITY-001 | Membership changes leave personal ownership intact. |
 | [Identity independent of sign-in and placement](adr-identity-independence.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-PORTABILITY-001 | Verify sign-in bindings independently of person and placement. |
 | [Separate administration, access and delegated recovery](adr-separate-authority.md) | Class C, 2026-12-18 · F-PEOPLE, F-ADMIN, R-SUCCESSION-001, N-SEC | Distinguish grants, assistance and succession. |
