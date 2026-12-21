@@ -34,7 +34,7 @@ class PublicAPI:
 
 
 def source(kind="merged", pr=170):
-    suffix = "checks:" + "b" * 64 if kind == "check" else kind
+    suffix = "checks:" + "b" * 64 if kind == "check" else "opened" if kind == "pr_opened" else kind
     row = event(REPOSITORY + f"#{pr}:" + suffix, REPOSITORY + "#69", None,
                 kind, NOW, mode="historical",
                 details={"private_note": "secret@example.invalid", "checks": {"private CI name": "success"},
@@ -121,19 +121,38 @@ class PublicEvidenceTests(unittest.TestCase):
                 project([candidate], PublicAPI())
 
     def test_mixed_cli_batch_leaves_no_export(self):
-        self.assertEqual(len(project([source(), source(pr=171)], PublicAPI())), 2)
+        self.assertEqual(len(project([source(), source("pr_opened", pr=171)], PublicAPI())), 2)
         with tempfile.TemporaryDirectory() as temp:
             source_file = Path(temp) / "private.jsonl"
             output_file = Path(temp) / "public.jsonl"
-            bad = source("pr_opened", pr=171)
-            bad["event_type"] = "merged"  # valid PR, false event meaning
-            source_file.write_text(canonical(source()) + "\n" + canonical(source(pr=171)) + "\n" + canonical(bad) + "\n")
             args = ["public_evidence", "--repository", REPOSITORY,
                     "--input", str(source_file), "--output", str(output_file)]
-            with patch("sys.argv", args), patch("engineering.public_evidence.GitHub", return_value=PublicAPI()):
-                with self.assertRaises(ValueError):
-                    main()
-            self.assertFalse(output_file.exists())
+            opening = source("pr_opened", pr=171)
+            mislabeled = copy.deepcopy(opening)
+            mislabeled["event_type"] = "merged"  # change only the event meaning
+            wrong_unlinked = copy.deepcopy(opening)
+            wrong_unlinked["issue_id"] = "unlinked-pr:" + REPOSITORY + "#170"
+            misplaced_inventory = copy.deepcopy(opening)
+            misplaced_inventory["issue_id"] = "inventory:" + REPOSITORY
+            for bad in (mislabeled, wrong_unlinked, misplaced_inventory):
+                source_file.write_text(canonical(source()) + "\n" + canonical(opening) + "\n" + canonical(bad) + "\n")
+                with patch("sys.argv", args), patch("engineering.public_evidence.GitHub", return_value=PublicAPI()):
+                    with self.assertRaises(ValueError):
+                        main()
+                self.assertFalse(output_file.exists())
+
+    def test_unlinked_and_inventory_scope_must_match_event(self):
+        row = source("pr_opened", pr=171)
+        row["issue_id"] = "unlinked-pr:" + REPOSITORY + "#171"
+        self.assertEqual(project([row], PublicAPI())[0]["pr"], 171)
+        wrong = copy.deepcopy(row)
+        wrong["issue_id"] = "unlinked-pr:" + REPOSITORY + "#170"
+        with self.assertRaises(ValueError):
+            project([source(), wrong], PublicAPI())
+        wrong = source()
+        wrong["issue_id"] = "inventory:" + REPOSITORY
+        with self.assertRaises(ValueError):
+            project([source(), wrong], PublicAPI())
 
     def test_capture_checkpoint_projects_without_private_snapshot(self):
         checkpoint = source("inventory")

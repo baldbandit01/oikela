@@ -153,8 +153,17 @@ def project(entries, api):
         kind = entry.get("event_type")
         if kind not in EVENTS:
             raise ValueError("unsupported source event for public replay")
-        issue = None if issue_ref == "inventory:" + REPOSITORY or issue_ref.startswith("unlinked-pr:") else number(issue_ref, "issue", api)
         pr = number(related.get("pr"), "pr", api)
+        if issue_ref == "inventory:" + REPOSITORY:
+            if kind not in {"inventory", "gap"} or pr is not None:
+                raise ValueError("inventory scope misplaced")
+            issue = None
+        elif issue_ref.startswith("unlinked-pr:"):
+            if pr is None or issue_ref != "unlinked-pr:" + REPOSITORY + "#" + str(pr) or kind not in {"pr_opened", "merged", "check", "gap"}:
+                raise ValueError("unlinked PR scope disagrees with source PR")
+            issue = None
+        else:
+            issue = number(issue_ref, "issue", api)
         if kind in {"pr_opened", "merged", "check"} and pr is None:
             raise ValueError("PR observation lacks public PR")
         revision = related.get("revision")
