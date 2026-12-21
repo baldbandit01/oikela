@@ -153,8 +153,14 @@ class StandingSelectionTests(unittest.TestCase):
         self.assertEqual(self.screen(another, busy=("internal/resident",)), "candidate only")
 
     def test_changed_scope_reserved_work_and_missing_owner_proof(self):
+        self.assertEqual(self.screen(), "candidate only")
         self.assertEqual(self.screen(current=self.work | dict(criteria="changed")), "scope mismatch")
         self.assertEqual(self.screen(self.work | dict(repository="other")), "scope mismatch")
+        for missing in ({}, {"repository": None}, {"repository": ""}, {"repository": " "}):
+            mandate = (self.mandate | missing) if missing else {k: v for k, v in self.mandate.items() if k != "repository"}
+            work = (self.work | missing) if missing else {k: v for k, v in self.work.items() if k != "repository"}
+            self.assertEqual(self.screen(work, mandate, current=work), "scope mismatch")
+        self.assertEqual(self.screen(current=self.work | dict(repository="")), "scope mismatch")
         self.assertEqual(self.screen(self.work | dict(risk="mixed")), "reserved")
         self.assertEqual(self.screen(self.work | dict(effect="dispatch")), "reserved")
         self.assertEqual(self.screen(mandate=self.mandate | dict(owner_verified=False)), "unauthorized")
@@ -163,6 +169,7 @@ class StandingSelectionTests(unittest.TestCase):
     def test_interruption_withdrawal_and_duplicate_prevention(self):
         self.assertEqual(self.screen(claims=(162,)), "duplicate")
         self.assertEqual(self.screen(claims=(57,)), "hold")
+        self.assertEqual(self.screen(claims=None), "hold")
         self.assertEqual(self.screen(busy=None), "hold")
         self.assertEqual(self.screen(busy=("internal/resident/home.go",)), "hold")
         self.assertEqual(self.screen(dependencies=None), "hold")

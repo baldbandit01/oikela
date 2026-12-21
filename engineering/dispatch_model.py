@@ -61,7 +61,11 @@ def standing_screen(work, mandate, current, *, now, dependencies, claims, busy):
         return "stop and reconcile"
     if not isinstance(work, dict) or not isinstance(current, dict):
         return "scope mismatch"
-    if work.get("repository") != mandate.get("repository") or fingerprint(work) != fingerprint(current):
+    repository = mandate.get("repository")
+    if (not isinstance(repository, str) or not repository.strip()
+            or work.get("repository") != repository
+            or current.get("repository") != repository
+            or fingerprint(work) != fingerprint(current)):
         return "scope mismatch"
     if work.get("risk") not in {"A", "B"} or work.get("effect") not in {"document", "fixture"}:
         return "reserved"
@@ -77,6 +81,8 @@ def standing_screen(work, mandate, current, *, now, dependencies, claims, busy):
     try:
         locks = paths({"paths": work.get("paths")})
     except Ineligible:
+        return "hold"
+    if not isinstance(claims, (list, tuple, set)):
         return "hold"
     if work["issue"] in claims:
         return "duplicate"
