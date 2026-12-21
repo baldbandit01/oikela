@@ -10,7 +10,8 @@ const output = process.env.OIKELA_GUIDED_CAPTURES;
 if (output) await mkdir(output, { recursive: true });
 
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 1024 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1024 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -44,7 +45,7 @@ try {
   await page.getByRole('link', { name: 'Continue setup' }).click();
   await title('Connect Oikela to your home hardware');
   for (const continuationStatus of [200, 403]) {
-    const focusPage = await page.context().newPage();
+    const focusPage = await context.newPage();
     focusPage.on('pageerror', error => errors.push(error.message));
     await focusPage.route('**/auth/session-status', route => {
       const extending = route.request().method() === 'POST';
