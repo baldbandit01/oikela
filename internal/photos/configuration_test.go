@@ -72,3 +72,10 @@ func TestConfigurePhotosPreservesTheAlreadyRunningHomeProxyRoute(t *testing.T) {
 		t.Fatal("the optional app accepted an unexpected change to the core home service")
 	}
 }
+
+func TestPhotosReviewMatchesPinnedRelease(t *testing.T) {
+	const prefix = "image: ghcr.io/immich-app/immich-server:"
+	if strings.Count(preparation, prefix) != 1 || !strings.Contains(preparation, prefix+Version+"@sha256:") {
+		t.Fatal("Photos review and deployed image version differ")
+	}
+}

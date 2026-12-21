@@ -6,6 +6,7 @@ import unittest
 
 
 SCRIPT = (Path(__file__).parents[1] / "internal/photos/connect.sh").read_text()
+PREPARE = (Path(__file__).parents[1] / "internal/photos/prepare.sh").read_text()
 CORE = "identity and portal\n"
 PHOTOS = CORE + "    household-photos:\n"
 
@@ -28,6 +29,7 @@ class PhotosRetry(unittest.TestCase):
         # The Go configuration tests exercise the actual renderer. This
         # double makes the script's input and output easy to compare.
         for name, body in {
+            "df": "echo 5000000000",
             "configure": """
 case "$2" in
   features) cat >/dev/null;;
@@ -68,6 +70,86 @@ esac""",
         self.assertEqual(result.returncode == 0, success, result.stderr)
         self.assertEqual((self.root / "library/original").read_text(), "fixture")
         return self.events.read_text()
+
+    def prepare(self, success=True):
+        self.events.write_text("")
+        result = subprocess.run(
+            ["bash", "-c", PREPARE.replace("/opt/oikela-household", str(self.root))],
+            cwd=self.root, capture_output=True, timeout=10,
+            env=dict(PATH=f"{self.root}:/usr/bin:/bin", SITE=str(self.root),
+                     OIKELA_OPERATION="fixture"))
+        self.assertEqual(result.returncode == 0, success, result.stderr)
+        return self.events.read_text()
+
+    def established(self):
+        # Render the pinned deployment once, then add original data.
+        for name in ("compose.yaml", ".env", "library/original"):
+            (self.root / name).unlink()
+        self.assertIn("compose up", self.prepare())
+        (self.root / "library/original").write_text("fixture")
+        (self.root / "database/record").write_text("fixture row")
+        self.connect()
+
+    def test_complete_retry_keeps_household_sign_in(self):
+        self.established()
+        saved = {name: (self.root / name).read_bytes() for name in
+                 (".env", ".photos-admin.json", "photos-config.json", "compose.access.yaml",
+                  "identity/routes.yaml", "database/record", "library/original")}
+        self.assertEqual(self.prepare(), "")
+        events = self.connect()
+        self.assertIn("compose -f compose.yaml -f compose.access.yaml up", events)
+        self.assertNotIn("admin-sign-up", events)
+        self.assertNotIn("force-recreate proxy", events)
+        for name, value in saved.items():
+            self.assertEqual((self.root / name).read_bytes(), value)
+
+    def test_missing_access_state_requires_review(self):
+        self.established()
+        for name in (".photos-admin.json", "photos-owner-confirmed", "photos-config.json",
+                     "compose.access.yaml"):
+            with self.subTest(name=name):
+                original = self.root / name
+                held = original.rename(self.root / "held")
+                self.assertEqual(self.prepare(False), "")
+                self.assertEqual(self.connect(False), "")
+                self.assertFalse(original.exists())
+                held.rename(original)
+                self.assertEqual(self.routes.read_text(), PHOTOS)
+                self.assertEqual((self.root / "database/record").read_text(), "fixture row")
+
+    def test_interrupted_after_owner_confirmation(self):
+        self.established()
+        # Reconstruct the checkpoint just after signup, before applying OAuth.
+        self.routes.write_text(CORE)
+        self.saved.unlink()
+        for name in ("compose.access.yaml", "photos-config.json", "oauth-ca.pem"):
+            (self.root / name).unlink()
+        self.assertEqual(self.prepare(), "")
+        events = self.connect()
+        self.assertNotIn("admin-sign-up", events)
+        self.assertIn("compose -f compose.yaml -f compose.access.yaml up", events)
+        self.assertEqual(self.routes.read_text(), PHOTOS)
+
+    def test_changed_access_or_version_preserves_existing_data(self):
+        self.established()
+        for name in ("photos-config.json", "compose.access.yaml", "photos-owner-confirmed",
+                     "compose.yaml"):
+            with self.subTest(name=name):
+                record = self.root / name
+                saved = record.read_bytes()
+                record.write_text("different deployment")
+                try:
+                    if name in ("compose.yaml", "photos-owner-confirmed"):
+                        self.assertEqual(self.prepare(False), "")
+                    else:
+                        self.assertEqual(self.prepare(), "")
+                        self.assertEqual(self.connect(False), "")
+                    self.assertEqual(record.read_text(), "different deployment")
+                    self.assertEqual((self.root / "database/record").read_text(), "fixture row")
+                    self.assertEqual((self.root / "library/original").read_text(), "fixture")
+                    self.assertEqual(self.routes.read_text(), PHOTOS)
+                finally:
+                    record.write_bytes(saved)
 
     def test_lost_success_response(self):
         self.assertIn("--force-recreate proxy", self.connect())

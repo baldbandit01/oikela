@@ -5,6 +5,18 @@ test "$(cat operation)" = "$OIKELA_OPERATION"
 exec 8>.photos-control.lock
 flock -n 8
 [[ ! -e .photos-owner-stop && ! -L .photos-owner-stop ]]
+# A completed step must still have its prerequisites. Missing state after
+# setup is not permission to bootstrap a new owner or replace credentials.
+for record in .photos-admin.json photos-owner-confirmed photos-config.json compose.access.yaml identity/routes.before-photos.yaml; do
+  [[ ! -L $record ]]
+  if [[ -e $record ]]; then [[ -f $record && -s $record ]]; fi
+done
+if [[ -e identity/routes.before-photos.yaml ]]; then [[ -e compose.access.yaml ]]; fi
+if [[ -e compose.access.yaml ]]; then [[ -e photos-config.json ]]; fi
+if [[ -e photos-config.json ]]; then [[ -e photos-owner-confirmed ]]; fi
+if [[ -e photos-owner-confirmed ]]; then
+  [[ -e .photos-admin.json && $(cat photos-owner-confirmed) == "$OIKELA_OPERATION" ]]
+fi
 test "$(df -B1 --output=avail / | tail -1)" -ge 3000000000 || test -e compose.yaml
 # Once Compose has been prepared, a missing path may mean lost storage.
 # Never create a replacement library, database or password on retry.
@@ -68,6 +80,10 @@ if [ -e compose.yaml ]; then
 else
   mv compose.yaml.new compose.yaml
 fi
+# Once the owner has been confirmed, only connect.sh may start the
+# application. It compares the reviewed configuration and applies both
+# Compose files together. Base-only startup would drop household sign-in.
+if [[ -e photos-owner-confirmed ]]; then exit 0; fi
 docker compose pull --quiet
 docker compose up -d --wait --wait-timeout 240
 for attempt in $(seq 1 60); do
