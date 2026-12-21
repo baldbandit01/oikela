@@ -22,6 +22,12 @@ var captureID = regexp.MustCompile("^[a-f0-9]{24}$")
 // RecoverHouseholdArchive retrieves a recovery point onto a clean machine.
 // The output is private recovery material for review and rebinding, never live state.
 func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receipt backup.Receipt, destination, toolCache string, maxBytes int64) error {
+	return RecoverHouseholdArchiveWithScratch(ctx, binding, receipt, destination, toolCache, "", maxBytes)
+}
+
+// RecoverHouseholdArchiveWithScratch allows a private temporary archive on
+// another filesystem. The extraction and atomic rename stay on the target.
+func RecoverHouseholdArchiveWithScratch(ctx context.Context, binding backup.Binding, receipt backup.Receipt, destination, toolCache, archiveScratch string, maxBytes int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -37,6 +43,14 @@ func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receip
 		return err
 	}
 	defer os.RemoveAll(scratch)
+	if archiveScratch == "" {
+		archiveScratch = scratch
+	}
+	file, err := privateRecoveryArchive(archiveScratch)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
 	if toolCache == "" {
 		toolCache = filepath.Join(scratch, "tools")
 	} else if !filepath.IsAbs(toolCache) {
@@ -51,11 +65,6 @@ func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receip
 		return err
 	}
 	defer client.Close()
-	file, err := os.CreateTemp(scratch, "archive-")
-	if err != nil {
-		return err
-	}
-	defer file.Close()
 	hash := sha256.New()
 	if err := client.Retrieve(ctx, receipt.SnapshotID, &limitedArchiveWriter{Writer: io.MultiWriter(file, hash), remaining: maxBytes}); err != nil {
 		return err
@@ -63,7 +72,21 @@ func RecoverHouseholdArchive(ctx context.Context, binding backup.Binding, receip
 	if hex.EncodeToString(hash.Sum(nil)) != receipt.SHA256 {
 		return fmt.Errorf("recovered archive did not match the independently held receipt")
 	}
-	return publishRecovery(ctx, file, scratch, destination)
+	if err := file.Sync(); err != nil {
+		return fmt.Errorf("could not finish writing the temporary archive: %w", err)
+	}
+	// Measure after download so shared storage already reflects the archive.
+	var space unix.Statfs_t
+	if err := unix.Statfs(scratch, &space); err != nil {
+		return fmt.Errorf("could not check recovery destination space: %w", err)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if err := checkRecoverySpace(recoveryReader{file, ctx}, space); err != nil {
+		return err
+	}
+	return publishRecovery(ctx, file, scratch, destination, receipt.SHA256)
 }
 
 // Preserve seek-based tar skipping while checking for cancellation between reads.
@@ -80,7 +103,7 @@ func (r recoveryReader) Read(p []byte) (int, error) {
 }
 
 // The caller owns the private scratch directory and removes it on return.
-func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destination string) error {
+func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destination, digest string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -92,8 +115,18 @@ func publishRecovery(ctx context.Context, source io.ReadSeeker, scratch, destina
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	if err := extractRecovery(file, output); err != nil {
+	// Recheck the actual bytes consumed from temporary storage, including
+	// any trailing record padding beyond the tar end marker.
+	readback := sha256.New()
+	stream := io.TeeReader(file, readback)
+	if err := extractRecovery(stream, output); err != nil {
 		return err
+	}
+	if _, err := io.Copy(io.Discard, stream); err != nil {
+		return err
+	}
+	if hex.EncodeToString(readback.Sum(nil)) != digest {
+		return fmt.Errorf("temporary archive changed during recovery. Check the temporary drive and retry")
 	}
 	marker, err := readRecoveryRecord(filepath.Join(output, "capture-complete"))
 	if err != nil || !captureID.MatchString(strings.TrimSuffix(string(marker), "\n")) {

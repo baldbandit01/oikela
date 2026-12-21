@@ -711,7 +711,20 @@ oikela recover-household \
 
 The private JSON binding uses `URL`, `Fingerprint`, `Username`, `Hostname`,
 and `Password`. Supply an existing private parent directory with enough space for
-both the downloaded archive and the extracted contents. The command uses a
+the extracted contents, filesystem overhead and later application work. By default,
+the downloaded archive also uses this filesystem. If it cannot hold both, provide
+`--archive-scratch /absolute/private/directory` on another drive. The directory
+must already exist, belong to the recovery user and exclude group/other access.
+Confirm that the intended drive is mounted at that path and has room for the
+full reviewed archive limit before starting; a private directory alone does
+not prove either condition. If its mount is missing, the path may resolve to
+the wrong filesystem. Check the target's free file entries too, where its
+filesystem reports a fixed limit.
+The temporary archive is unlinked while open, so do not expect a reusable copy.
+After matching the receipt, Oikela estimates the destination's free blocks and
+file entries before extraction. This estimate does not reserve space or include
+metadata, quotas, concurrent writes, database replay, rebuilt indexes or a new
+backup. A passing estimate is not a full replacement-capacity guarantee. The command uses a
 fresh repository client, accepts only the pinned TLS certificate and delegated
 account, and verifies the exact archive before extraction. The command normally
 fetches the pinned Kopia tool. An operator can pre-position the verified

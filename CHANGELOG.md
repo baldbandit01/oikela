@@ -4,6 +4,7 @@
 
 ### For households
 
+- Replacement recovery checks the room needed to unpack a verified backup before publishing it, and can keep its temporary archive on a separate private drive.
 - Household protection keeps the last verified receipt available when Photos is off or paused, and waits to offer another combined backup until Photos is available.
 - The recovery guide explains that an older receipt verifies only its saved
   backup, even when the backup service lists newer copies.
