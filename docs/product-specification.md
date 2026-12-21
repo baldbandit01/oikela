@@ -1296,6 +1296,8 @@ The goal is integration, not unnecessary homogenization.
 
 The approved external contract boundaries apply while the concrete schema remains open. See [Appendix I](#appendix-i--individual-ownership-and-contracts).
 
+The current [F-APPS register](requirements.md#proposed-acceptance-examples-for-f-apps) links proposed tests for [native capability reuse](decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](decisions/adr-application-catalog.md). These proposals address operational reuse and integration packaging separately. The original discovery wording follows.
+
 The project will eventually require an integration contract capable of accommodating applications with substantially different architectures.
 
 Draft 0.1.0 deliberately does not prescribe its final implementation.

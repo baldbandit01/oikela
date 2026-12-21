@@ -44,6 +44,13 @@ claim of completion.
 | F-ADMIN | Discovery §§14,19,34–36; documented user need | Understand environment readiness, health, pending work, protection, services, users and actionable failures; technical mode exposes reviewed details. No general-purpose hypervisor console implied. Prove identity linking to the existing administrator, independent recovery during an issuer outage, household-only denial, and audit attribution. Site setup uses discovered options and explains the infrastructure prerequisites in operator language. |
 | F-UX | Discovery §§3–6,17,31–37 and [brand](../brand/README.md); documented requirement | Coherent navigation, plain language, accessible responsive experience, truthful risk/limitations; evaluate nontechnical users, attention burden, recovery, portability and exit. Environment branding where practical. |
 
+## Proposed acceptance examples for F-APPS
+
+Pending separate owner decisions on [native capability reuse](decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](decisions/adr-application-catalog.md). These examples describe proposed tests only.
+
+- **#198 / protection.** With an application writing data, demonstrate a recoverable match between its native export and persistent files. Reject stale or incomplete material. A slow destination must not extend an application pause. Keep the last verified point and restore legacy backups.
+- **#199 / integration.** Install a reviewed provider and a different synthetic integration through one unchanged core build. Verify placement, permissions, retry, protection, restore, export and removal. A missing capability must produce a clear explanation and leave existing services usable.
+
 ## Non-functional and trust requirements
 
 | Label | Source | Acceptance intent |

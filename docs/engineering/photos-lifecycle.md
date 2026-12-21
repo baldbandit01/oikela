@@ -53,6 +53,12 @@ database row or provider URL as a binding to review on replacement.
 | Legacy combined archive | Preserve the existing legacy verification path. Missing modern markers cannot establish the newer profile. Require an explicit compatibility review before activation. |
 | Unknown profile or mismatched operation | Refuse activation. Preserve the source, earlier receipt and any independent history. |
 
+## Current code and proposed boundary
+
+At [31bbc82](https://github.com/baldbandit01/oikela/tree/31bbc82a855f8de7ab1c9092922539f742703134), [identity registration](../../internal/household/registry.go) stores Photos-specific client fields. [Setup](../../internal/resident/home_prepare.go) binds the Photos version. [Capture](../../internal/resident/home_capture.sh) stops the application server while PostgreSQL remains available. [Verification](../../internal/resident/home_backup.go) expects a custom database archive. These are implementation choices, not requirements for other providers.
+
+Review [native capability reuse](../decisions/adr-native-capabilities.md) and [the catalog and lifecycle contract](../decisions/adr-application-catalog.md) separately. Compare a completed native export with the existing path under concurrent changes. Verify matching media and usable restore. Retain coverage for the previous format. No native capture result or general integration API is claimed here.
+
 ## Operations still requiring evidence
 
 - **Upgrade and rollback (#53).** Inventory image digests, database major

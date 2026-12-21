@@ -81,6 +81,15 @@ exit. Git-backed history, a universal adapter schema, permanent agent, Restic
 and alternative providers are *not rejected* — they are candidates or open.
 See [roadmap](../roadmap.md#explicitly-later--candidate-work).
 
+## Proposed application decisions
+
+Review independently under Class C. Both remain open. They address Q6 and leave current approvals in force.
+
+| Record | Owner question | Evidence |
+|---|---|---|
+| [Native application capabilities](adr-native-capabilities.md) · [#198](https://github.com/baldbandit01/oikela/issues/198) | Should an integration demonstrate a gap before replacing upstream behavior? | #66, #91, #96, #195 |
+| [Catalog and lifecycle API](adr-application-catalog.md) · [#199](https://github.com/baldbandit01/oikela/issues/199) | Should adding a supported integration leave the core binary unchanged? | #42, #43, #194, #196 |
+
 ## Architectural questions for owner review
 
 The [Lake Test](adr-lake-test.md) is binding across enrollment, management and
