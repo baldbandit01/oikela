@@ -79,6 +79,8 @@ def records_from_bytes(raw, api):
         rows.append(record)
     if rows != sorted(rows, key=canonical) or len({canonical(row) for row in rows}) != len(rows):
         raise ValueError("public evidence order or identity conflict")
+    if raw != "".join(canonical(row) + "\n" for row in rows).encode("utf-8"):
+        raise ValueError("noncanonical public evidence line framing")
     return rows
 
 
@@ -201,7 +203,7 @@ def main():
         if path.stat().st_size > LIMIT:
             raise ValueError("saved public evidence exceeds reviewed size")
         head, count, digest = replay(api, path.read_bytes())
-        print(f"Saved public evidence matches ref {head}: {count} sanitized records, SHA-256 {digest} (read-only)")
+        print(f"Saved public evidence matches ref {head}: {count} sanitized records, canonical JSONL SHA-256 {digest} (read-only)")
         return
     if args.output:
         parser.error("append does not accept an output")
