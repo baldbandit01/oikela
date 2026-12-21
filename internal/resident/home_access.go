@@ -160,6 +160,9 @@ func (p *providerControl) installPhotosAccess(ctx context.Context, job providerJ
 	if err := runPhotosConnect(ctx, args, job.Review.Plan.OperationID, script); err != nil {
 		return photosGuestError(err, "Photos did not confirm its protected sign-in configuration")
 	}
+	if p.syntheticPhotosTLS != nil {
+		return p.syntheticPhotosTLS(ctx)
+	}
 	return verifyHouseholdPhotosTLS(ctx, cert, identity.Address)
 }
 

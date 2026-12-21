@@ -201,6 +201,9 @@ type providerControl struct {
 	syntheticHomeRun struct {
 		prepare, access, photos func(context.Context) error
 	}
+	// Synthetic tests replace only the external HTTPS readiness probe after
+	// the production guest connection has run.
+	syntheticPhotosTLS func(context.Context) error
 }
 
 func readPrivateJSON(dir, filename string, dst any) error {

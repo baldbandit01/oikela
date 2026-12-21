@@ -103,7 +103,7 @@ the stale issue is cleared and the ready core remains intact. They do not
 complete an external identity round trip or a live Photos installation.
 The route branch carries a distinct stderr marker as well as an exit code;
 the controller scans complete lines without retaining guest output.
-an unrelated guest failure with the same code keeps generic guidance. Other
+An unrelated guest failure with the same code keeps generic guidance. Other
 guest failures retain their existing generic handling. This does not cover
 every possible late read error after a
 `grep -q` match or prove a live household Resume. The

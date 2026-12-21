@@ -139,6 +139,45 @@ func TestPhotosConnectCarriesOnlyMarkedRouteFailure(t *testing.T) {
 	}
 }
 
+// The SSH stand-in changes only the guest result. The controller still builds
+// and sends the production Photos preparation and access commands.
+func syntheticPhotosSSH(t *testing.T) (string, string) {
+	t.Helper()
+	dir := t.TempDir()
+	fault, trace := filepath.Join(dir, "fault"), filepath.Join(dir, "trace")
+	t.Setenv("OIKELA_TEST_PHOTOS_FAULT", fault)
+	t.Setenv("OIKELA_TEST_PHOTOS_TRACE", trace)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	script := `#!/bin/sh
+case "$*" in
+  *cloud-init*) printf '{"status":"done","errors":[]}\n'; exit 0 ;;
+  *"sudo -n bash -c"*) kind=connect ;;
+  *) kind=prepare ;;
+esac
+printf '%s\n' "$kind" >> "$OIKELA_TEST_PHOTOS_TRACE"
+cat >/dev/null
+if [ -f "$OIKELA_TEST_PHOTOS_FAULT" ]; then
+  if [ "$(cat "$OIKELA_TEST_PHOTOS_FAULT")" = route ]; then
+    printf 'OIKELA_PHOTOS_ROUTE_READ_ERROR\n' >&2
+  fi
+  exit 77
+fi
+exit 0
+`
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return fault, trace
+}
+
+func assertPhotosGuestTrace(t *testing.T, trace, kind string, count int) {
+	t.Helper()
+	data, err := os.ReadFile(trace)
+	if err != nil || strings.Count(string(data), kind+"\n") != count {
+		t.Fatalf("production %s guest call count differs from %d: %v; trace %q", kind, count, err, data)
+	}
+}
+
 func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 	for _, phase := range []struct {
 		name, action, waiting string
@@ -150,8 +189,9 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 			p, access := syntheticHome(t, false)
 			target := proxmox.EnrollmentTarget{DiskStorage: "fixture-storage"}
 			p.credentials = &providerCredentials{Target: target}
-			p.state.SiteReadiness = &siteReadiness{Target: target, Ready: true}
-			p.state.Job = &providerJob{Status: "ready"}
+			p.state.SiteReadiness = &siteReadiness{Target: target, Ready: true, Address: "192.0.2.20/24", Input: readinessInput{Gateway: "192.0.2.1"}}
+			p.state.Job = &providerJob{Status: "ready", HostKey: "ssh-ed25519 fixture", Review: proxmox.WorkloadReview{Plan: proxmox.WorkloadPlan{OperationID: strings.Repeat("a", 24), Address: "192.0.2.20/24", Operator: "fixture", Name: "fixture", Gateway: "192.0.2.1"}}}
+			p.credentials.GuestKey = []byte("synthetic-guest-key")
 			p.state.Home = &homeIntent{Name: "Fixture home", Owner: "owner", Domain: "example.test", Access: "private", PrimaryStorage: target.DiskStorage}
 			p.state.HomeDNS = &homeDNSOperation{Domain: "example.test", Phase: "verified", VerifiedAt: time.Now().UTC()}
 			p.state.HomeBackup.ID = "fixture-backup"
@@ -164,7 +204,7 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 			if phase.action == "connect-photos" {
 				op.Phase = "photos-access"
 				link := identityLink{Issuer: "https://auth.example.test", ClientID: "fixture-client", Subject: "fixture-owner"}
-				identity := householdIdentity{Domain: "example.test", Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID}}
+				identity := householdIdentity{Domain: "example.test", Address: "192.0.2.20", Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID, PhotosID: "fixture-photos", PhotosSecret: "fixture-photos-secret"}}
 				for _, dir := range []string{p.dir, access.controller.dir} {
 					for name, value := range map[string]any{householdIdentityFile: identity, oidcSettingsFile: link} {
 						data, err := json.Marshal(value)
@@ -173,26 +213,35 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 						}
 					}
 				}
+				cert, err := json.Marshal(household.Certificate{Domain: "example.test"})
+				if err != nil || atomicWrite(filepath.Join(p.dir, householdCertificateFile), cert) != nil {
+					t.Fatal("could not prepare synthetic household certificate")
+				}
 			}
 			p.state.HomePreparation = op
-			fault := filepath.Join(t.TempDir(), "route-read-fault")
-			if err := os.WriteFile(fault, []byte("synthetic"), 0600); err != nil {
+			fault, trace := syntheticPhotosSSH(t)
+			if err := os.WriteFile(fault, []byte("route"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			guestCalls := 0
-			guest := func(context.Context) error {
-				guestCalls++
-				if _, err := os.Stat(fault); err == nil {
-					failed := exec.Command("sh", "-c", "exit 77").Run()
-					return photosRouteResult(failed, true)
-				}
-				return nil
-			}
 			setGuest := func(p *providerControl) {
+				p.credentials.GuestKey = []byte("synthetic-guest-key")
+				p.syntheticPhotosTLS = func(context.Context) error { return nil }
 				if phase.action == "retry" {
-					p.syntheticHomeRun.prepare = guest
+					p.syntheticHomeRun.prepare = func(ctx context.Context) error {
+						return p.preparePhotos(ctx, p.state.Job.Review.Plan, p.state.Job.HostKey)
+					}
 				} else {
-					p.syntheticHomeRun.access = guest
+					p.syntheticHomeRun.access = func(ctx context.Context) error {
+						var identity householdIdentity
+						var cert household.Certificate
+						if err := readPrivateJSON(p.dir, householdIdentityFile, &identity); err != nil {
+							return err
+						}
+						if err := readPrivateJSON(p.dir, householdCertificateFile, &cert); err != nil {
+							return err
+						}
+						return p.installPhotosAccess(ctx, *p.state.Job, p.state.HomePreparation.Plan.Home, identity, cert, false)
+					}
 				}
 			}
 			form := url.Values{"action": {phase.action}, "csrf": {"fixture-csrf"}, "digest": {plan.digest()}}
@@ -209,7 +258,8 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 			}
 			setGuest(p)
 			submit(p)
-			if guestCalls != 1 || p.state.HomePreparation.Issue != "photos-routes" || p.state.HomePreparation.Status != "interrupted" {
+			assertPhotosGuestTrace(t, trace, map[bool]string{true: "prepare", false: "connect"}[phase.action == "retry"], 1)
+			if p.state.HomePreparation.Issue != "photos-routes" || p.state.HomePreparation.Status != "interrupted" {
 				t.Fatal("the first controller retry did not reach the failing guest")
 			}
 			p = restartHome(t, p)
@@ -219,12 +269,30 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 			if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Your existing Photos data was kept") {
 				t.Fatal("saved route guidance was not visible after reopening", page.Code)
 			}
+			if err := os.WriteFile(fault, []byte("other"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			setGuest(p)
+			submit(p)
+			assertPhotosGuestTrace(t, trace, map[bool]string{true: "prepare", false: "connect"}[phase.action == "retry"], 2)
+			if p.state.HomePreparation.Issue != "" || p.state.HomePreparation.Status != "interrupted" ||
+				p.state.HomeBackup.ID != "fixture-backup" {
+				t.Fatal("unrelated retry interruption kept stale route guidance or changed backup")
+			}
+			p = restartHome(t, p)
+			p.credentials = &providerCredentials{Target: target}
+			page = httptest.NewRecorder()
+			p.serveHomePrepare(page, httptest.NewRequest(http.MethodGet, "http://localhost/setup/prepare", nil), "localhost", "fixture-csrf", access)
+			if strings.Contains(page.Body.String(), "Your existing Photos data was kept") || page.Code != http.StatusOK {
+				t.Fatal("unrelated interruption showed stale route advice")
+			}
 			if err := os.Remove(fault); err != nil {
 				t.Fatal(err)
 			}
 			setGuest(p)
 			submit(p)
-			if guestCalls != 2 || p.state.HomePreparation.Issue != "" || p.state.HomePreparation.Status != "waiting" ||
+			assertPhotosGuestTrace(t, trace, map[bool]string{true: "prepare", false: "connect"}[phase.action == "retry"], 3)
+			if p.state.HomePreparation.Issue != "" || p.state.HomePreparation.Status != "waiting" ||
 				p.state.HomePreparation.Phase != phase.waiting || p.state.HomeBackup.ID != "fixture-backup" {
 				t.Fatal("successful controller retry did not reach the next saved stage")
 			}
@@ -242,15 +310,15 @@ func TestPhotosRouteFailurePersistsAndSetupRetryClearsIt(t *testing.T) {
 
 func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 	p, access := syntheticHome(t, false)
-	p.state.HomePreparation.Plan.Home = homeIntent{Name: "Fixture home", Domain: "example.test"}
-	p.state.Job = &providerJob{Status: "ready"}
-	p.credentials = &providerCredentials{}
+	p.state.HomePreparation.Plan.Home = homeIntent{Name: "Fixture home", Owner: "owner", Domain: "example.test"}
+	p.state.Job = &providerJob{Status: "ready", HostKey: "ssh-ed25519 fixture", Review: proxmox.WorkloadReview{Plan: proxmox.WorkloadPlan{OperationID: strings.Repeat("a", 24), Address: "192.0.2.20/24", Operator: "fixture", Name: "fixture", Gateway: "192.0.2.1"}}}
+	p.credentials = &providerCredentials{GuestKey: []byte("synthetic-guest-key")}
 	review := photosReview(p.state.HomePreparation)
 	if review == "" {
 		t.Fatal("core fixture is not complete")
 	}
 	link := identityLink{Issuer: "https://auth.example.test", ClientID: "fixture-client", Subject: "fixture-owner"}
-	identity := householdIdentity{Domain: "example.test", ProvisioningRetired: true, Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID}}
+	identity := householdIdentity{Domain: "example.test", Address: "192.0.2.20", ProvisioningRetired: true, Clients: household.Clients{Owner: link.Subject, ControllerID: link.ClientID, PhotosID: "fixture-photos", PhotosSecret: "fixture-photos-secret"}}
 	for _, dir := range []string{p.dir, access.controller.dir} {
 		for name, value := range map[string]any{householdIdentityFile: identity, oidcSettingsFile: link} {
 			data, err := json.Marshal(value)
@@ -259,28 +327,42 @@ func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 			}
 		}
 	}
+	cert, err := json.Marshal(household.Certificate{Domain: "example.test"})
+	if err != nil || atomicWrite(filepath.Join(p.dir, householdCertificateFile), cert) != nil {
+		t.Fatal("could not prepare synthetic household certificate")
+	}
 	op := &homePhotosOperation{Review: review, Status: "interrupted", Phase: "install"}
 	p.state.HomePhotos = op
 	coreReceipt := p.state.HomePreparation.Receipt
-	fault := filepath.Join(t.TempDir(), "route-read-fault")
-	if err := os.WriteFile(fault, []byte("synthetic"), 0600); err != nil {
+	fault, trace := syntheticPhotosSSH(t)
+	if err := os.WriteFile(fault, []byte("route"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	guestCalls := 0
-	guest := func(context.Context) error {
-		guestCalls++
-		if _, err := os.Stat(fault); err == nil {
-			failed := exec.Command("sh", "-c", "exit 77").Run()
-			return photosRouteResult(failed, true)
+	setGuest := func(p *providerControl) {
+		p.credentials.GuestKey = []byte("synthetic-guest-key")
+		p.syntheticPhotosTLS = func(context.Context) error { return nil }
+		p.syntheticHomeRun.photos = func(ctx context.Context) error {
+			var identity householdIdentity
+			var cert household.Certificate
+			if err := readPrivateJSON(p.dir, householdIdentityFile, &identity); err != nil {
+				return err
+			}
+			if err := readPrivateJSON(p.dir, householdCertificateFile, &cert); err != nil {
+				return err
+			}
+			if err := p.preparePhotos(ctx, p.state.Job.Review.Plan, p.state.Job.HostKey); err != nil {
+				return err
+			}
+			return p.installPhotosAccess(ctx, *p.state.Job, p.state.HomePreparation.Plan.Home, identity, cert, false)
 		}
-		return nil
 	}
-	p.syntheticHomeRun.photos = guest
+	setGuest(p)
 	if err := p.startHouseholdPhotos(review, "synthetic-owner-token", link); err != nil {
 		t.Fatal("owner-authorized Photos attempt did not start", err)
 	}
 	p.jobs.Wait()
-	if guestCalls != 1 || p.state.HomePhotos.Status != "interrupted" || p.state.HomePhotos.Detail != errPhotosRoutesUnreadable.Error() {
+	assertPhotosGuestTrace(t, trace, "prepare", 1)
+	if p.state.HomePhotos.Status != "interrupted" || p.state.HomePhotos.Detail != errPhotosRoutesUnreadable.Error() {
 		t.Fatal("the first optional Photos attempt did not reach the failing guest")
 	}
 	p = restartHome(t, p)
@@ -305,23 +387,49 @@ func TestOptionalPhotosRouteFailureKeepsCoreOnResume(t *testing.T) {
 		})}, nil
 	}
 	form := url.Values{"action": {"install"}, "csrf": {"fixture-csrf"}, "review": {review}}
-	request := httptest.NewRequest(http.MethodPost, "http://localhost/home/photos", strings.NewReader(form.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Origin", "http://localhost")
-	post := httptest.NewRecorder()
-	p.serveHouseholdPhotos(post, request, "localhost", "fixture-csrf", "OIDC", access)
-	if post.Code != http.StatusSeeOther || !strings.HasPrefix(post.Header().Get("Location"), "https://auth.example.test/authorize") {
-		t.Fatal("Resume Photos setup did not enter the owner authorization flow", post.Code, post.Body.String())
+	authorize := func(p *providerControl) {
+		request := httptest.NewRequest(http.MethodPost, "http://localhost/home/photos", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", "http://localhost")
+		post := httptest.NewRecorder()
+		p.serveHouseholdPhotos(post, request, "localhost", "fixture-csrf", "OIDC", access)
+		if post.Code != http.StatusSeeOther || !strings.HasPrefix(post.Header().Get("Location"), "https://auth.example.test/authorize") {
+			t.Fatal("Resume Photos setup did not enter owner authorization", post.Code, post.Body.String())
+		}
 	}
-	if err := os.Remove(fault); err != nil {
+	if err := os.WriteFile(fault, []byte("other"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	p.syntheticHomeRun.photos = guest
+	setGuest(p)
+	authorize(p)
 	if err := p.startHouseholdPhotos(review, "synthetic-owner-token", link); err != nil {
 		t.Fatal("owner-authorized Resume did not start", err)
 	}
 	p.jobs.Wait()
-	if guestCalls != 2 || !p.state.HomePreparation.complete() || p.state.HomePreparation.Receipt != coreReceipt ||
+	assertPhotosGuestTrace(t, trace, "prepare", 2)
+	if !p.state.HomePreparation.complete() || p.state.HomePreparation.Receipt != coreReceipt ||
+		p.state.HomePhotos.Status != "interrupted" || p.state.HomePhotos.Detail == errPhotosRoutesUnreadable.Error() {
+		t.Fatal("unrelated Photos interruption kept stale route advice or changed core")
+	}
+	p = restartHome(t, p)
+	p.credentials = &providerCredentials{}
+	page = httptest.NewRecorder()
+	p.serveHouseholdPhotos(page, httptest.NewRequest(http.MethodGet, "http://localhost/home/photos", nil), "localhost", "fixture-csrf", "OIDC", access)
+	if page.Code != http.StatusOK || strings.Contains(page.Body.String(), "Your existing Photos data was kept") {
+		t.Fatal("unrelated Photos interruption showed stale route advice")
+	}
+	if err := os.Remove(fault); err != nil {
+		t.Fatal(err)
+	}
+	setGuest(p)
+	authorize(p)
+	if err := p.startHouseholdPhotos(review, "synthetic-owner-token", link); err != nil {
+		t.Fatal("owner-authorized Resume did not start", err)
+	}
+	p.jobs.Wait()
+	assertPhotosGuestTrace(t, trace, "prepare", 3)
+	assertPhotosGuestTrace(t, trace, "connect", 1)
+	if !p.state.HomePreparation.complete() || p.state.HomePreparation.Receipt != coreReceipt ||
 		p.state.HomePhotos.Status != "waiting" || p.state.HomePhotos.Phase != "owner" ||
 		p.state.HomePhotos.Detail == errPhotosRoutesUnreadable.Error() {
 		t.Fatal("optional retry did not reach its owner stage or changed the ready core")
