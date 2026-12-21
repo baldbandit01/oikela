@@ -2,10 +2,11 @@ import copy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from engineering.capture import collect
-from engineering.evidence import Ledger, event
-from engineering.public_evidence import REPOSITORY, REPOSITORY_ID, project, validate_record
+from engineering.evidence import Ledger, canonical, event
+from engineering.public_evidence import REPOSITORY, REPOSITORY_ID, main, project, validate_record
 
 NOW = "2026-12-20T10:00:00Z"
 SHA = "a" * 40
@@ -115,6 +116,20 @@ class PublicEvidenceTests(unittest.TestCase):
             candidate["observed_at"] = invalid
             with self.assertRaises(ValueError):
                 project([candidate], PublicAPI())
+
+    def test_mixed_cli_batch_leaves_no_export(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source_file = Path(temp) / "private.jsonl"
+            output_file = Path(temp) / "public.jsonl"
+            bad = source()
+            bad["event_type"] = "typo"
+            source_file.write_text(canonical(source()) + "\n" + canonical(bad) + "\n")
+            args = ["public_evidence", "--repository", REPOSITORY,
+                    "--input", str(source_file), "--output", str(output_file)]
+            with patch("sys.argv", args), patch("engineering.public_evidence.GitHub", return_value=PublicAPI()):
+                with self.assertRaises(ValueError):
+                    main()
+            self.assertFalse(output_file.exists())
 
     def test_capture_checkpoint_projects_without_private_snapshot(self):
         checkpoint = source("inventory")
