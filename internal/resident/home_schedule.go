@@ -70,16 +70,17 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 	if protection == nil {
 		protection = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
 		p.state.HomeProtection = protection
-		if err := p.save(); err != nil {
+		if err := p.saveBackupProgress(*protection); err != nil {
 			return err
 		}
 	}
 	if !requested && now.Before(protection.NextAt) && (protection.Status != "verified" || protection.Window.known(protection.VerifiedAt)) {
 		return nil
 	}
+	previous := *protection
 	blocked := func(reason string) error {
 		protection.Status, protection.Detail, protection.NextAt = "interrupted", reason, now.Add(householdBackupRetry)
-		if err := p.save(); err != nil {
+		if err := p.saveBackupProgress(previous); err != nil {
 			return err
 		}
 		return errors.New(reason)
@@ -103,7 +104,7 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 		return blocked("the independent recovery record was unavailable")
 	}
 	protection.Status, protection.Detail = "running", "Capturing and verifying the household backup."
-	if err := p.save(); err != nil {
+	if err := p.saveBackupProgress(previous); err != nil {
 		return err
 	}
 	p.running = true
@@ -168,20 +169,28 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		}
 		protection.Control = control
 	}
-	if protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
+	if !view.SaveFailed && protection.IncludesPhotos && protection.Status == "interrupted" && protection.Control.Status != "stopped" {
 		protection.ServiceDetail = p.photoAccess(r.Context(), op.Plan.Home.Domain, verifyHouseholdPhotosTLS)
 	}
 	header := homeHeader{Name: op.Plan.Home.Name, Status: "ready"}
+	if view.SaveFailed {
+		message = "Oikela couldn’t save progress. Keep the previous receipt. Check controller storage and restart the controller before trying again."
+	}
 	if message != "" || protection.Status == "interrupted" || protection.Due() {
 		header.Status = "attention"
 	} else if protection.Status != "verified" {
 		header.Status = "checking"
 	}
 	model := struct {
+		SaveFailed                  bool
 		Header                      homeHeader
 		Protection                  *householdProtection
 		CSRF, Error, Verified, Next string
-	}{header, protection, csrf, message, protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"), protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC")}
+	}{
+		SaveFailed: view.SaveFailed, Header: header, Protection: protection, CSRF: csrf, Error: message,
+		Verified: protection.VerifiedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+		Next:     protection.NextAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if message != "" {
 		w.WriteHeader(http.StatusServiceUnavailable)

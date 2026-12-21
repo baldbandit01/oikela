@@ -369,6 +369,10 @@ func TestRestoredMemberAccess(t *testing.T) {
 	}
 	denied(app)
 	db("psql", "-v", "ON_ERROR_STOP=1", "-d", "photos", "-c", "UPDATE photos SET shared=false")
+	removedAt := time.Now().UTC()
+	if resident.state.HomeProtection.Window.Start.After(removedAt) {
+		t.Fatal("prior receipt cannot cover removal")
+	}
 	// A directory at the right path is insufficient. Substitute different
 	// bytes and prove service and capture both refuse this catalog mismatch.
 	away := library + "-away"
@@ -397,6 +401,11 @@ func TestRestoredMemberAccess(t *testing.T) {
 	}
 	denied(app)
 	point := db.capture(t, resident, access, first, library, true)
+	resident = restartHome(t, resident)
+	h := resident.state.HomeProtection
+	if h.Status != "verified" || !h.Window.known(h.VerifiedAt) || !h.Window.Start.After(removedAt) || point == old || downloadPoint(t, resident, access, h) != point {
+		t.Fatal("replacement requires a persisted, independently downloaded post-removal receipt")
+	}
 	resident.cancel()
 	if err := access.controller.Close(); err != nil {
 		t.Fatal(err)

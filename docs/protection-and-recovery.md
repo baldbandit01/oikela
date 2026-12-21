@@ -46,6 +46,17 @@ copy is still available before making changes to the destination.
 Select **Download recovery receipt** after a verified backup and save it
 off the controller. Refresh it after later verified backups. The receipt
 identifies the snapshot, its archive checksum, and the verification time.
+When available, the capture interval tells you when Oikela collected the
+data. To check that a backup can include an access change, look for a
+capture that **started after** the change. A later verification time alone
+cannot establish that. If the interval is unknown or overlaps the change,
+make a fresh backup and check the new receipt before relying on it.
+Confirm access again after recovery.
+
+If the controller cannot save progress, keep the previous receipt. Check
+controller storage, restart the controller and compare the downloaded
+receipt with the saved copy before using a recovery point.
+
 Keep the backup connection and delegated credential, and the owner recovery
 password, in independently accessible protected storage. The receipt alone
 does not grant access to the backup repository.

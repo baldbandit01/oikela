@@ -5,6 +5,7 @@
 ### For households
 
 - Before preparing a virtual machine, setup shows the selected computer and asks you to review again if it changes.
+- If saving backup progress fails, Oikela keeps the previous recovery receipt selected and asks you to check controller storage before trying again.
 - When saving a Proxmox connection, setup keeps only valid public certificates from a supplied certificate file. It refuses a file with no usable certificate.
 - If publisher image lists conflict or repeat a candidate, setup stops before choosing an image. After you review a valid image, a retry keeps that choice.
 - A backup marked core-only now rejects files reserved for Photos during capture and before recovery publication, so it cannot silently include Photos settings.
