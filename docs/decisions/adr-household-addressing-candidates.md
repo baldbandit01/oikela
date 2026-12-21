@@ -6,6 +6,13 @@ selection or qualification claim. 2026-12-09. Implements the accepted
 R-DNS-001, R-REMOTE-001 and F-SETUP-ACCESS. The current lab private CA and
 delegated DNS remain a regression/advanced profile.
 
+## Accepted constraint · December 20, 2026
+
+Under the [owner sign-in decision](adr-provider-hosted-owner-sign-in.md), every candidate
+must demonstrate browser trust for management and household sign-in before
+first credential creation. Test both destinations again after installer loss.
+The choice of addressing strategy remains open.
+
 ## Separation of concerns
 
 Keep a stable canonical household namespace separate from the home display

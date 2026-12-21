@@ -19,6 +19,10 @@ revocation and the succession procedure require design and qualification.
 Linking must verify control of both identities and avoid automatic association
 based on matching email addresses.
 
+The [owner sign-in decision](adr-provider-hosted-owner-sign-in.md) applies from the
+first SSO credential. Keep the separate local recovery credential usable
+when the household provider is unavailable.
+
 For M3, demonstrate linked SSO access in normal operation, local recovery
 access with the identity provider unavailable, denial for a household-only
 account, and attribution of both sign-in methods. Verify that recovery access
