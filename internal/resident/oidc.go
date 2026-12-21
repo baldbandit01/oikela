@@ -16,6 +16,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+	"oikela/internal/household"
 )
 
 const oidcSettingsFile = "administrator-oidc.json"
@@ -53,11 +54,15 @@ type identityAccess struct {
 	flows      map[string]identityFlow
 	sessions   map[string]loginSession
 	client     *http.Client
+	// The default enforces the recorded CA and household address. Tests may
+	// supply an equally verified loopback transport on an ephemeral port.
+	managedClientFactory func(household.Certificate, string) (*http.Client, error)
 }
 
 func newIdentityAccess(c *Controller) *identityAccess {
 	return &identityAccess{controller: c, flows: map[string]identityFlow{}, sessions: map[string]loginSession{},
-		client: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+		client:               &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		managedClientFactory: household.IdentityClient}
 }
 
 func (a *identityAccess) record() (identityLink, error) {

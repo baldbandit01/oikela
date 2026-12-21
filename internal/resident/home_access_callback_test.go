@@ -1,12 +1,14 @@
 package resident
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -27,10 +29,7 @@ import (
 // The synthetic issuer is available only on loopback for the duration of this
 // test; the controller still validates its recorded CA and owner subject.
 func TestCompletedHomeAccessReturnsAfterFailedOIDCCallback(t *testing.T) {
-	listener, err := net.Listen("tcp4", "127.0.0.1:443")
-	if err != nil {
-		t.Fatalf("reserve synthetic household issuer: %v", err)
-	}
+	listener := loopbackTestListener(t)
 	defer listener.Close()
 	const domain, issuer, host = "example.test", "https://auth.example.test", "127.0.0.1:18794"
 	cert, err := household.NewCertificate(domain, time.Now())
@@ -98,11 +97,18 @@ func TestCompletedHomeAccessReturnsAfterFailedOIDCCallback(t *testing.T) {
 		})}}
 	issuerServer.StartTLS()
 	defer issuerServer.Close()
-	client, err := household.IdentityClient(cert, "127.0.0.1")
+	roots, err := cert.Trust(domain)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, ServerName: "auth." + domain, MinVersion: tls.VersionTLS12},
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				if address != "auth."+domain+":443" {
+					return nil, fmt.Errorf("unexpected issuer address")
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, listener.Addr().String())
+			}}}
 
 	dir := filepath.Join(t.TempDir(), "controller")
 	controller := openFixture(t, dir)
@@ -125,6 +131,12 @@ func TestCompletedHomeAccessReturnsAfterFailedOIDCCallback(t *testing.T) {
 	op := &homePreparation{Plan: homePreparationPlan{Home: homeIntent{Name: "Fixture home", Domain: domain}, CoreOnly: true}, Status: "complete", Phase: "complete", BackupVerifiedAt: now, AccessVerifiedAt: now, RecoveryVerifiedAt: now, SetupRetiredAt: now, Receipt: backup.Receipt{SnapshotID: "snapshot", SHA256: strings.Repeat("a", 64)}}
 	provider := &providerControl{dir: dir, state: providerState{HomePreparation: op}}
 	access := newIdentityAccess(controller)
+	access.managedClientFactory = func(gotCert household.Certificate, address string) (*http.Client, error) {
+		if gotCert.Domain != domain || gotCert.CA != cert.CA || address != "127.0.0.1" {
+			return nil, fmt.Errorf("unexpected recorded household trust")
+		}
+		return client, nil
+	}
 	handler := handlerWithIdentity(controller, provider, access, host, "", "fixture-csrf", "", nil)
 	visit := func(path string, cookies ...*http.Cookie) *http.Response {
 		t.Helper()
