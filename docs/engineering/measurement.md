@@ -37,8 +37,10 @@ row is the recognized private open-work snapshot. Timestamps are bounded UTC
 with canonical whole-second or microsecond serialization. A `success` result
 describes only the observed checks in that source event, not the required set,
 first-pass CI or a complete run. The public projection grants no
-authorization, locking or execution capability. Public append, readback,
-independent restore, scheduled observation and live capture remain unqualified.
+authorization, locking or execution capability. The subsequent adapter and
+[one-record controlled append](https://github.com/baldbandit01/oikela/issues/69#issuecomment-7901935509)
+qualified a narrow public write/readback and local independent restore.
+Off-workspace retention, scheduled observation and live capture remain open.
 
 ## Controlled public store adapter (implementation only)
 
@@ -61,8 +63,35 @@ separate controlled operation after exact-head review and qualification plan;
 this implementation did not run it against GitHub. Synthetic fixtures cover
 ambiguous success, racing writers, wrong scope, preservation of historical
 blob identities and restore/readback in an independent in-memory clone. A
-genuinely separate Git backup/restore and observed scheduled capture remain
-open #69 gates before live claims.
+separate local Git backup/restore was demonstrated for the controlled append;
+durable off-workspace retention and observed scheduled capture remain open #69 gates.
+
+## Read-only weekly public fallback
+
+[`public_weekly.py`](../../engineering/public_weekly.py) reads the pinned public
+repository's current Issue and PR lists. It never reads raw historical files on
+the data ref, writes a Git ref, infers a Ready mandate, or starts work. For a
+completed UTC week, run:
+
+```sh
+python3 -m engineering.public_weekly --repository baldbandit01/oikela \
+  --start 2026-12-14T00:00:00Z --end 2026-12-21T00:00:00Z \
+  --format markdown
+```
+
+The same command supports `json`, `jsonl` and `csv`, with `--output` creating
+a new local file. It reports issue intake, each issue's *current* closure time,
+merged PRs and current open counts. The window end is exclusive. Its observed
+denominator is the number of current public items returned by paginated reads;
+those reads are not atomic and concurrent changes may be missed. Reopened and
+transient states are not reconstructed. Open counts are near observation, not a
+historical end-of-window inventory. The output marks original Ready cycles,
+unfinished age from Ready, accepted outcomes, first-pass checks, execution
+attempts and all four engineering cohorts unknown. It is a fallback scorecard,
+not verified continuous measurement. CSV carries these coverage and cohort
+markers alongside its numeric counts so a separate export does not imply more
+than the source proves. Scheduling, durable checkpoints, authenticated live
+events and independent off-workspace recovery still require separate evidence.
 
 The December 12 measurement addendum applies before the first live dispatch.
 The implementation uses Python’s standard library, JSONL and SQLite; optional
