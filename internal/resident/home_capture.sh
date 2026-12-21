@@ -122,6 +122,12 @@ trap 'exit 1' HUP INT TERM
 case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
   legacy-photos|core-with-photos-v1)
     storage=$(photo_storage)
+    # The path can change and return between the guard's checks. Keep
+    # the reviewed directory open through tar, including delayed reads.
+    exec 7<library
+    [[ -d /proc/self/fd/7 ]]
+    test "$(stat -Lc '%d:%i' /proc/self/fd/7)" = "${storage%%$'\n'*}"
+    same_storage
     export OIKELA_WORKLOAD OIKELA_CAPTURE scratch storage
     coproc GUARD { exec setsid bash -c "$(declare -f owner_stopped photo_storage same_storage automatic_restart current_server server_state same_server resume_server release_server guard_server); guard_server"; }
     guard_pid=$GUARD_PID
@@ -131,7 +137,8 @@ case "${OIKELA_ARCHIVE_PROFILE:-legacy-photos}" in
     photos exec -T database pg_dump -U postgres -d immich -Fc --no-owner --no-privileges </dev/null >"$scratch/photos.dump"
     photos exec -T database pg_restore --exit-on-error --file=/dev/null <"$scratch/photos.dump" >/dev/null
     same_storage
-    app=(-C "$scratch" photos.dump -C /opt/oikela-household compose.yaml compose.access.yaml .env .photos-admin.json photos-config.json oauth-ca.pem library)
+    app=(-C "$scratch" photos.dump -C /opt/oikela-household compose.yaml compose.access.yaml .env .photos-admin.json photos-config.json oauth-ca.pem
+         --transform='flags=rh;s|^\./|library/|;s|^\.$|library|' -C /proc/self/fd/7 .)
     if [ "$OIKELA_ARCHIVE_PROFILE" = core-with-photos-v1 ]; then
       test -e /opt/oikela-home-portal/operation
       printf '%s\n' core-with-photos-v1 >"$scratch/archive-profile"
