@@ -100,14 +100,18 @@ func TestExpiredPhotosRequestOffersFreshReadOnlyReview(t *testing.T) {
 	}
 	p.state.HomePhotos = &homePhotosOperation{Review: review, Status: "ready", Phase: "complete", Detail: "uncommitted Photos success"}
 	p.fatal = os.ErrPermission
-	for _, method := range []string{http.MethodGet, http.MethodPost} {
-		response := send(method, "protect", csrf, review, "OIDC", "http://"+host)
-		body := response.Body.String()
-		if response.Code != http.StatusServiceUnavailable || !strings.Contains(body, "couldn’t save Photos progress") ||
-			!strings.Contains(body, "Check again") || strings.Contains(body, "uncommitted Photos success") ||
-			strings.Contains(body, "Open Photos") || strings.Contains(body, `name="action"`) ||
-			strings.Contains(body, `http-equiv="refresh"`) {
-			t.Fatalf("unsafe Photos save failure response: HTTP %d", response.Code)
+	for _, session := range []string{"OIDC", "local"} {
+		for _, method := range []string{http.MethodGet, http.MethodPost} {
+			response := send(method, "protect", csrf, review, session, "http://"+host)
+			body := response.Body.String()
+			if response.Code != http.StatusServiceUnavailable || !strings.Contains(body, "couldn’t save Photos progress") ||
+				strings.Contains(body, "uncommitted Photos success") || strings.Contains(body, "Open Photos") ||
+				strings.Contains(body, `name="action"`) || strings.Contains(body, `http-equiv="refresh"`) {
+				t.Fatalf("unsafe Photos save failure response: HTTP %d", response.Code)
+			}
+			if session == "OIDC" && !strings.Contains(body, "Check again") || session == "local" && !strings.Contains(body, "Sign in as owner") {
+				t.Fatal("save failure lost the correct next step")
+			}
 		}
 	}
 	p.fatal = nil
@@ -119,6 +123,19 @@ func TestExpiredPhotosRequestOffersFreshReadOnlyReview(t *testing.T) {
 	// Rejected forms must still give a next step without household details.
 	const origin = "http://" + host
 	handler := handlerWithIdentity(controller, p, access, host, "", csrf, "", nil)
+	access.sessions["local-recovery"] = loginSession{method: "local recovery", expires: time.Now().Add(time.Hour), lastActivity: time.Now()}
+	p.state.HomePhotos = &homePhotosOperation{Review: review, Status: "running", Phase: "backup", Detail: "stale running progress"}
+	p.fatal = os.ErrPermission
+	localRequest := httptest.NewRequest(http.MethodGet, origin+"/home/photos", nil)
+	localRequest.AddCookie(&http.Cookie{Name: "oikela_session", Value: "local-recovery"})
+	localResponse := httptest.NewRecorder()
+	handler.ServeHTTP(localResponse, localRequest)
+	if localResponse.Code != http.StatusServiceUnavailable || !strings.Contains(localResponse.Body.String(), "couldn’t save Photos progress") ||
+		!strings.Contains(localResponse.Body.String(), "Sign in as owner") || strings.Contains(localResponse.Body.String(), "stale running progress") ||
+		strings.Contains(localResponse.Body.String(), `name="action"`) || strings.Contains(localResponse.Body.String(), `http-equiv="refresh"`) {
+		t.Fatalf("routed local recovery saw stale Photos work: HTTP %d", localResponse.Code)
+	}
+	p.fatal = nil
 	login := func() *http.Cookie {
 		t.Helper()
 		w := httptest.NewRecorder()

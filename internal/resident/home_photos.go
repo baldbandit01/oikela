@@ -49,6 +49,11 @@ func (p *providerControl) recordPhotos(next homePhotosOperation, protection *hou
 	return nil
 }
 
+func photosBackupsInclude(op *homePhotosOperation, protection *householdProtection) bool {
+	return op != nil && (op.Status == "ready" || op.Phase == "publish" &&
+		protection != nil && protection.Receipt.SnapshotID != "" && op.Receipt.SnapshotID != "")
+}
+
 func (p *providerControl) startHouseholdPhotos(review, token string, link identityLink) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -212,7 +217,7 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 	if p.running || p.fatal != nil || p.ctx == nil || p.ctx.Err() != nil || p.credentials == nil || p.state.Job == nil ||
 		p.state.HomeBackup == nil || p.state.HomeBackup.Phase != "verified" ||
 		review == "" || !equal(review, photosReview(home)) || op == nil || op.Review != review ||
-		(op.Phase != "owner" && op.Phase != "backup") || op.Status == "running" {
+		(op.Phase != "owner" && op.Phase != "backup" && op.Phase != "publish") || op.Status == "running" {
 		return fmt.Errorf("Photos is not ready for its access and protection check")
 	}
 	var update updateState
@@ -222,6 +227,26 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 	link, err := access.record()
 	if err != nil || !access.isManagedOwner(link) {
 		return fmt.Errorf("sign in with the permanent household owner account")
+	}
+	if op.Phase == "publish" {
+		if !photosBackupsInclude(op, p.state.HomeProtection) {
+			return fmt.Errorf("the verified Photos backup must be reconciled before publishing Photos")
+		}
+		next := *op
+		next.Status, next.Detail, next.Updated = "running", "Finishing the Photos link in your home.", time.Now().UTC()
+		if err := p.recordPhotos(next, p.state.HomeProtection); err != nil {
+			return err
+		}
+		p.running = true
+		job := *p.state.Job
+		p.jobs.Add(1)
+		go func() {
+			defer p.jobs.Done()
+			ctx, cancel := context.WithTimeout(p.ctx, 10*time.Minute)
+			defer cancel()
+			p.publishProtectedPhotos(ctx, job)
+		}()
+		return nil
 	}
 	verifier, err := access.controller.recoveryVerifier()
 	if err != nil {
@@ -251,31 +276,58 @@ func (p *providerControl) protectOptionalPhotos(access *identityAccess, review s
 		if err == nil {
 			receipt, err = p.captureHousehold(ctx, job, destination, id, destination.ID, verifier, coreWithPhotosArchive)
 		}
-		if err == nil {
-			err = p.pinProtectedPhotos(ctx, job)
-		}
 		p.mu.Lock()
-		defer p.mu.Unlock()
-		p.running = false
 		now := time.Now().UTC()
 		completed := *p.state.HomePhotos
 		protection := p.state.HomeProtection
 		completed.Updated = now
 		if err != nil {
+			p.running = false
 			completed.Status, completed.Detail = "interrupted", err.Error()
 			if errors.Is(err, errInvalidHouseholdArchive) {
 				completed.CaptureID = ""
 			}
+			_ = p.recordPhotos(completed, protection)
+			p.mu.Unlock()
+			return
 		} else {
-			completed.Status, completed.Phase, completed.Detail, completed.Receipt = "ready", "complete", "Photos sign-in and its restored backup are verified.", receipt
+			completed.Status, completed.Phase, completed.Detail, completed.Receipt = "running", "publish", "Photos sign-in and its restored backup are verified. Finishing the link in your home.", receipt
 			protection = verifiedProtection(receipt, completed.Window, now)
 		}
-		_ = p.recordPhotos(completed, protection)
+		err = p.recordPhotos(completed, protection)
+		if err != nil {
+			p.running = false
+		}
+		p.mu.Unlock()
+		if err == nil {
+			p.publishProtectedPhotos(ctx, job)
+		}
 	}()
 	return nil
 }
 
+// publishProtectedPhotos is idempotent. The verified receipt is durable
+// before the portal marker is published; a failed final save leaves a
+// retryable publish phase whose backups still include Photos.
+func (p *providerControl) publishProtectedPhotos(ctx context.Context, job providerJob) {
+	err := p.pinProtectedPhotos(ctx, job)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.running = false
+	next := *p.state.HomePhotos
+	next.Updated = time.Now().UTC()
+	if err != nil {
+		next.Status, next.Detail = "interrupted", err.Error()
+	} else {
+		next.Status, next.Phase, next.Detail = "ready", "complete", "Photos sign-in and its restored backup are verified."
+	}
+	_ = p.recordPhotos(next, p.state.HomeProtection)
+}
+
 func (p *providerControl) pinProtectedPhotos(ctx context.Context, job providerJob) error {
+	if p.syntheticHomeRun.pinPhotos != nil {
+		return p.syntheticHomeRun.pinPhotos(ctx)
+	}
 	review, err := job.Review.Plan.Review()
 	if err != nil || review.Digest != job.Review.Digest {
 		return fmt.Errorf("Photos portal ownership could not be verified")
@@ -326,10 +378,10 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 		RouteIssue                              bool
 	}{Header: homeHeader{Name: home.Plan.Home.Name, Status: "ready"}, Operation: view.State.HomePhotos, CSRF: csrf, Review: review,
 		URL: "https://photos." + home.Plan.Home.Domain, OwnerSession: method == "OIDC",
-		RouteIssue: view.State.HomePhotos != nil && view.State.HomePhotos.Detail == errPhotosRoutesUnreadable.Error(), SaveFailed: view.SaveFailed && method == "OIDC"}
+		RouteIssue: view.State.HomePhotos != nil && view.State.HomePhotos.Detail == errPhotosRoutesUnreadable.Error(), SaveFailed: view.SaveFailed}
 	if model.SaveFailed {
 		model.Operation = nil
-		model.Error = "Oikela couldn’t save Photos progress. Reopen the controller and check Photos before trying again."
+		model.Error = "Oikela couldn’t save Photos progress. Ask the person who manages your home to check controller storage and restart Oikela."
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)
@@ -372,7 +424,7 @@ func (p *providerControl) serveHouseholdPhotos(w http.ResponseWriter, r *http.Re
 				model.Error = err.Error()
 				if p.view("", nil).SaveFailed {
 					model.Operation, model.SaveFailed = nil, true
-					model.Error = "Oikela couldn’t save Photos progress. Reopen the controller and check Photos before trying again."
+					model.Error = "Oikela couldn’t save Photos progress. Ask the person who manages your home to check controller storage and restart Oikela."
 					w.Header().Set("Content-Type", "text/html; charset=utf-8")
 					w.WriteHeader(http.StatusServiceUnavailable)
 					_ = setupCheckpoint.ExecuteTemplate(w, "home-photos", model)

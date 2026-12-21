@@ -3,6 +3,8 @@ package household
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +29,29 @@ func TestCorePortalDoesNotAdvertiseUninstalledPhotos(t *testing.T) {
 	p.render(w, true, "")
 	if !strings.Contains(w.Body.String(), "https://photos.home.example.test") {
 		t.Fatal("legacy Photos-positive home lost its app link")
+	}
+}
+
+func TestPublishedPhotosMarkerShowsPortalCard(t *testing.T) {
+	base := t.TempDir()
+	operation := strings.Repeat("a", 24) + "\n"
+	if err := os.WriteFile(filepath.Join(base, "operation"), []byte(operation), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := &portal{config: PortalConfig{Domain: "home.example.test", CoreOnly: true}, photosReady: func() bool { return portalPhotosReady(base) }}
+	render := func() string {
+		w := httptest.NewRecorder()
+		p.render(w, true, "")
+		return w.Body.String()
+	}
+	if body := render(); !strings.Contains(body, "Set up Photos") || strings.Contains(body, "Open your household library") {
+		t.Fatal("portal advertised Photos before marker publication")
+	}
+	if err := os.WriteFile(filepath.Join(base, "photos-ready"), []byte(operation), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if body := render(); !strings.Contains(body, "Open your household library") {
+		t.Fatal("published Photos marker did not show its portal card")
 	}
 }
 

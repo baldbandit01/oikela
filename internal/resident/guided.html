@@ -804,8 +804,8 @@
         {{else}}<p class="dd-info" role="status">{{.Detail}}</p>{{end}}
       {{end}}
       {{if .SaveFailed}}
-        <p>Photos setup is paused. Your home and its last saved backup remain available. You can leave this page and check again after reopening the controller.</p>
-        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><a class="dd-button" href="/home/photos">Check again</a></div>
+        <p>Photos setup is paused. Your home and its last saved backup remain available. You can leave this page. Check again after Oikela is restarted; reloading this page alone cannot repair the save.</p>
+        <div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if .OwnerSession}}<a class="dd-button" href="/home/photos">Check again</a>{{else}}<a class="dd-button" href="/auth/oidc">Sign in as owner</a>{{end}}</div>
       {{else if .ReviewExpired}}
         <p>You can leave this page. Reviewing Photos again checks current progress without starting anything.</p>
         <div class="dd-actions"><a href="/setup/welcome">Back to your home</a>{{if .OwnerSession}}<a class="dd-button" href="/home/photos">Review Photos again</a>{{else}}<a class="dd-button" href="/auth/oidc">Sign in as owner</a>{{end}}</div>
@@ -820,7 +820,10 @@
         <form method="post" action="/home/photos">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="review" value="{{.Review}}">
-          {{if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}
+          {{if and .Operation (eq .Operation.Phase "publish")}}
+            <p>Your Photos sign-in and backup were verified. Oikela is finishing the link in your home; no new backup is needed.</p>
+            <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="protect">Finish Photos setup</button></div>
+          {{else if and .Operation (or (eq .Operation.Phase "owner") (eq .Operation.Phase "backup"))}}
             <p><a href="{{.URL}}" target="_blank" rel="noopener">Open Photos in a new tab</a> and use your household sign-in. Return to this page to verify your access and check its backup.</p>
             <div class="dd-actions"><a href="/setup/welcome">Back to your home</a><button class="dd-button" name="action" value="protect">Verify and protect Photos</button></div>
           {{else}}

@@ -113,7 +113,7 @@ func (p *providerControl) scheduleBackup(access *identityAccess, requested bool,
 	p.attempt = attempt
 	job, destination, id := *p.state.Job, *p.state.HomeBackup, protection.CaptureID
 	profile := op.Plan.archiveProfile()
-	if p.state.HomePhotos != nil && p.state.HomePhotos.Status == "ready" {
+	if photosBackupsInclude(p.state.HomePhotos, p.state.HomeProtection) {
 		profile = coreWithPhotosArchive
 	}
 	p.jobs.Add(1)
@@ -159,7 +159,7 @@ func (p *providerControl) serveProtection(w http.ResponseWriter, r *http.Request
 		protection = verifiedProtection(op.Receipt, op.Window, op.BackupVerifiedAt)
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	protection.IncludesPhotos = !op.Plan.CoreOnly || (view.State.HomePhotos != nil && view.State.HomePhotos.Status == "ready")
+	protection.IncludesPhotos = !op.Plan.CoreOnly || photosBackupsInclude(view.State.HomePhotos, view.State.HomeProtection)
 	// Service changes belong to the resident owner route. A separate
 	// management listener must opt into its own route and origin checks.
 	if protection.IncludesPhotos && r.TLS == nil && photosOwner(access, r) {

@@ -69,10 +69,15 @@ before choosing **Resume Photos setup**. If an earlier page expires or your
 home changes, choose **Review Photos again**. That checks current progress
 without starting another installation. Sign in again if asked.
 
-If Oikela says it couldn't save Photos progress, leave
-the page, reopen the controller and choose **Check again**. Do not treat a
+If Oikela says it couldn't save Photos progress, ask the person who manages
+your home to check controller storage and restart Oikela. You can leave the
+page. After the restart, sign in and choose **Check again**; reloading the
+page alone cannot repair a failed save. Do not treat a
 previous Photos success message as a verified backup until the saved status
 confirms it.
+If the backup is verified but the home link is unfinished, choose **Finish
+Photos setup** after signing in as owner. Oikela checks the saved result and
+finishes the link without starting another Photos capture.
 
 If Oikela says it couldn't read your home's access settings, use the retry
 button shown on that screen. On the Photos page, sign in as owner first if
