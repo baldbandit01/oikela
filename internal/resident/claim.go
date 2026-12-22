@@ -62,6 +62,8 @@ func claimDigest(code string) string {
 	return hex.EncodeToString(digest[:])
 }
 
+var errClaimCodeInvalid = errors.New("claim code is invalid or expired")
+
 // PrepareClaim renews a browser claim only while no administrator exists.
 func PrepareClaim(dir string) (string, error) {
 	lock, err := claimLock(dir)
@@ -106,7 +108,7 @@ func (c *Controller) claimAdministrator(code string) (string, error) {
 		return "", err
 	}
 	if (len(code) != 32 && len(code) != 64) || !time.Now().Before(record.Expires) || !equal(record.Digest, claimDigest(code)) {
-		return "", fmt.Errorf("claim code is invalid or expired")
+		return "", errClaimCodeInvalid
 	}
 	password, err := c.InitializeRecovery()
 	if err != nil {
@@ -118,7 +120,10 @@ func (c *Controller) claimAdministrator(code string) (string, error) {
 }
 
 func (c *Controller) serveClaim(w http.ResponseWriter, r *http.Request, host string, access *identityAccess) {
-	model := struct{ Error, Password, Host string }{Host: host}
+	model := struct {
+		Error, Password, Host string
+		CodeError             bool
+	}{Host: host}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	switch r.Method {
 	case http.MethodGet:
@@ -136,7 +141,12 @@ func (c *Controller) serveClaim(w http.ResponseWriter, r *http.Request, host str
 		}
 		password, err := c.claimAdministrator(strings.TrimSpace(r.PostForm.Get("code")))
 		if err != nil {
-			model.Error = "The claim could not be completed. Check the code or run enrollment again for a new one."
+			model.CodeError = errors.Is(err, errClaimCodeInvalid)
+			if model.CodeError {
+				model.Error = "The claim code is invalid or expired. Check it or run enrollment again for a new one."
+			} else {
+				model.Error = "The claim could not be completed. Reload this page and try again."
+			}
 			w.WriteHeader(http.StatusForbidden)
 		} else {
 			model.Password = password

@@ -28,7 +28,7 @@
           <p id="copy-status" role="status"></p>
           <p class="dd-helper">The download contains your sensitive setup password. Keep it somewhere secure and delete it when permanent recovery is established.</p>
         </div>
-        {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        {{if .Error}}<p class="dd-alert" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
         <div class="dd-actions">
           <p>Keep the browser address from your installer.</p>
           {{if .Error}}<a class="dd-button" href="/auth/local">Reconnect to setup</a>{{else}}<a class="dd-button" href="/setup">Continue setup</a>{{end}}
@@ -43,8 +43,8 @@
           <div class="dd-field">
             <label for="claim-code">32-Character Claim Code</label>
             <input class="dd-claim-code" id="claim-code" name="code" type="text" required maxlength="128" autocomplete="off"
-              spellcheck="false" autocapitalize="none" placeholder="Paste your claim code" aria-describedby="claim-help claim-note{{if .Error}} claim-error{{end}}"{{if .Error}} aria-invalid="true"{{end}}>
-            {{if .Error}}<p id="claim-error" class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+              spellcheck="false" autocapitalize="none" placeholder="Paste your claim code" aria-describedby="claim-help claim-note{{if .CodeError}} claim-error{{end}}"{{if .CodeError}} aria-invalid="true" autofocus{{end}}>
+            {{if .Error}}<p id="claim-error" class="dd-alert" role="alert"{{if not .CodeError}} tabindex="-1" autofocus{{end}}>{{.Error}}</p>{{end}}
             <p class="dd-helper" id="claim-note">The code expires 15 minutes after the installer issues it.</p>
           </div>
           <div class="dd-actions">

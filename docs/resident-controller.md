@@ -96,8 +96,10 @@ SSH key access and non-interactive sudo for enabling systemd lingering if
 it is not already enabled. Leave the tunnel command open while using the
 browser. The service continues when the tunnel closes.
 
-Enter the one-time claim code in the browser. Save the one-time local
-recovery password, then sign in as `admin`. In **Sign-in settings**, link an
+Enter the one-time claim code in the browser. If the claim fails, the code
+field receives focus and describes the error so you can correct it and retry.
+Save the one-time local recovery password, then sign in as `admin`. In
+**Sign-in settings**, link an
 existing OIDC identity or continue with local sign-in. The app shows the
 exact redirect URL for registration with the identity provider. Linking
 requires a verified sign-in at the issuer and the same active local
