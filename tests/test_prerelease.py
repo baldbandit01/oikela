@@ -86,7 +86,7 @@ class Policy(unittest.TestCase):
             self.assertEqual(rc.decision()[0], "test")
 
     def test_main_only_and_disabled_by_default(self):
-        with patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
+        with patch.object(rc, "PUBLICATION_PAUSED", False), patch.dict(os.environ, GITHUB_REPOSITORY=rc.REPO, GITHUB_EVENT_NAME="push",
                         GITHUB_REF="refs/heads/main", OIKELA_PUBLIC_ALPHA=""), patch.object(rc, "RUN", "1"), patch.object(
                             rc, "SHA", "a"*40), patch.object(rc, "api", return_value={"visibility":"public"}):
             with self.assertRaisesRegex(SystemExit, "disabled"):
@@ -338,7 +338,7 @@ esac
                 raise RuntimeError("interrupted")
             state[0]["assets"].append(dict(name=path.name, digest="sha256:hash", state="uploaded"))
 
-        with patch.object(rc, "api", side_effect=api), patch.object(rc, "guard"), \
+        with patch.object(rc, "PUBLICATION_PAUSED", False), patch.object(rc, "api", side_effect=api), patch.object(rc, "guard"), \
                 patch.object(rc, "public_alpha", return_value=True), patch.dict(os.environ, NOTES_BASE=sha), \
                 patch.object(rc, "decision", return_value=("build", version, sha)) as plan, \
                 patch.object(rc, "pages", return_value=state), patch.object(rc, "SHA", sha), \
@@ -379,6 +379,7 @@ esac
         self.assertEqual(workflow.count("permission-contents: write"), 1)
         self.assertEqual(workflow.count("secrets.ALPHA_APP_PRIVATE_KEY"), 1)
         publisher = workflow.split("\n  publish:\n")[1].split("\n  retrieve:\n")[0]
+        self.assertIn("false && needs.plan.outputs.mode == 'build'", publisher)
         for gate in ("environment: public-alpha", "github.ref == 'refs/heads/main'",
                      "github.repository_id == '1473505382'", "github.event.repository.visibility == 'public'",
                      "vars.OIKELA_PUBLIC_ALPHA == 'v0.4.0-alpha'", "secrets.ALPHA_APP_PRIVATE_KEY",
@@ -387,6 +388,29 @@ esac
         self.assertIn("OIKELA_PUBLIC=1 bash bootstrap/select.sh", workflow)
         self.assertIn("select.ps1 -Public", workflow)
         self.assertIn("needs.delivered.result != 'success'", workflow)
+
+    def test_owner_pause_keeps_main_qualification_and_denies_publication(self):
+        self.assertTrue(rc.PUBLICATION_PAUSED)
+        repo = dict(full_name=rc.REPO, id=rc.REPO_ID, visibility="public", default_branch="main")
+        for event in ("push", "workflow_dispatch", "schedule"):
+            with (self.subTest(event=event), tempfile.TemporaryDirectory() as work,
+                  patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=rc.REPO,
+                             GITHUB_REF="refs/heads/main", OIKELA_PUBLIC_ALPHA="v0.4.0-alpha",
+                             GITHUB_OUTPUT=work+"/out", CRON="17 9 * * *"),
+                  patch.object(rc, "scheduled", return_value=True),
+                  patch.object(rc, "api", return_value=repo) as api,
+                  patch.object(rc, "decision") as decision):
+                rc.plan()
+                self.assertEqual(Path(work, "out").read_text().splitlines(),
+                                 ["mode=test", "version=0.4.0-alpha.1"])
+                decision.assert_not_called()
+                api.assert_called_once_with("")
+                api.reset_mock()
+                with self.assertRaisesRegex(SystemExit, "publication is paused"):
+                    rc.guard()
+                with self.assertRaisesRegex(SystemExit, "publication is paused"):
+                    rc.publish(Path(work), "0.4.0-alpha.99", "fixture")
+                api.assert_not_called()
 
     def test_public_alpha_requires_explicit_line_and_exact_repository(self):
         repo = dict(full_name=rc.REPO, id=rc.REPO_ID, visibility="public", default_branch="main")
@@ -410,6 +434,7 @@ esac
                     patch.dict(os.environ, GITHUB_EVENT_NAME=event, GITHUB_REPOSITORY=name,
                                GITHUB_REF="refs/heads/"+ref, OIKELA_PUBLIC_ALPHA=switch,
                                GITHUB_OUTPUT=work+"/out", CRON="test"),
+                    patch.object(rc, "PUBLICATION_PAUSED", False),
                     patch.object(rc, "scheduled", return_value=True),
                     patch.object(rc, "decision", return_value=("build", "0.4.0-alpha.5", "a"*40)) as decision,
                     patch.object(rc, "api", return_value=metadata)):
@@ -424,6 +449,7 @@ esac
         repo = dict(full_name=rc.REPO, id=rc.REPO_ID, visibility="public", default_branch="main")
         with (patch.dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_REPOSITORY=rc.REPO,
                          GITHUB_REF="refs/heads/main", OIKELA_PUBLIC_ALPHA="v0.4.0-alpha"),
+              patch.object(rc, "PUBLICATION_PAUSED", False),
               patch.object(rc, "SHA", sha), patch.object(rc, "RUN", "42"),
               patch.object(rc, "api") as api, patch.object(rc, "pages") as prs):
             api.side_effect = [repo, {"object": {"sha": "b"*40}}]
