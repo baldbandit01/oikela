@@ -17,6 +17,9 @@ from zoneinfo import ZoneInfo
 REPO = "baldbandit01/oikela"
 REPO_ID = 1473505382
 TRAIN = "0.4.0-alpha"
+# Owner pause under #74. Re-enabling publication requires a separately
+# authorized, reviewed source change; repository variables cannot lift it.
+PUBLICATION_PAUSED = True
 PATTERN = re.compile(r"v" + re.escape(TRAIN) + r"\.([1-9][0-9]{0,8})")
 SHA = os.getenv("GITHUB_SHA")
 RUN = os.getenv("GITHUB_RUN_ID")
@@ -55,6 +58,7 @@ def public_alpha():
 
 
 def guard():
+    require(not PUBLICATION_PAUSED, "Public alpha publication is paused")
     require(os.environ["GITHUB_REPOSITORY"] == REPO and os.environ["GITHUB_REF"] == "refs/heads/main"
             and os.environ["GITHUB_EVENT_NAME"] in ("push", "workflow_dispatch", "schedule")
             and re.fullmatch("[0-9a-f]{40}", SHA) and RUN.isdigit(), "Only integrated main is eligible")
@@ -274,6 +278,8 @@ def plan():
         mode, version = "test", TRAIN+".1"
     elif event == "schedule" and not scheduled(os.environ["CRON"], datetime.now(ZoneInfo("America/Denver"))):
         mode, version = "skip", ""
+    elif PUBLICATION_PAUSED:
+        mode, version = "test", TRAIN+".1"
     else:
         mode, version, base = decision()
     print("Candidate plan", mode, version)
@@ -391,6 +397,7 @@ def validate_assets(release, hashes, partial=False):
 
 
 def publish(kit, version, expected):
+    require(not PUBLICATION_PAUSED, "Public alpha publication is paused")
     base = os.getenv("NOTES_BASE")
     receipts = []
     require(base and decision(receipts) == ("build", version, base), "Plan changed since qualification")

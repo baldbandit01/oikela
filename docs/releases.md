@@ -169,6 +169,14 @@ version, hashes and results for the following cases on authorized targets.
 
 ## Public alpha activation
 
+**Current state:** Public-alpha publishing is paused by the owner’s December 22
+decision under [#74](https://github.com/baldbandit01/oikela/issues/74).
+The source planner and publisher, and the workflow publish job, deny new
+releases while Candidate qualification remains available. The steps below
+describe a later activation only; do not use a repository variable or manual
+dispatch to resume publishing. Obtain separate owner authorization and review
+the changes to all three source gates first.
+
 The [owner grant](decisions/adr-private-prereleases.md) covers one repository and
 one release line. Keep `OIKELA_PUBLIC_ALPHA` unset until the reviewed workflow
 is merged and the controls below are verified. Pull requests always qualify
@@ -201,8 +209,11 @@ without publishing. Never upload a PR artifact as a release.
    Check the first real delivery before circulating a link. Do not recreate
    builds merely to test the switch.
 
-To pause, unset the repository variable and stop outstanding publishing
-runs. The switch is sampled per run. Reconcile the release, draft and tag
+The present source pause also requires reconciling and stopping any older
+publishing runs, since they may have loaded an earlier workflow revision.
+For a later authorized activation, unset the repository variable and stop
+outstanding publishing runs to pause again. The variable is sampled per run.
+Reconcile the release, draft and tag
 before retrying. A failed or missing delivery after a planned build or
 verification retry is an engineering defect. Record the run, failing step
 and exact version. Keep previously verified releases available.
