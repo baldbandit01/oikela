@@ -4,6 +4,7 @@
 
 ### For households
 
+- On Connect, you can show or hide each Proxmox administrator password or token while entering it; Oikela hides it again when you submit or leave the page.
 - On the storage and protection step, you can show or hide each backup password while entering it. Oikela hides it again when you submit the form or leave the page.
 - If Oikela cannot save Photos setup progress, it pauses and asks the person who manages your home to check storage and restart Oikela. It does not claim Photos or its new backup is ready until that result is saved.
 - After verified recovery extraction, Oikela reminds you to review access from an older backup before reconnecting the restored home.

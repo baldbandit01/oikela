@@ -35,6 +35,29 @@ func TestStoragePageOffersHiddenBackupPasswordControls(t *testing.T) {
 	}
 }
 
+func TestConnectOffersSeparateHiddenCredentialControls(t *testing.T) {
+	for _, guided := range []bool{true, false} {
+		var output bytes.Buffer
+		if err := providerPage.Execute(&output, map[string]any{
+			"Provider": providerView{}, "Guided": guided, "CSRF": "fixture-csrf", "Nav": adminNav{},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		html := output.String()
+		if !strings.Contains(html, `<script src="/setup-secrets.js" defer></script>`) || strings.Count(html, `data-password-toggle=`) != 4 {
+			t.Fatal("Connect must load four independent password controls")
+		}
+		for _, id := range []string{"connect-admin-password", "connect-admin-token", "connect-audit-token", "connect-workload-token"} {
+			if !strings.Contains(html, `id="`+id+`" type="password"`) ||
+				!strings.Contains(html, `type="button" class="password-reveal" data-password-toggle="`+id+`"`) ||
+				!strings.Contains(html, `aria-controls="`+id+`" aria-describedby="`+id+`-visibility"`) ||
+				!strings.Contains(html, `id="`+id+`-visibility" class="password-visibility" role="status">Password hidden.`) {
+				t.Fatalf("Connect secret %s has no hidden reveal control", id)
+			}
+		}
+	}
+}
+
 func TestRecoveryPagesOfferSeparateHiddenRevealControls(t *testing.T) {
 	for _, page := range []struct {
 		name, mode string
