@@ -18,6 +18,16 @@ beta, RC, moving tags, automatic installation and access to live sites stay
 outside this grant. Pause if repository identity, visibility or scope changes.
 Approval does not establish activation or successful delivery.
 
+## Temporary public-alpha pause · December 22, 2026
+
+The owner temporarily suspended automatic public-alpha publication under
+[#74](https://github.com/baldbandit01/oikela/issues/74). Reviewed main and
+scheduled runs may continue read-only Candidate qualification. The planner,
+publisher command and workflow job must deny new tags and releases even when
+the prior repository variable is enabled. Restoring the public-alpha cadence
+requires separate owner authorization and reviewed source changes to those
+gates. This pause does not withdraw already published immutable releases.
+
 ## Governance v4 amendment
 
 Accepted 2026-12-12 by direct owner decision (Classes C and D). [Option D](../release-policy.md#distribution-levels) supersedes the original RC cadence below. Prompt releases plus a nightly check make cumulative changes available without publishing every merge. Active-line selection on both workstations is a new capability, so use the next unused minor line, v0.4.0-alpha.1, above v0.3.0-rc.1. A same-base alpha would sort below RC1. Preserve RC1 and its installation path. Validate selection, retry, isolation and both downloads under the [candidate gates](../releases.md#alpha-candidate-rehearsal).
