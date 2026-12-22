@@ -48,10 +48,17 @@ func TestConnectOffersSeparateHiddenCredentialControls(t *testing.T) {
 			t.Fatal("Connect must load four independent password controls")
 		}
 		for _, id := range []string{"connect-admin-password", "connect-admin-token", "connect-audit-token", "connect-workload-token"} {
+			noun := "Password"
+			if id != "connect-admin-password" {
+				noun = "Token"
+				if !strings.Contains(html, `data-password-toggle="`+id+`"`) || !strings.Contains(html, `data-password-noun="token"`) {
+					t.Fatalf("Connect token %s lacks its token wording", id)
+				}
+			}
 			if !strings.Contains(html, `id="`+id+`" type="password"`) ||
 				!strings.Contains(html, `type="button" class="password-reveal" data-password-toggle="`+id+`"`) ||
 				!strings.Contains(html, `aria-controls="`+id+`" aria-describedby="`+id+`-visibility"`) ||
-				!strings.Contains(html, `id="`+id+`-visibility" class="password-visibility" role="status">Password hidden.`) {
+				!strings.Contains(html, `id="`+id+`-visibility" class="password-visibility" role="status">`+noun+` hidden.`) {
 				t.Fatalf("Connect secret %s has no hidden reveal control", id)
 			}
 		}
@@ -128,15 +135,17 @@ const fields = {
   first: {type: "password", value: "first fixture secret", form: firstForm},
   second: {type: "password", value: "second fixture secret", form: firstForm},
   third: {type: "password", value: "third fixture secret", form: secondForm},
+  token: {type: "password", value: "token fixture secret", form: firstForm},
 };
 const statuses = {
   "first-visibility": {textContent: "Password hidden."},
   "second-visibility": {textContent: "Password hidden."},
   "third-visibility": {textContent: "Password hidden."},
+  "token-visibility": {textContent: "Token hidden."},
 };
-const toggles = ["first", "second", "third"].map(id => {
+const toggles = ["first", "second", "third", "token"].map(id => {
   const toggle = {
-    dataset: {passwordToggle: id, passwordLabel: id + " recovery"},
+    dataset: {passwordToggle: id, passwordLabel: id === "token" ? "workload access" : id + " recovery", passwordNoun: id === "token" ? "token" : undefined},
     hidden: true, textContent: "Show password", attributes: {}, handlers: {},
     addEventListener: (name, fn) => { toggle.handlers[name] = fn; },
     setAttribute: (name, value) => { toggle.attributes[name] = value; },
@@ -180,6 +189,17 @@ assert.equal(toggles[1].attributes["aria-label"], "Show password for second reco
 assert.equal(fields.first.value, "first fixture secret");
 assert.equal(fields.second.value, "second fixture secret");
 assert.equal(fields.third.value, "third fixture secret");
+document.activeElement = toggles[3];
+press("Space");
+assert.equal(fields.token.type, "text");
+assert.equal(fields.first.type, "text", "token reveal does not hide the independent password");
+assert.equal(toggles[3].textContent, "Hide token");
+assert.equal(toggles[3].attributes["aria-label"], "Hide token for workload access");
+assert.equal(statuses["token-visibility"].textContent, "Token visible.");
+press("Space");
+assert.equal(fields.token.type, "password");
+assert.equal(statuses["token-visibility"].textContent, "Token hidden.");
+document.activeElement = toggles[1];
 for (const event of ["submit", "reset"]) {
   if (fields.first.type === "password") toggles[0].handlers.click();
   assert.equal(fields.first.type, "text", event + " before dispatch");
@@ -190,10 +210,12 @@ for (const event of ["submit", "reset"]) {
 toggles[0].handlers.click();
 toggles[1].handlers.click();
 toggles[2].handlers.click();
-assert.ok(Object.values(fields).every(field => field.type === "text"), "all three visible before drive submit");
+toggles[3].handlers.click();
+assert.ok(Object.values(fields).every(field => field.type === "text"), "all four visible before drive submit");
 firstForm.dispatch("submit");
 assert.equal(fields.first.type, "password", "drive password masked on submit");
 assert.equal(fields.second.type, "password", "drive confirmation masked on submit");
+assert.equal(fields.token.type, "password", "token masked on submit");
 assert.equal(fields.third.type, "text", "drive submit must not mask account password");
 secondForm.dispatch("submit");
 assert.equal(fields.third.type, "password", "account password masked on submit");

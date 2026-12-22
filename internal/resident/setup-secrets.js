@@ -8,11 +8,13 @@ for (const toggle of document.querySelectorAll("button[data-password-toggle]")) 
   const status = document.getElementById(`${toggle.dataset.passwordToggle}-visibility`);
   if (!field || field.type !== "password" || !status) continue;
   const label = toggle.dataset.passwordLabel || "password";
+  const noun = toggle.dataset.passwordNoun === "token" ? "token" : "password";
+  const statusNoun = noun === "token" ? "Token" : "Password";
   const render = showing => {
     field.type = showing ? "text" : "password";
-    toggle.textContent = showing ? "Hide password" : "Show password";
-    toggle.setAttribute("aria-label", `${showing ? "Hide password for" : "Show password for"} ${label}`);
-    status.textContent = showing ? "Password visible." : "Password hidden.";
+    toggle.textContent = `${showing ? "Hide" : "Show"} ${noun}`;
+    toggle.setAttribute("aria-label", `${showing ? "Hide" : "Show"} ${noun} for ${label}`);
+    status.textContent = `${statusNoun} ${showing ? "visible" : "hidden"}.`;
   };
   const hide = () => render(false);
   hide();
