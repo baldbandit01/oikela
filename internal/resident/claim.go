@@ -145,7 +145,7 @@ func (c *Controller) serveClaim(w http.ResponseWriter, r *http.Request, host str
 			if model.CodeError {
 				model.Error = "The claim code is invalid or expired. Check it or run enrollment again for a new one."
 			} else {
-				model.Error = "The claim could not be completed. Reload this page and try again."
+				model.Error = "Oikela couldn't complete Claim. Reload once. If it still fails, return to Setup on the computer that started this installation and check its status."
 			}
 			w.WriteHeader(http.StatusForbidden)
 		} else {

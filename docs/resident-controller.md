@@ -96,8 +96,11 @@ SSH key access and non-interactive sudo for enabling systemd lingering if
 it is not already enabled. Leave the tunnel command open while using the
 browser. The service continues when the tunnel closes.
 
-Enter the one-time claim code in the browser. If the claim fails, the code
-field receives focus and describes the error so you can correct it and retry.
+Enter the one-time claim code in the browser. If the code is invalid or
+expired, focus returns to that field with correction guidance. If Oikela
+cannot verify the request or complete Claim, focus moves to the error message.
+Follow its next step; if a controller error remains after one reload, return
+to Setup on the computer that started the installation and check its status.
 Save the one-time local recovery password, then sign in as `admin`. In
 **Sign-in settings**, link an
 existing OIDC identity or continue with local sign-in. The app shows the

@@ -86,6 +86,17 @@ func TestControllerBrowserClaimAndRestart(t *testing.T) {
 	if got := send("POST", "/claim", origin, form, ""); got.Code == 200 {
 		t.Fatal("used claim code accepted again")
 	}
+	request := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:18794/claim", strings.NewReader(form.Encode()))
+	request.Header.Set("Origin", origin)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	controllerError := httptest.NewRecorder()
+	c.serveClaim(controllerError, request, "127.0.0.1:18794", nil)
+	if controllerError.Code != http.StatusForbidden ||
+		!strings.Contains(controllerError.Body.String(), "return to Setup on the computer") ||
+		!strings.Contains(controllerError.Body.String(), `role="alert" tabindex="-1" autofocus`) ||
+		strings.Contains(controllerError.Body.String(), `aria-invalid="true"`) {
+		t.Fatal("used claim code must not be accepted or blamed for a controller state error")
+	}
 	if code, err := PrepareClaim(dir); code != "" || err != nil {
 		t.Fatal("enrollment rotated an existing administrator")
 	}
