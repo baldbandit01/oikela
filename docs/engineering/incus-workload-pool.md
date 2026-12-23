@@ -18,8 +18,10 @@ and installed tools, refuses an existing managed bridge, restarts only the
 local Incus service and reads back the Btrfs driver and empty inventory. An
 interrupted reply can be reconciled from the matching journal and readback;
 an identical completed replay does not restart the service. If the driver is
-already present without a matching operation, review the host again. This is
-an internal preparation stage, before any workload pool or managed bridge is
+already present without a matching operation, review the host again. The plan
+is bound to stable system and workload disk identities so device enumeration
+can change across a reboot without reassigning the target. This internal
+preparation stage runs before any workload pool or managed bridge is
 created; it does not install packages or change a disk.
 `compute-pool-review --observation FILE --disk ID` requires one
 explicitly selected blank data disk, zero instances and no existing pool. The

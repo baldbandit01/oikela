@@ -72,6 +72,11 @@ func TestDriverRefreshApplyReplayAndChangedTarget(t *testing.T) {
 	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 || store.saves != 2 {
 		t.Fatalf("completed replay changed the daemon or journal: %v", err)
 	}
+	agent.observation.Host.Disks = append([]FreshDisk(nil), agent.observation.Host.Disks...)
+	agent.observation.Host.Disks[0], agent.observation.Host.Disks[1] = agent.observation.Host.Disks[1], agent.observation.Host.Disks[0]
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 {
+		t.Fatalf("stable disk identity was lost after enumeration order changed: %v", err)
+	}
 	agent.observation.Pools = []string{"unexpected"}
 	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
 		t.Fatal("occupied target was accepted after refresh")
@@ -84,6 +89,19 @@ func TestDriverRefreshApplyReplayAndChangedTarget(t *testing.T) {
 }
 
 func TestDriverRefreshLostReplyAndUnsafeRetry(t *testing.T) {
+	t.Run("host reboot before restart", func(t *testing.T) {
+		plan, agent, store := driverRefreshFixture(t)
+		agent.failBefore = true
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
+			t.Fatal("refused restart was accepted")
+		}
+		agent.failBefore = false
+		agent.observation.Host.Disks = append([]FreshDisk(nil), agent.observation.Host.Disks...)
+		agent.observation.Host.Disks[0], agent.observation.Host.Disks[1] = agent.observation.Host.Disks[1], agent.observation.Host.Disks[0]
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 2 || store.record.Phase != "done" {
+			t.Fatalf("stable target did not safely retry after enumeration change: %v", err)
+		}
+	})
 	t.Run("effect happened", func(t *testing.T) {
 		plan, agent, store := driverRefreshFixture(t)
 		agent.lostReply = true

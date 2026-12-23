@@ -95,7 +95,7 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 	if loadErr == nil && record.Phase == "done" {
 		return fmt.Errorf("the completed Btrfs driver is no longer available")
 	}
-	if !reflect.DeepEqual(current, plan.Before) {
+	if !reflect.DeepEqual(current.Drivers, plan.Before.Drivers) {
 		return fmt.Errorf("the driver refresh target changed before restart")
 	}
 	if errors.Is(loadErr, os.ErrNotExist) {
@@ -114,9 +114,30 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 }
 
 func computeDriverRefreshTargetMatches(current, before ComputePoolObservation) bool {
-	return current.Host.Name == before.Host.Name && current.Host.MachineID == before.Host.MachineID &&
-		current.Host.OSID == before.Host.OSID && current.Host.VersionID == before.Host.VersionID &&
-		current.Host.Architecture == before.Host.Architecture && current.Host.IncusPresent && !current.Host.ZFSPresent &&
-		current.ServerName == before.ServerName && current.InstanceCount == 0 && len(current.Pools) == 0 &&
-		reflect.DeepEqual(current.Host.Disks, before.Host.Disks)
+	if current.Host.Name != before.Host.Name || current.Host.MachineID != before.Host.MachineID ||
+		current.Host.OSID != before.Host.OSID || current.Host.VersionID != before.Host.VersionID ||
+		current.Host.Architecture != before.Host.Architecture || !current.Host.IncusPresent || current.Host.ZFSPresent ||
+		current.ServerName != before.ServerName || current.InstanceCount != 0 || len(current.Pools) != 0 ||
+		len(current.Host.Disks) != 2 || len(before.Host.Disks) != 2 {
+		return false
+	}
+	beforeCandidates, beforeErr := freshCandidates(before.Host)
+	currentCandidates, currentErr := freshCandidates(current.Host)
+	if beforeErr != nil || currentErr != nil || len(beforeCandidates) != 1 || len(currentCandidates) != 1 ||
+		beforeCandidates[0].StableID != currentCandidates[0].StableID ||
+		beforeCandidates[0].SizeBytes != currentCandidates[0].SizeBytes {
+		return false
+	}
+	for _, original := range before.Host.Disks {
+		if freshMountCount(original, "/") != 1 {
+			continue
+		}
+		for _, observed := range current.Host.Disks {
+			if observed.StableID == original.StableID && observed.SizeBytes == original.SizeBytes &&
+				freshMountCount(observed, "/") == 1 {
+				return true
+			}
+		}
+	}
+	return false
 }

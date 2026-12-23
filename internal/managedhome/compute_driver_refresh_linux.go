@@ -24,7 +24,8 @@ func (LocalComputeDriverRefreshAgent) Refresh(ctx context.Context, plan ComputeD
 		return fmt.Errorf("Btrfs tools must be installed before refreshing Incus")
 	}
 	current, err := ObserveLocalComputePool(ctx)
-	if err != nil || !reflect.DeepEqual(current, plan.Before) {
+	if err != nil || !computeDriverRefreshTargetMatches(current, plan.Before) ||
+		!reflect.DeepEqual(current.Drivers, plan.Before.Drivers) {
 		return fmt.Errorf("empty Incus target changed immediately before restart")
 	}
 	// An unattached managed bridge still serves DHCP. Never interrupt one as
