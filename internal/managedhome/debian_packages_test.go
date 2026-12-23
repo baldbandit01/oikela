@@ -1,0 +1,63 @@
+package managedhome
+
+import (
+	"strings"
+	"testing"
+)
+
+const computeAptFixture = `Reading package lists...
+The following NEW packages will be installed:
+  incus incus-base
+Inst incus-base (6.0.4-2+deb13u12 Debian:13/stable [amd64])
+Inst incus (6.0.4-2+deb13u12 Debian:13/stable [amd64])
+Conf incus-base (6.0.4-2+deb13u12 Debian:13/stable [amd64])
+Conf incus (6.0.4-2+deb13u12 Debian:13/stable [amd64])
+`
+
+const storageAptFixture = `Reading package lists...
+Inst linux-headers-6.12.122+deb13-amd64 (6.12.122-1 Debian:13/stable [amd64])
+Inst zfs-dkms (2.3.9-0+deb13u1 Debian:13/stable [all])
+Inst zfsutils-linux (2.3.9-0+deb13u1 Debian:13/stable [amd64])
+Inst zfs-zed (2.3.9-0+deb13u1 Debian:13/stable [amd64])
+`
+
+func TestDebianPackagePreviewBindsRoleAndTransaction(t *testing.T) {
+	for _, test := range []struct {
+		role, fixture string
+		packages      int
+	}{
+		{"compute", computeAptFixture, 2},
+		{"storage", storageAptFixture, 4},
+	} {
+		plan, err := ReviewDebianPackageInstall(test.role, "machine-A", "debian", "13", "x86_64", "6.12.122+deb13-amd64", []byte(test.fixture))
+		if err != nil || len(plan.Install) != test.packages || len(plan.Digest) != 64 || !strings.Contains(plan.Summary, "no existing package") {
+			t.Fatalf("valid %s package preview failed: %v", test.role, err)
+		}
+		changed, err := ReviewDebianPackageInstall(test.role, "machine-B", "debian", "13", "x86_64", "6.12.122+deb13-amd64", []byte(test.fixture))
+		if err != nil || changed.Digest == plan.Digest {
+			t.Fatal("preview digest did not bind the machine identity")
+		}
+	}
+}
+
+func TestDebianPackagePreviewRefusesUnsafeTransactions(t *testing.T) {
+	for _, test := range []struct {
+		name, role, os, kernel, simulation string
+	}{
+		{"removal", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Remv old-package [1.0]\n"},
+		{"upgrade", "compute", "debian", "6.12.122+deb13-amd64", "Inst incus [1.0] (2.0 Debian:13/stable [amd64])\n"},
+		{"missing required", "storage", "debian", "6.12.122+deb13-amd64", storageAptFixture[:strings.Index(storageAptFixture, "Inst zfs-zed")]},
+		{"duplicate", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Inst incus (6.0.4-2+deb13u12 Debian:13/stable [amd64])\n"},
+		{"unexpected name", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Inst incus/evil (1.0 Debian:13/stable [amd64])\n"},
+		{"unexpected configuration", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Conf surprise (1.0 Debian:13/stable [amd64])\n"},
+		{"wrong configuration version", "compute", "debian", "6.12.122+deb13-amd64", strings.Replace(computeAptFixture, "Conf incus (6.0.4-2+deb13u12", "Conf incus (9.9", 1)},
+		{"unsupported OS", "compute", "ubuntu", "6.12.122+deb13-amd64", computeAptFixture},
+		{"invalid kernel", "storage", "debian", "../evil", storageAptFixture},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := ReviewDebianPackageInstall(test.role, "machine-A", test.os, "13", "x86_64", test.kernel, []byte(test.simulation)); err == nil {
+				t.Fatal("unsafe package preparation was reviewed")
+			}
+		})
+	}
+}
