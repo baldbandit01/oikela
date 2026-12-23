@@ -43,6 +43,9 @@ func TestDebianPackagePreviewBindsRoleAndTransaction(t *testing.T) {
 		if err != nil || len(plan.Install) != test.packages || len(plan.Digest) != 64 || !strings.Contains(plan.Summary, "no existing package") {
 			t.Fatalf("valid %s package preview failed: %v", test.role, err)
 		}
+		if test.role == "compute-storage" && !strings.Contains(plan.Summary, "same dedicated compute machine") {
+			t.Fatal("backend package preview suggests a separate machine")
+		}
 		changed, err := ReviewDebianPackageInstall(test.role, "machine-B", "debian", "13", "x86_64", "6.12.122+deb13-amd64", []byte(test.fixture))
 		if err != nil || changed.Digest == plan.Digest {
 			t.Fatal("preview digest did not bind the machine identity")

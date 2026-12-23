@@ -22,6 +22,8 @@ func (a *fakePackageAgent) Identity(context.Context) (DebianHostIdentity, error)
 func (a *fakePackageAgent) Simulate(_ context.Context, specs []string) ([]byte, error) {
 	if len(specs) == 1 && specs[0] == "incus" {
 		specs = []string{"incus-base", "incus"}
+	} else if len(specs) == 1 && specs[0] == "btrfs-progs" {
+		specs = []string{"libreiserfscore0t64", "btrfs-progs"}
 	}
 	var lines []string
 	for _, spec := range specs {
@@ -108,6 +110,46 @@ func TestDebianPackageApplyAndLostResponse(t *testing.T) {
 	delete(agent.installed, "incus")
 	if err := ApplyDebianPackagePlan(ctx, plan, plan.Digest, agent, store); err == nil {
 		t.Fatal("lost installed package was ignored")
+	}
+}
+
+func TestSeparateComputeStoragePackageJournal(t *testing.T) {
+	compute, agent, computeStore := packageApplyFixture(t)
+	ctx := context.Background()
+	if err := ApplyDebianPackagePlan(ctx, compute, compute.Digest, agent, computeStore); err != nil {
+		t.Fatal(err)
+	}
+	originalRecord, originalSaves := computeStore.record, computeStore.saves
+	simulation, err := agent.Simulate(ctx, []string{"btrfs-progs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend, err := ReviewDebianPackageInstall("compute-storage", agent.identity.MachineID, agent.identity.OSID, agent.identity.VersionID, agent.identity.Architecture, agent.identity.Kernel, simulation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backendStore := &fakePackageStore{}
+	if err := ApplyDebianPackagePlan(ctx, backend, backend.Digest, agent, backendStore); err != nil {
+		t.Fatal(err)
+	}
+	if agent.installs != 2 || backendStore.record.Phase != "done" || backendStore.saves != 2 ||
+		computeStore.record != originalRecord || computeStore.saves != originalSaves {
+		t.Fatal("backend package stage changed the original compute operation")
+	}
+	if err := ApplyDebianPackagePlan(ctx, backend, backend.Digest, agent, backendStore); err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyDebianPackagePlan(ctx, compute, compute.Digest, agent, computeStore); err != nil {
+		t.Fatal(err)
+	}
+	if agent.installs != 2 || backendStore.saves != 2 || computeStore.saves != originalSaves {
+		t.Fatal("completed package stage replay installed or saved again")
+	}
+	if err := ApplyDebianPackagePlan(ctx, backend, backend.Digest, agent, computeStore); err == nil {
+		t.Fatal("conflicting package operation reused the Incus journal")
+	}
+	if agent.installs != 2 || computeStore.record != originalRecord || computeStore.saves != originalSaves {
+		t.Fatal("conflicting shared journal changed the original operation")
 	}
 }
 

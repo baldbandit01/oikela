@@ -64,6 +64,15 @@ func run(ctx context.Context, args []string) error {
 		if flags.NArg() != 0 || *planFile == "" || *approval == "" {
 			return fmt.Errorf("apply requires a private plan file and its exact reviewed digest")
 		}
+		stateDirGiven := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "state-dir" {
+				stateDirGiven = true
+			}
+		})
+		if stateDirGiven && *stateDir == "" {
+			return fmt.Errorf("an explicitly selected operation directory cannot be empty")
+		}
 		data, err := os.ReadFile(*planFile)
 		if err != nil {
 			return err
@@ -72,15 +81,19 @@ func run(ctx context.Context, args []string) error {
 		if err := json.Unmarshal(data, &plan); err != nil {
 			return fmt.Errorf("package plan could not be read: %w", err)
 		}
-		if *stateDir == "" {
-			*stateDir = "/var/lib/oikela/host-packages"
-			if plan.Role == "compute-storage" {
-				*stateDir = "/var/lib/oikela/compute-storage-packages"
-			}
-		}
-		store := &managedhome.FileDebianPackageStore{Dir: *stateDir}
+		store := &managedhome.FileDebianPackageStore{Dir: packageStateDir(plan.Role, stateDirGiven, *stateDir)}
 		return managedhome.ApplyDebianPackagePlan(ctx, plan, *approval, agent, store)
 	default:
 		return fmt.Errorf("usage: oikela-packages preview --role compute|compute-storage|storage | apply --plan-file FILE --approve DIGEST")
 	}
+}
+
+func packageStateDir(role string, specified bool, selected string) string {
+	if specified {
+		return selected
+	}
+	if role == "compute-storage" {
+		return "/var/lib/oikela/compute-storage-packages"
+	}
+	return "/var/lib/oikela/host-packages"
 }

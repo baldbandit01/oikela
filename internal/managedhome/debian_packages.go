@@ -67,8 +67,12 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 			return DebianPackagePlan{}, fmt.Errorf("a required platform package is unavailable")
 		}
 	}
+	summary := fmt.Sprintf("Install %d Debian packages for the dedicated %s machine; no existing package may be removed or upgraded.", len(planned), role)
+	if role == "compute-storage" {
+		summary = fmt.Sprintf("Install %d Debian packages for workload storage on the same dedicated compute machine; no existing package may be removed or upgraded.", len(planned))
+	}
 	plan := DebianPackagePlan{Role: role, MachineID: machineID, OSID: osID, VersionID: version, Architecture: architecture, Kernel: kernel, Requested: requested, Install: planned,
-		Summary: fmt.Sprintf("Install %d Debian packages for the dedicated %s machine; no existing package may be removed or upgraded.", len(planned), role)}
+		Summary: summary}
 	canonical, err := json.Marshal(plan)
 	if err != nil {
 		return DebianPackagePlan{}, err

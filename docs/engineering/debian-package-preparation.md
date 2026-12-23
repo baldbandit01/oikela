@@ -7,7 +7,8 @@ It does not initialize disks or configure services.
 `oikela-packages preview --role compute|compute-storage|storage` reads the local machine and
 Debian 13 identity and simulates the configured package transaction with
 `apt-get -s --no-install-recommends`. Compute requests Incus. The separate
-compute-storage stage requests Btrfs tools for a managed Incus workload pool;
+compute-storage stage requests Btrfs tools on that same compute host for a
+managed Incus workload pool;
 it uses its own durable operation directory so an already completed Incus
 package record remains valid. Storage requests OpenZFS tools, DKMS, the current
 kernel headers and ZED. The reviewer rejects
