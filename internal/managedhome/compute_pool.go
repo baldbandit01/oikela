@@ -203,10 +203,11 @@ func computePoolDiskIsBtrfs(host FreshHost, selected string) bool {
 		if disk.StableID != selected {
 			continue
 		}
-		if disk.FSType == "btrfs" && len(disk.Children) == 0 {
+		if disk.FSType == "btrfs" && len(disk.Children) == 0 &&
+			disk.SignaturesChecked && disk.HasSignatures {
 			return true
 		}
-		return disk.FSType == "" && len(disk.Children) == 1 &&
+		return disk.FSType == "" && !disk.SignaturesChecked && !disk.HasSignatures && len(disk.Children) == 1 &&
 			disk.Children[0].Type == "part" && disk.Children[0].FSType == "btrfs" &&
 			len(disk.Children[0].Children) == 0
 	}

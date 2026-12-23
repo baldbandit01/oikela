@@ -20,13 +20,14 @@ func computePoolFixture(t *testing.T) (ComputePoolPlan, *fakeComputePoolAgent, *
 }
 
 type fakeComputePoolAgent struct {
-	observation      ComputePoolObservation
-	state            ComputePoolState
-	creates          int
-	failBeforeCreate bool
-	failAfterCreate  bool
-	afterFilesystem  string
-	observeErr       error
+	observation            ComputePoolObservation
+	state                  ComputePoolState
+	creates                int
+	failBeforeCreate       bool
+	failAfterCreate        bool
+	afterFilesystem        string
+	afterSignaturesMissing bool
+	observeErr             error
 }
 
 func (a *fakeComputePoolAgent) Observe(context.Context) (ComputePoolObservation, error) {
@@ -44,6 +45,8 @@ func (a *fakeComputePoolAgent) Create(_ context.Context, plan ComputePoolPlan) e
 	for i := range a.observation.Host.Disks {
 		if a.observation.Host.Disks[i].StableID == plan.Disk {
 			a.observation.Host.Disks[i].FSType = "btrfs"
+			a.observation.Host.Disks[i].SignaturesChecked = true
+			a.observation.Host.Disks[i].HasSignatures = !a.afterSignaturesMissing
 			if a.afterFilesystem != "" {
 				a.observation.Host.Disks[i].FSType = a.afterFilesystem
 			}
@@ -170,6 +173,16 @@ func TestComputePoolRefusesContradictoryBackingDisk(t *testing.T) {
 			t.Fatal("contradictory readback changed the durable state")
 		}
 	})
+	t.Run("after creation missing signature", func(t *testing.T) {
+		plan, agent, store := computePoolFixture(t)
+		agent.afterSignaturesMissing = true
+		if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+			t.Fatal("Btrfs label without signature evidence was accepted")
+		}
+		if agent.creates != 1 || store.record.Phase != "applying" || store.saves != 1 {
+			t.Fatal("contradictory readback changed the durable state")
+		}
+	})
 	for _, phase := range []string{"applying", "done"} {
 		t.Run("replay "+phase, func(t *testing.T) {
 			plan, agent, store := computePoolFixture(t)
@@ -189,10 +202,31 @@ func TestComputePoolRefusesContradictoryBackingDisk(t *testing.T) {
 			}
 		})
 	}
+	for _, phase := range []string{"applying", "done"} {
+		t.Run("missing signature replay "+phase, func(t *testing.T) {
+			plan, agent, store := computePoolFixture(t)
+			agent.failAfterCreate = phase == "applying"
+			_ = ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
+			before := store.saves
+			for i := range agent.observation.Host.Disks {
+				if agent.observation.Host.Disks[i].StableID == plan.Disk {
+					agent.observation.Host.Disks[i].HasSignatures = false
+				}
+			}
+			if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+				t.Fatal("Btrfs label without signature evidence was accepted on replay")
+			}
+			if agent.creates != 1 || store.saves != before || store.record.Phase != phase {
+				t.Fatal("contradictory replay changed the host or journal")
+			}
+		})
+	}
 	plan, agent, _ := computePoolFixture(t)
 	for i := range agent.observation.Host.Disks {
 		if agent.observation.Host.Disks[i].StableID == plan.Disk {
 			agent.observation.Host.Disks[i].Children = []FreshDisk{{Type: "part", FSType: "btrfs"}}
+			agent.observation.Host.Disks[i].SignaturesChecked = false
+			agent.observation.Host.Disks[i].HasSignatures = false
 		}
 	}
 	if !computePoolDiskIsBtrfs(agent.observation.Host, plan.Disk) {

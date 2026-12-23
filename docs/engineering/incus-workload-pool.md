@@ -20,8 +20,8 @@ durable `applying` record before invoking Incus. It reobserves the host and
 refuses a changed disk, server, driver, instance or pool state. Incus creates
 the `oikela` Btrfs pool from the selected stable disk link without a force
 option, with a creation marker in its description. Readback checks the pool's
-name, driver, source, marker, created state and Btrfs signature on the
-selected backing disk before saving `done`. A lost
+name, driver, source, marker, created state and consistent Btrfs filesystem
+and signature evidence on the selected backing disk before saving `done`. A lost
 response can be reconciled only when the matching journal and owned pool are
 both present. An identical replay verifies the pool without creating it again.
 A partial disk with no pool, an unowned pool or a changed operation stops for
