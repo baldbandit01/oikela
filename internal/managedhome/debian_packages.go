@@ -34,10 +34,12 @@ func DebianRequiredPackages(role, kernel string) ([]string, error) {
 	switch role {
 	case "compute":
 		return []string{"incus"}, nil
+	case "compute-storage":
+		return []string{"btrfs-progs"}, nil
 	case "storage":
 		return []string{"linux-headers-" + kernel, "zfs-dkms", "zfsutils-linux", "zfs-zed"}, nil
 	default:
-		return nil, fmt.Errorf("select the compute or storage role")
+		return nil, fmt.Errorf("select the compute, compute-storage or storage role")
 	}
 }
 

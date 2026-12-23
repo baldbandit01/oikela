@@ -23,13 +23,13 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: oikela-packages preview --role compute|storage | apply --plan-file FILE --approve DIGEST")
+		return fmt.Errorf("usage: oikela-packages preview --role compute|compute-storage|storage | apply --plan-file FILE --approve DIGEST")
 	}
 	agent := managedhome.LocalDebianPackageAgent{}
 	switch args[0] {
 	case "preview":
 		flags := flag.NewFlagSet("preview", flag.ContinueOnError)
-		role := flags.String("role", "", "compute or storage host")
+		role := flags.String("role", "", "compute, compute-storage or storage host")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -57,7 +57,7 @@ func run(ctx context.Context, args []string) error {
 		flags := flag.NewFlagSet("apply", flag.ContinueOnError)
 		planFile := flags.String("plan-file", "", "private reviewed package plan")
 		approval := flags.String("approve", "", "exact reviewed plan digest")
-		stateDir := flags.String("state-dir", "/var/lib/oikela/host-packages", "private durable operation directory")
+		stateDir := flags.String("state-dir", "", "private durable operation directory")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -72,9 +72,15 @@ func run(ctx context.Context, args []string) error {
 		if err := json.Unmarshal(data, &plan); err != nil {
 			return fmt.Errorf("package plan could not be read: %w", err)
 		}
+		if *stateDir == "" {
+			*stateDir = "/var/lib/oikela/host-packages"
+			if plan.Role == "compute-storage" {
+				*stateDir = "/var/lib/oikela/compute-storage-packages"
+			}
+		}
 		store := &managedhome.FileDebianPackageStore{Dir: *stateDir}
 		return managedhome.ApplyDebianPackagePlan(ctx, plan, *approval, agent, store)
 	default:
-		return fmt.Errorf("usage: oikela-packages preview --role compute|storage | apply --plan-file FILE --approve DIGEST")
+		return fmt.Errorf("usage: oikela-packages preview --role compute|compute-storage|storage | apply --plan-file FILE --approve DIGEST")
 	}
 }
