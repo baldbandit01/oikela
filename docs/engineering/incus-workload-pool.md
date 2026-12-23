@@ -13,14 +13,18 @@ inventory can remain stale. Before pool creation, `oikela-host
 compute-driver-refresh-review` previews a local Incus service restart only on
 the dedicated Debian 13 host with no pools or instances, one verified blank
 workload disk and no Btrfs driver. `compute-driver-refresh-apply --plan-file
-FILE --approve DIGEST` saves private durable intent, checks the exact target
-and installed tools, refuses an existing managed bridge, restarts only the
-local Incus service and reads back the Btrfs driver and empty inventory. An
-interrupted reply can be reconciled from the matching journal and readback;
-an identical completed replay does not restart the service, including after
-later Oikela stages create resources on the same verified host. An incomplete
-refresh still requires an empty host. If the driver is already present without
-a matching operation, review the host again. The plan
+FILE --approve DIGEST` checks the exact target, installed tools and empty
+network baseline before saving private durable intent. It records a separate
+`restart-requested` phase before restarting only the local Incus service,
+then reads back the Btrfs driver and unchanged empty inventory and network.
+An interrupted reply can be reconciled from the matching journal and
+readback. If the driver remains unavailable after a possible restart, replay
+stops for investigation and never repeats the service interruption. An
+identical completed replay verifies the empty target without restarting. Once
+later stages create resources, the installer must use the completed journal
+as a prerequisite instead of invoking this empty-host command again. If the
+driver is already present without a matching restart request, review the
+host again. The plan
 is bound to stable system and workload disk identities so device enumeration
 can change across a reboot without reassigning the target. This internal
 preparation stage runs before any workload pool or managed bridge is

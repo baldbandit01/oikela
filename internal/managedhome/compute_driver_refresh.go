@@ -50,6 +50,7 @@ func ReviewComputeDriverRefresh(before ComputePoolObservation) (ComputeDriverRef
 
 type ComputeDriverRefreshAgent interface {
 	Observe(context.Context) (ComputePoolObservation, error)
+	Ready(context.Context, ComputeDriverRefreshPlan) error
 	Refresh(context.Context, ComputeDriverRefreshPlan) error
 }
 
@@ -76,29 +77,31 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
 		return loadErr
 	}
-	if loadErr == nil && (record.Digest != recordDigest || record.Allocation != "" || (record.Phase != "applying" && record.Phase != "done")) {
+	if loadErr == nil && (record.Digest != recordDigest || record.Allocation != "" ||
+		(record.Phase != "applying" && record.Phase != "restart-requested" && record.Phase != "done")) {
 		return fmt.Errorf("another or uncertain driver refresh is recorded")
 	}
 	current, err := agent.Observe(ctx)
-	if err != nil || !computeDriverRefreshHostMatches(current, plan.Before) {
+	if err != nil || !computeDriverRefreshTargetMatches(current, plan.Before) {
 		return fmt.Errorf("compute host or Incus inventory changed")
 	}
-	// A completed stage is a read-only prerequisite check. Later product
-	// stages may have created a pool, network or instances on this same host.
+	if err := agent.Ready(ctx, plan); err != nil {
+		return fmt.Errorf("driver refresh prerequisite is unavailable: %w", err)
+	}
 	if loadErr == nil && record.Phase == "done" {
 		if !containsString(current.Drivers, "btrfs") {
 			return fmt.Errorf("the completed Btrfs driver is no longer available")
 		}
 		return nil
 	}
-	if !computeDriverRefreshTargetMatches(current, plan.Before) {
-		return fmt.Errorf("incomplete driver refresh needs the original empty host")
-	}
 	if containsString(current.Drivers, "btrfs") {
-		if errors.Is(loadErr, os.ErrNotExist) {
-			return fmt.Errorf("the Btrfs driver appeared without this operation; review the host again")
+		if loadErr != nil || record.Phase != "restart-requested" {
+			return fmt.Errorf("the Btrfs driver appeared without a recorded restart request; reconcile the host")
 		}
 		return store.Save(DurableOperationRecord{Digest: recordDigest, Phase: "done"})
+	}
+	if loadErr == nil && record.Phase == "restart-requested" {
+		return fmt.Errorf("Incus may already have restarted without the Btrfs driver; stop for reconciliation")
 	}
 	if !reflect.DeepEqual(current.Drivers, plan.Before.Drivers) {
 		return fmt.Errorf("the driver refresh target changed before restart")
@@ -108,12 +111,20 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 			return err
 		}
 	}
+	// The service request may succeed even if its reply is lost. Persist that
+	// possibility before invoking it; never repeat it on an uncertain retry.
+	if err := store.Save(DurableOperationRecord{Digest: recordDigest, Phase: "restart-requested"}); err != nil {
+		return err
+	}
 	if err := agent.Refresh(ctx, plan); err != nil {
 		return fmt.Errorf("Incus driver refresh stopped; reconcile the same operation: %w", err)
 	}
 	after, err := agent.Observe(ctx)
 	if err != nil || !computeDriverRefreshTargetMatches(after, plan.Before) || !containsString(after.Drivers, "btrfs") {
 		return fmt.Errorf("the Btrfs driver or empty compute target could not be verified")
+	}
+	if err := agent.Ready(ctx, plan); err != nil {
+		return fmt.Errorf("driver refresh readback prerequisite is unavailable: %w", err)
 	}
 	return store.Save(DurableOperationRecord{Digest: recordDigest, Phase: "done"})
 }
