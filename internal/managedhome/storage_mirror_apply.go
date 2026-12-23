@@ -62,8 +62,14 @@ func ApplyStorageMirrorPlanWithEvidence(ctx context.Context, plan StorageMirrorP
 	if loadErr == nil && (record.Digest != planBinding || (record.Phase != "applying" && record.Phase != "done")) {
 		return fmt.Errorf("another or uncertain mirror operation is recorded")
 	}
-	if approved != nil && (loadErr != nil || record.Phase != "applying") {
-		return fmt.Errorf("the original observation requires a matching applying journal")
+	if approved != nil && loadErr != nil {
+		return fmt.Errorf("the original observation requires a matching operation journal")
+	}
+	if approved != nil {
+		approvedPlan, err := ReviewStorageMirror(*approved, plan.Disks)
+		if err != nil || !reflect.DeepEqual(approvedPlan, plan) {
+			return fmt.Errorf("the original observation does not reproduce the reviewed plan")
+		}
 	}
 	observation, err := agent.Observe(ctx)
 	if err != nil {

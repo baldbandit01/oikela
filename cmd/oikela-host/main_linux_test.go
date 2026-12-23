@@ -1,0 +1,25 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestMirrorApplyRejectsExplicitEmptyObservationBeforeEffects(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"mirror-apply", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"),
+		"--approve", "reviewed", "--approved-observation=", "--state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "cannot be empty") {
+		t.Fatalf("empty evidence was not rejected before plan read: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("empty evidence created an operation journal")
+	}
+}

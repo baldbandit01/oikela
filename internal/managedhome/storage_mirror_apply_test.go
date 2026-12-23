@@ -189,6 +189,12 @@ func TestStorageMirrorApplyBoundMemoryDriftRetry(t *testing.T) {
 	if agent.creates != 1 || store.record.Phase != "done" {
 		t.Fatal("verified blank retry did not finish")
 	}
+	if err := ApplyStorageMirrorPlanWithEvidence(context.Background(), plan, plan.ObservationDigest, &original, agent, store); err != nil {
+		t.Fatal("verified done replay failed:", err)
+	}
+	if agent.creates != 1 || store.saves != 1 {
+		t.Fatal("done replay created or saved another operation")
+	}
 }
 
 func TestStorageMirrorNativePrecreatePredicate(t *testing.T) {

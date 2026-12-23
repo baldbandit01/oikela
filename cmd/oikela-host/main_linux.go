@@ -73,6 +73,15 @@ func run(ctx context.Context, args []string) error {
 		if flags.NArg() != 0 || *planFile == "" || *approval == "" {
 			return fmt.Errorf("mirror apply requires a private plan file and exact approval digest")
 		}
+		approvedFlagGiven := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "approved-observation" {
+				approvedFlagGiven = true
+			}
+		})
+		if approvedFlagGiven && *approvedFile == "" {
+			return fmt.Errorf("an explicitly requested original observation cannot be empty")
+		}
 		data, err := os.ReadFile(*planFile)
 		if err != nil {
 			return err
