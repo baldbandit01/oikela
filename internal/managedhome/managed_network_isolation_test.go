@@ -11,9 +11,23 @@ type fakeIsolationAgent struct {
 	*fakeManagedNetworkAgent
 	updates               int
 	failBefore, failAfter bool
+	readbacks             int
+	onRead                func(int, *fakeIsolationAgent)
 }
 
-func (a *fakeIsolationAgent) DisableRouting(_ context.Context, _ ManagedNetworkIsolationPlan) error {
+func (a *fakeIsolationAgent) Readback(ctx context.Context, plan ManagedNetworkPlan) (ManagedNetworkState, error) {
+	a.readbacks++
+	if a.onRead != nil {
+		a.onRead(a.readbacks, a)
+	}
+	return a.fakeManagedNetworkAgent.Readback(ctx, plan)
+}
+
+func (a *fakeIsolationAgent) DisableRouting(ctx context.Context, plan ManagedNetworkIsolationPlan) error {
+	allocation, routing, err := verifiedIsolationRead(ctx, plan.Network, a)
+	if err != nil || allocation != plan.Allocation || (routing != "" && routing != "true") {
+		return errors.New("native target changed before update")
+	}
 	a.updates++
 	if a.failBefore {
 		return errors.New("no effect")
@@ -152,5 +166,63 @@ func TestManagedNetworkIsolationReadsLockedFileJournal(t *testing.T) {
 	policy, err := ReviewManagedNetworkIsolation(context.Background(), network, &fakeIsolationAgent{fakeManagedNetworkAgent: agent}, creation)
 	if err != nil || policy.Allocation == "" {
 		t.Fatalf("completed private file journal could not be reviewed: %v", err)
+	}
+}
+
+func TestManagedNetworkIsolationRejectsJournalPathAliasBeforeLock(t *testing.T) {
+	network, agent, _ := managedNetworkApplyFixture(t)
+	creation := &FileDurableOperationStore{Dir: filepath.Join(t.TempDir(), "private-journal")}
+	if err := ApplyManagedNetworkPlan(context.Background(), network, network.ObservationDigest, agent, creation); err != nil {
+		t.Fatal(err)
+	}
+	policy, err := ReviewManagedNetworkIsolation(context.Background(), network, &fakeIsolationAgent{fakeManagedNetworkAgent: agent}, creation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := &FileDurableOperationStore{Dir: creation.Dir + "/"}
+	if err := ApplyManagedNetworkIsolation(context.Background(), policy, policy.Digest, &fakeIsolationAgent{fakeManagedNetworkAgent: agent}, creation, alias); err == nil {
+		t.Fatal("equivalent journal path was not refused")
+	}
+	unlock, err := creation.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	record, err := creation.Load()
+	if err != nil || record.Phase != "done" {
+		t.Fatal("original record changed after alias refusal")
+	}
+}
+
+func TestManagedNetworkIsolationRejectsLastReadDrift(t *testing.T) {
+	for _, stage := range []string{"before native update", "after native update", "completed replay"} {
+		t.Run(stage, func(t *testing.T) {
+			plan, agent, creation, isolation := isolationFixture(t)
+			if stage == "completed replay" {
+				if err := ApplyManagedNetworkIsolation(context.Background(), plan, plan.Digest, agent, creation, isolation); err != nil {
+					t.Fatal(err)
+				}
+			}
+			agent.readbacks = 0
+			agent.onRead = func(n int, a *fakeIsolationAgent) {
+				if (stage == "before native update" && n == 2) || (stage == "after native update" && n == 3) || (stage == "completed replay" && n == 1) {
+					owned := false
+					a.state.Managed = &owned
+				}
+			}
+			beforeSaves, beforeUpdates := isolation.saves, agent.updates
+			if err := ApplyManagedNetworkIsolation(context.Background(), plan, plan.Digest, agent, creation, isolation); err == nil {
+				t.Fatal("last-read ownership drift reported success")
+			}
+			if stage == "before native update" && (agent.updates != beforeUpdates || isolation.record.Phase != "applying") {
+				t.Fatal("pre-effect drift reached update")
+			}
+			if stage == "after native update" && (agent.updates != beforeUpdates+1 || isolation.record.Phase != "applying") {
+				t.Fatal("post-effect drift falsely completed")
+			}
+			if stage == "completed replay" && (agent.updates != beforeUpdates || isolation.saves != beforeSaves) {
+				t.Fatal("replay drift changed policy")
+			}
+		})
 	}
 }

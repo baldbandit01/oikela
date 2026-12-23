@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 )
 
@@ -51,47 +52,62 @@ func ReviewManagedNetworkIsolation(ctx context.Context, original ManagedNetworkP
 		return ManagedNetworkIsolationPlan{}, err
 	}
 	defer unlock()
-	return reviewManagedNetworkIsolationLocked(ctx, original, agent, creation)
+	plan, _, err := reviewManagedNetworkIsolationLocked(ctx, original, agent, creation)
+	return plan, err
 }
 
-func reviewManagedNetworkIsolationLocked(ctx context.Context, original ManagedNetworkPlan, agent ManagedNetworkIsolationAgent, creation DurableOperationStore) (ManagedNetworkIsolationPlan, error) {
+func reviewManagedNetworkIsolationLocked(ctx context.Context, original ManagedNetworkPlan, agent ManagedNetworkIsolationAgent, creation DurableOperationStore) (ManagedNetworkIsolationPlan, string, error) {
 	if original.NetworkName != "oikela0" || original.HostName == "" || original.MachineID == "" ||
 		original.ServerName != original.HostName || len(original.ObservationDigest) != 64 ||
 		!reflect.DeepEqual(original.Steps, managedNetworkSteps()) ||
 		!reflect.DeepEqual(original.Config, map[string]string{
 			"ipv4.address": "auto", "ipv4.dhcp": "true", "ipv4.nat": "false", "ipv6.address": "none",
 		}) {
-		return ManagedNetworkIsolationPlan{}, fmt.Errorf("the original reviewed Oikela network plan is required")
+		return ManagedNetworkIsolationPlan{}, "", fmt.Errorf("the original reviewed Oikela network plan is required")
 	}
 	if _, err := hex.DecodeString(original.ObservationDigest); err != nil {
-		return ManagedNetworkIsolationPlan{}, fmt.Errorf("the original network digest is invalid")
+		return ManagedNetworkIsolationPlan{}, "", fmt.Errorf("the original network digest is invalid")
 	}
 	binding, err := managedNetworkPlanBinding(original)
 	if err != nil {
-		return ManagedNetworkIsolationPlan{}, err
+		return ManagedNetworkIsolationPlan{}, "", err
 	}
 	record, err := creation.Load()
 	if err != nil || record.Digest != binding || record.Phase != "done" || record.Allocation == "" {
-		return ManagedNetworkIsolationPlan{}, fmt.Errorf("the completed Oikela bridge operation is required")
+		return ManagedNetworkIsolationPlan{}, "", fmt.Errorf("the completed Oikela bridge operation is required")
 	}
-	observation, err := agent.Observe(ctx)
-	if err != nil || !managedNetworkBaseMatches(observation, original) || !managedNetworkExists(observation, original.NetworkName) {
-		return ManagedNetworkIsolationPlan{}, fmt.Errorf("bridge or upstream inventory changed")
-	}
-	allocation, err := verifyManagedNetwork(ctx, observation, original, agent)
+	allocation, routing, err := verifiedIsolationRead(ctx, original, agent)
 	if err != nil || allocation != record.Allocation {
-		return ManagedNetworkIsolationPlan{}, fmt.Errorf("the approved bridge allocation changed")
-	}
-	state, err := agent.Readback(ctx, original)
-	if err != nil || (state.Config["ipv4.routing"] != "" && state.Config["ipv4.routing"] != "true" && state.Config["ipv4.routing"] != "false") {
-		return ManagedNetworkIsolationPlan{}, fmt.Errorf("bridge routing policy is unknown")
+		return ManagedNetworkIsolationPlan{}, "", fmt.Errorf("the approved bridge or allocation changed")
 	}
 	data, err := json.Marshal(struct{ Creation, Allocation, Policy string }{binding, allocation, "ipv4.routing=false"})
 	if err != nil {
-		return ManagedNetworkIsolationPlan{}, err
+		return ManagedNetworkIsolationPlan{}, "", err
 	}
 	sum := sha256.Sum256(data)
-	return ManagedNetworkIsolationPlan{Network: original, Allocation: allocation, Digest: hex.EncodeToString(sum[:]), Steps: managedIsolationSteps()}, nil
+	return ManagedNetworkIsolationPlan{Network: original, Allocation: allocation, Digest: hex.EncodeToString(sum[:]), Steps: managedIsolationSteps()}, routing, nil
+}
+
+// verifiedIsolationRead checks all bridge and upstream evidence, including
+// routing policy, on one network state readback for each decision.
+func verifiedIsolationRead(ctx context.Context, original ManagedNetworkPlan, agent ManagedNetworkIsolationAgent) (string, string, error) {
+	observation, err := agent.Observe(ctx)
+	if err != nil || !managedNetworkBaseMatches(observation, original) || !managedNetworkExists(observation, original.NetworkName) {
+		return "", "", fmt.Errorf("bridge or upstream inventory changed")
+	}
+	state, err := agent.Readback(ctx, original)
+	if err != nil {
+		return "", "", fmt.Errorf("bridge readback failed: %w", err)
+	}
+	allocation, err := verifyManagedNetworkState(observation, original, state)
+	if err != nil {
+		return "", "", err
+	}
+	routing := state.Config["ipv4.routing"]
+	if routing != "" && routing != "true" && routing != "false" {
+		return "", "", fmt.Errorf("bridge routing policy is unknown")
+	}
+	return allocation, routing, nil
 }
 
 // ApplyManagedNetworkIsolation records intent before modifying only the
@@ -103,6 +119,11 @@ func ApplyManagedNetworkIsolation(ctx context.Context, plan ManagedNetworkIsolat
 	if _, err := hex.DecodeString(plan.Digest); err != nil {
 		return fmt.Errorf("network isolation digest is invalid")
 	}
+	if same, err := sameOperationDirectory(creation, isolation); err != nil {
+		return err
+	} else if same {
+		return fmt.Errorf("network creation and isolation require distinct operation directories")
+	}
 	unlockCreation, err := creation.Lock()
 	if err != nil {
 		return err
@@ -113,7 +134,7 @@ func ApplyManagedNetworkIsolation(ctx context.Context, plan ManagedNetworkIsolat
 		return err
 	}
 	defer unlockIsolation()
-	refreshed, err := reviewManagedNetworkIsolationLocked(ctx, plan.Network, agent, creation)
+	refreshed, routing, err := reviewManagedNetworkIsolationLocked(ctx, plan.Network, agent, creation)
 	if err != nil || !reflect.DeepEqual(refreshed, plan) {
 		return fmt.Errorf("network isolation target changed; review again")
 	}
@@ -128,11 +149,7 @@ func ApplyManagedNetworkIsolation(ctx context.Context, plan ManagedNetworkIsolat
 		(record.Phase == "done" && record.Allocation != plan.Allocation)) {
 		return fmt.Errorf("network isolation record has an unexpected allocation")
 	}
-	state, err := agent.Readback(ctx, plan.Network)
-	if err != nil {
-		return err
-	}
-	if state.Config["ipv4.routing"] == "false" {
+	if routing == "false" {
 		if errors.Is(loadErr, os.ErrNotExist) {
 			return fmt.Errorf("unjournaled isolation policy cannot be adopted")
 		}
@@ -144,7 +161,7 @@ func ApplyManagedNetworkIsolation(ctx context.Context, plan ManagedNetworkIsolat
 	if record.Phase == "done" && loadErr == nil {
 		return fmt.Errorf("completed isolation policy is missing")
 	}
-	if state.Config["ipv4.routing"] != "" && state.Config["ipv4.routing"] != "true" {
+	if routing != "" && routing != "true" {
 		return fmt.Errorf("bridge routing policy changed")
 	}
 	if errors.Is(loadErr, os.ErrNotExist) {
@@ -155,13 +172,43 @@ func ApplyManagedNetworkIsolation(ctx context.Context, plan ManagedNetworkIsolat
 	if err := agent.DisableRouting(ctx, plan); err != nil {
 		return fmt.Errorf("network isolation stopped; reconcile the same reviewed operation: %w", err)
 	}
-	refreshed, err = reviewManagedNetworkIsolationLocked(ctx, plan.Network, agent, creation)
+	refreshed, routing, err = reviewManagedNetworkIsolationLocked(ctx, plan.Network, agent, creation)
 	if err != nil || !reflect.DeepEqual(refreshed, plan) {
 		return fmt.Errorf("isolated bridge or upstream could not be verified")
 	}
-	state, err = agent.Readback(ctx, plan.Network)
-	if err != nil || state.Config["ipv4.routing"] != "false" {
+	if routing != "false" {
 		return fmt.Errorf("bridge routing policy could not be verified")
 	}
 	return isolation.Save(DurableOperationRecord{Digest: plan.Digest, Phase: "done", Allocation: plan.Allocation})
+}
+
+func sameOperationDirectory(first, second DurableOperationStore) (bool, error) {
+	a, okA := first.(*FileDurableOperationStore)
+	b, okB := second.(*FileDurableOperationStore)
+	if !okA || !okB {
+		return false, nil
+	}
+	aPath, err := filepath.Abs(a.Dir)
+	if err != nil {
+		return false, err
+	}
+	bPath, err := filepath.Abs(b.Dir)
+	if err != nil {
+		return false, err
+	}
+	if filepath.Clean(aPath) == filepath.Clean(bPath) {
+		return true, nil
+	}
+	aInfo, aErr := os.Stat(aPath)
+	bInfo, bErr := os.Stat(bPath)
+	if aErr == nil && bErr == nil {
+		return os.SameFile(aInfo, bInfo), nil
+	}
+	if aErr != nil && !os.IsNotExist(aErr) {
+		return false, aErr
+	}
+	if bErr != nil && !os.IsNotExist(bErr) {
+		return false, bErr
+	}
+	return false, nil
 }

@@ -209,16 +209,11 @@ func (agent LocalManagedNetworkAgent) DisableRouting(ctx context.Context, plan M
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("network isolation requires scoped administrator access")
 	}
-	observation, err := agent.Observe(ctx)
-	if err != nil || !managedNetworkBaseMatches(observation, plan.Network) || !managedNetworkExists(observation, plan.Network.NetworkName) {
-		return fmt.Errorf("network isolation target changed immediately before update")
-	}
-	allocation, err := verifyManagedNetwork(ctx, observation, plan.Network, agent)
+	allocation, routing, err := verifiedIsolationRead(ctx, plan.Network, agent)
 	if err != nil || allocation != plan.Allocation {
-		return fmt.Errorf("network allocation changed immediately before update")
+		return fmt.Errorf("network ownership, allocation or upstream changed immediately before update")
 	}
-	state, err := agent.Readback(ctx, plan.Network)
-	if err != nil || (state.Config["ipv4.routing"] != "" && state.Config["ipv4.routing"] != "true") {
+	if routing != "" && routing != "true" {
 		return fmt.Errorf("network routing policy changed immediately before update")
 	}
 	output, err := exec.CommandContext(ctx, "incus", "--force-local", "network", "set", plan.Network.NetworkName,

@@ -4,7 +4,7 @@
 
 ### For households
 
-- Oikela can prepare a private home bridge with a separate reviewed step that blocks routing out of it before a home is attached.
+- Oikela's host preparation can review and apply a private bridge routing setting; access tests remain required before a home is attached.
 - On Connect, you can show or hide the Proxmox administrator password and each token while entering them; Oikela hides them again when you switch access methods, submit or leave the page.
 - If a claim code is invalid or expired, setup returns focus to its field; other Claim errors focus a message with a next step.
 - If Claim succeeds but setup sign-in fails, the message comes before the one-time recovery password so you can save it before reconnecting.
