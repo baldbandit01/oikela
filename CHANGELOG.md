@@ -4,6 +4,7 @@
 
 ### For households
 
+- On Connect, you can show or hide the Proxmox administrator password and each token while entering them; Oikela hides them again when you switch access methods, submit or leave the page.
 - If a claim code is invalid or expired, setup returns focus to its field; other Claim errors focus a message with a next step.
 - If Claim succeeds but setup sign-in fails, the message comes before the one-time recovery password so you can save it before reconnecting.
 - On the storage and protection step, you can show or hide each backup password while entering it. Oikela hides it again when you submit the form or leave the page.

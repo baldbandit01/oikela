@@ -35,6 +35,35 @@ func TestStoragePageOffersHiddenBackupPasswordControls(t *testing.T) {
 	}
 }
 
+func TestConnectOffersSeparateHiddenCredentialControls(t *testing.T) {
+	for _, guided := range []bool{true, false} {
+		var output bytes.Buffer
+		if err := providerPage.Execute(&output, map[string]any{
+			"Provider": providerView{}, "Guided": guided, "CSRF": "fixture-csrf", "Nav": adminNav{},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		html := output.String()
+		if !strings.Contains(html, `<script src="/setup-secrets.js" defer></script>`) || strings.Count(html, `data-password-toggle=`) != 4 {
+			t.Fatal("Connect must load four independent password controls")
+		}
+		for _, secret := range []struct{ id, label, noun, nounAttribute string }{
+			{"connect-admin-password", "Proxmox administrator", "password", ""},
+			{"connect-admin-token", "temporary administrator access", "token", ` data-password-noun="token"`},
+			{"connect-audit-token", "read-only access", "token", ` data-password-noun="token"`},
+			{"connect-workload-token", "workload access", "token", ` data-password-noun="token"`},
+		} {
+			button := `type="button" class="password-reveal" data-password-toggle="` + secret.id + `" data-password-label="` + secret.label + `"` + secret.nounAttribute + ` aria-controls="` + secret.id + `" aria-describedby="` + secret.id + `-visibility" aria-label="Show ` + secret.noun + ` for ` + secret.label + `" hidden>Show ` + secret.noun + `</button>`
+			statusNoun := strings.ToUpper(secret.noun[:1]) + secret.noun[1:]
+			if !strings.Contains(html, `id="`+secret.id+`" type="password"`) ||
+				!strings.Contains(html, button) ||
+				!strings.Contains(html, `id="`+secret.id+`-visibility" class="password-visibility" role="status">`+statusNoun+` hidden.`) {
+				t.Fatalf("Connect secret %s has incorrect hidden reveal wording or wiring", secret.id)
+			}
+		}
+	}
+}
+
 func TestRecoveryPagesOfferSeparateHiddenRevealControls(t *testing.T) {
 	for _, page := range []struct {
 		name, mode string
@@ -105,15 +134,18 @@ const fields = {
   first: {type: "password", value: "first fixture secret", form: firstForm},
   second: {type: "password", value: "second fixture secret", form: firstForm},
   third: {type: "password", value: "third fixture secret", form: secondForm},
+  token: {type: "password", value: "token fixture secret", form: firstForm},
 };
 const statuses = {
   "first-visibility": {textContent: "Password hidden."},
   "second-visibility": {textContent: "Password hidden."},
   "third-visibility": {textContent: "Password hidden."},
+  "token-visibility": {textContent: "Token hidden."},
 };
-const toggles = ["first", "second", "third"].map(id => {
+const methods = [listeners(), listeners()];
+const toggles = ["first", "second", "third", "token"].map(id => {
   const toggle = {
-    dataset: {passwordToggle: id, passwordLabel: id + " recovery"},
+    dataset: {passwordToggle: id, passwordLabel: id === "token" ? "workload access" : id + " recovery", passwordNoun: id === "token" ? "token" : undefined},
     hidden: true, textContent: "Show password", attributes: {}, handlers: {},
     addEventListener: (name, fn) => { toggle.handlers[name] = fn; },
     setAttribute: (name, value) => { toggle.attributes[name] = value; },
@@ -123,7 +155,7 @@ const toggles = ["first", "second", "third"].map(id => {
 const document = {
   ...listeners(), hidden: false,
   activeElement: toggles[0],
-  querySelectorAll: (selector) => selector === "button[data-password-toggle]" ? toggles : [],
+  querySelectorAll: (selector) => selector === "button[data-password-toggle]" ? toggles : selector === 'input[name="method"]' ? methods : [],
   getElementById: (id) => fields[id] || statuses[id] || null,
   querySelector: () => null,
 };
@@ -157,6 +189,27 @@ assert.equal(toggles[1].attributes["aria-label"], "Show password for second reco
 assert.equal(fields.first.value, "first fixture secret");
 assert.equal(fields.second.value, "second fixture secret");
 assert.equal(fields.third.value, "third fixture secret");
+document.activeElement = toggles[3];
+press("Space");
+assert.equal(fields.token.type, "text");
+assert.equal(fields.first.type, "text", "token reveal does not hide the independent password");
+assert.equal(toggles[3].textContent, "Hide token");
+assert.equal(toggles[3].attributes["aria-label"], "Hide token for workload access");
+assert.equal(statuses["token-visibility"].textContent, "Token visible.");
+assert.equal(fields.token.value, "token fixture secret", "token retained while revealed");
+press("Space");
+assert.equal(fields.token.type, "password");
+assert.equal(statuses["token-visibility"].textContent, "Token hidden.");
+assert.equal(fields.token.value, "token fixture secret", "token retained after hiding");
+toggles[3].handlers.click();
+firstForm.dispatch("invalid");
+assert.equal(fields.token.type, "text", "invalid submission keeps the entered token available to correct");
+assert.equal(fields.token.value, "token fixture secret", "invalid submission retains the token");
+methods[1].dispatch("change");
+assert.equal(fields.token.type, "password", "switching authorization methods masks the token");
+assert.equal(fields.first.type, "password", "switching authorization methods masks the password");
+assert.equal(fields.token.value, "token fixture secret", "method switch retains the token");
+document.activeElement = toggles[1];
 for (const event of ["submit", "reset"]) {
   if (fields.first.type === "password") toggles[0].handlers.click();
   assert.equal(fields.first.type, "text", event + " before dispatch");
@@ -167,10 +220,13 @@ for (const event of ["submit", "reset"]) {
 toggles[0].handlers.click();
 toggles[1].handlers.click();
 toggles[2].handlers.click();
-assert.ok(Object.values(fields).every(field => field.type === "text"), "all three visible before drive submit");
+toggles[3].handlers.click();
+assert.ok(Object.values(fields).every(field => field.type === "text"), "all four visible before drive submit");
 firstForm.dispatch("submit");
 assert.equal(fields.first.type, "password", "drive password masked on submit");
 assert.equal(fields.second.type, "password", "drive confirmation masked on submit");
+assert.equal(fields.token.type, "password", "token masked on submit");
+assert.equal(fields.token.value, "token fixture secret", "token retained after submit");
 assert.equal(fields.third.type, "text", "drive submit must not mask account password");
 secondForm.dispatch("submit");
 assert.equal(fields.third.type, "password", "account password masked on submit");
