@@ -17,8 +17,10 @@ FILE --approve DIGEST` saves private durable intent, checks the exact target
 and installed tools, refuses an existing managed bridge, restarts only the
 local Incus service and reads back the Btrfs driver and empty inventory. An
 interrupted reply can be reconciled from the matching journal and readback;
-an identical completed replay does not restart the service. If the driver is
-already present without a matching operation, review the host again. The plan
+an identical completed replay does not restart the service, including after
+later Oikela stages create resources on the same verified host. An incomplete
+refresh still requires an empty host. If the driver is already present without
+a matching operation, review the host again. The plan
 is bound to stable system and workload disk identities so device enumeration
 can change across a reboot without reassigning the target. This internal
 preparation stage runs before any workload pool or managed bridge is

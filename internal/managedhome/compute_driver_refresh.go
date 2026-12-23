@@ -80,20 +80,25 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 		return fmt.Errorf("another or uncertain driver refresh is recorded")
 	}
 	current, err := agent.Observe(ctx)
-	if err != nil || !computeDriverRefreshTargetMatches(current, plan.Before) {
+	if err != nil || !computeDriverRefreshHostMatches(current, plan.Before) {
 		return fmt.Errorf("compute host or Incus inventory changed")
+	}
+	// A completed stage is a read-only prerequisite check. Later product
+	// stages may have created a pool, network or instances on this same host.
+	if loadErr == nil && record.Phase == "done" {
+		if !containsString(current.Drivers, "btrfs") {
+			return fmt.Errorf("the completed Btrfs driver is no longer available")
+		}
+		return nil
+	}
+	if !computeDriverRefreshTargetMatches(current, plan.Before) {
+		return fmt.Errorf("incomplete driver refresh needs the original empty host")
 	}
 	if containsString(current.Drivers, "btrfs") {
 		if errors.Is(loadErr, os.ErrNotExist) {
 			return fmt.Errorf("the Btrfs driver appeared without this operation; review the host again")
 		}
-		if record.Phase == "done" {
-			return nil
-		}
 		return store.Save(DurableOperationRecord{Digest: recordDigest, Phase: "done"})
-	}
-	if loadErr == nil && record.Phase == "done" {
-		return fmt.Errorf("the completed Btrfs driver is no longer available")
 	}
 	if !reflect.DeepEqual(current.Drivers, plan.Before.Drivers) {
 		return fmt.Errorf("the driver refresh target changed before restart")
@@ -114,30 +119,38 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 }
 
 func computeDriverRefreshTargetMatches(current, before ComputePoolObservation) bool {
+	if !computeDriverRefreshHostMatches(current, before) || current.InstanceCount != 0 || len(current.Pools) != 0 {
+		return false
+	}
+	candidates, err := freshCandidates(current.Host)
+	return err == nil && len(candidates) == 1
+}
+
+func computeDriverRefreshHostMatches(current, before ComputePoolObservation) bool {
 	if current.Host.Name != before.Host.Name || current.Host.MachineID != before.Host.MachineID ||
 		current.Host.OSID != before.Host.OSID || current.Host.VersionID != before.Host.VersionID ||
 		current.Host.Architecture != before.Host.Architecture || !current.Host.IncusPresent || current.Host.ZFSPresent ||
-		current.ServerName != before.ServerName || current.InstanceCount != 0 || len(current.Pools) != 0 ||
+		current.ServerName != before.ServerName ||
 		len(current.Host.Disks) != 2 || len(before.Host.Disks) != 2 {
 		return false
 	}
-	beforeCandidates, beforeErr := freshCandidates(before.Host)
-	currentCandidates, currentErr := freshCandidates(current.Host)
-	if beforeErr != nil || currentErr != nil || len(beforeCandidates) != 1 || len(currentCandidates) != 1 ||
-		beforeCandidates[0].StableID != currentCandidates[0].StableID ||
-		beforeCandidates[0].SizeBytes != currentCandidates[0].SizeBytes {
-		return false
-	}
+	matched := map[string]bool{}
 	for _, original := range before.Host.Disks {
-		if freshMountCount(original, "/") != 1 {
-			continue
+		if !validFreshStableID(original.StableID) || matched[original.StableID] {
+			return false
 		}
+		found := false
 		for _, observed := range current.Host.Disks {
 			if observed.StableID == original.StableID && observed.SizeBytes == original.SizeBytes &&
-				freshMountCount(observed, "/") == 1 {
-				return true
+				observed.Type == "disk" && !observed.ReadOnly && !observed.Removable &&
+				freshMountCount(observed, "/") == freshMountCount(original, "/") {
+				found = true
 			}
 		}
+		if !found {
+			return false
+		}
+		matched[original.StableID] = true
 	}
-	return false
+	return len(matched) == 2
 }

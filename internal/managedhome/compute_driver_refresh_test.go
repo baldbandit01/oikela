@@ -77,11 +77,22 @@ func TestDriverRefreshApplyReplayAndChangedTarget(t *testing.T) {
 	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 {
 		t.Fatalf("stable disk identity was lost after enumeration order changed: %v", err)
 	}
-	agent.observation.Pools = []string{"unexpected"}
-	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
-		t.Fatal("occupied target was accepted after refresh")
+	agent.observation.Pools = []string{"oikela"}
+	agent.observation.InstanceCount = 1
+	for i := range agent.observation.Host.Disks {
+		if freshMountCount(agent.observation.Host.Disks[i], "/") == 0 {
+			agent.observation.Host.Disks[i].FSType = "btrfs"
+			agent.observation.Host.Disks[i].HasSignatures = true
+		}
 	}
-	agent.observation.Pools = nil
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 || store.saves != 2 {
+		t.Fatalf("completed stage could not be checked after downstream provisioning: %v", err)
+	}
+	agent.observation.Host.MachineID = "different"
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
+		t.Fatal("completed stage accepted a different host")
+	}
+	agent.observation.Host.MachineID = plan.Before.Host.MachineID
 	agent.observation.Drivers = []string{"dir"}
 	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || agent.restarts != 1 {
 		t.Fatal("completed refresh silently restarted after driver disappeared")
@@ -110,6 +121,17 @@ func TestDriverRefreshLostReplyAndUnsafeRetry(t *testing.T) {
 		}
 		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 || store.record.Phase != "done" {
 			t.Fatalf("retry did not reconcile driver readback: %v", err)
+		}
+	})
+	t.Run("incomplete stage needs empty host", func(t *testing.T) {
+		plan, agent, store := driverRefreshFixture(t)
+		agent.lostReply = true
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
+			t.Fatal("lost reply was accepted")
+		}
+		agent.observation.Pools = []string{"unexpected"}
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || agent.restarts != 1 || store.record.Phase != "applying" {
+			t.Fatal("incomplete operation accepted a newly occupied host")
 		}
 	})
 	t.Run("target changed", func(t *testing.T) {
