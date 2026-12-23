@@ -13,8 +13,8 @@ required package. The preview binds role, machine identity, kernel and planned
 package versions in a digest. It does not establish repository authenticity
 or permission to install. The explicit `apply --plan-file FILE --approve DIGEST`
 operation rechecks the local host and transaction before requesting root-owned
-package installation. It pins reviewed versions, refuses unreviewed remaining
-changes and records `applying` and `done` phases in a private, durable directory
+package installation. It pins reviewed versions, refuses unreviewed install or
+configuration actions and records `applying` and `done` phases in a private, durable directory
 on that host. A repeated completed request verifies versions without installing
 again. A failed install can be retried with the same plan if the package manager
 can still simulate its remaining work. A damaged or locked dpkg database requires

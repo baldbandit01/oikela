@@ -20,6 +20,9 @@ func (a *fakePackageAgent) Identity(context.Context) (DebianHostIdentity, error)
 	return a.identity, nil
 }
 func (a *fakePackageAgent) Simulate(_ context.Context, specs []string) ([]byte, error) {
+	if len(specs) == 1 && specs[0] == "incus" {
+		specs = []string{"incus-base", "incus"}
+	}
 	var lines []string
 	for _, spec := range specs {
 		name, version, pinned := strings.Cut(spec, "=")
@@ -28,6 +31,7 @@ func (a *fakePackageAgent) Simulate(_ context.Context, specs []string) ([]byte, 
 		}
 		if a.installed[name] != version {
 			lines = append(lines, "Inst "+name+" ("+version+" Debian:13/stable [amd64])")
+			lines = append(lines, "Conf "+name+" ("+version+" Debian:13/stable [amd64])")
 		}
 	}
 	if a.extra != "" {
@@ -75,7 +79,7 @@ func packageApplyFixture(t *testing.T) (DebianPackagePlan, *fakePackageAgent, *f
 	t.Helper()
 	const kernel = "6.12.122+deb13-amd64"
 	a := &fakePackageAgent{identity: DebianHostIdentity{"machine-A", "debian", "13", "x86_64", kernel}, installed: map[string]string{}}
-	simulation, err := a.Simulate(context.Background(), []string{"incus"})
+	simulation, err := a.Simulate(context.Background(), []string{"incus-base", "incus"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +126,40 @@ func TestDebianPackageApplyInterruptedRetry(t *testing.T) {
 	}
 	if store.record.Phase != "done" || agent.installs != 2 {
 		t.Fatal("retry did not finish")
+	}
+}
+
+func TestDebianPackageApplyPartiallyCompletedRetry(t *testing.T) {
+	plan, agent, store := packageApplyFixture(t)
+	store.exists = true
+	store.record = DebianPackageRecord{Digest: plan.Digest, Phase: "applying"}
+	agent.installed["incus-base"] = "6.0.4-2+deb13u12"
+	agent.extra = "Conf incus-base (6.0.4-2+deb13u12 Debian:13/stable [amd64])"
+	if err := ApplyDebianPackagePlan(context.Background(), plan, plan.Digest, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	if store.record.Phase != "done" || agent.installs != 1 {
+		t.Fatal("partially completed package operation did not finish")
+	}
+}
+
+func TestDebianPackageApplyRejectsUnreviewedConfigurationOnRetry(t *testing.T) {
+	for _, extra := range []string{
+		"Conf surprise (1.0 Debian:13/stable [amd64])",
+		"Conf incus (9.9 Debian:13/stable [amd64])",
+	} {
+		t.Run(extra, func(t *testing.T) {
+			plan, agent, store := packageApplyFixture(t)
+			store.exists = true
+			store.record = DebianPackageRecord{Digest: plan.Digest, Phase: "applying"}
+			agent.extra = extra
+			if err := ApplyDebianPackagePlan(context.Background(), plan, plan.Digest, agent, store); err == nil {
+				t.Fatal("unreviewed configuration was accepted on retry")
+			}
+			if agent.installs != 0 || store.record.Phase != "applying" || store.saves != 0 {
+				t.Fatal("rejected retry changed the package operation")
+			}
+		})
 	}
 }
 

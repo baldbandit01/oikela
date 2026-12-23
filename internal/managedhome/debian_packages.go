@@ -52,7 +52,7 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 	if err != nil {
 		return DebianPackagePlan{}, err
 	}
-	planned, err := parseDebianPackageChanges(simulation, true)
+	planned, err := parseDebianPackageChanges(simulation, true, nil)
 	if err != nil {
 		return DebianPackagePlan{}, err
 	}
@@ -76,9 +76,10 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 	return plan, nil
 }
 
-func parseDebianPackageChanges(simulation []byte, requireInstall bool) ([]DebianPackage, error) {
+func parseDebianPackageChanges(simulation []byte, requireInstall bool, allowedConfigurations map[string]string) ([]DebianPackage, error) {
 	var planned []DebianPackage
 	seen := map[string]bool{}
+	configured := map[string]string{}
 	scanner := bufio.NewScanner(strings.NewReader(string(simulation)))
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -89,21 +90,42 @@ func parseDebianPackageChanges(simulation []byte, requireInstall bool) ([]Debian
 		if fields[0] == "Remv" || fields[0] == "Purg" || strings.Contains(line, "packages will be REMOVED") {
 			return nil, fmt.Errorf("package preparation would remove existing software")
 		}
-		if fields[0] != "Inst" {
+		if fields[0] != "Inst" && fields[0] != "Conf" {
 			continue
 		}
-		if len(fields) < 4 || !strings.HasPrefix(fields[2], "(") || seen[fields[1]] {
-			return nil, fmt.Errorf("package preparation contains an upgrade or ambiguous package")
+		if len(fields) < 4 || !strings.HasPrefix(fields[2], "(") {
+			return nil, fmt.Errorf("package preparation contains an ambiguous package action")
 		}
 		name, packageVersion := fields[1], strings.TrimPrefix(fields[2], "(")
 		if !debianPackageSpec.MatchString(name) || !debianPackageSpec.MatchString(packageVersion) {
 			return nil, fmt.Errorf("package preparation has an invalid package")
 		}
-		seen[name] = true
-		planned = append(planned, DebianPackage{name, packageVersion})
+		if fields[0] == "Inst" {
+			if seen[name] {
+				return nil, fmt.Errorf("package preparation contains a repeated install")
+			}
+			seen[name] = true
+			planned = append(planned, DebianPackage{name, packageVersion})
+		} else {
+			if _, duplicate := configured[name]; duplicate {
+				return nil, fmt.Errorf("package preparation contains a repeated configuration")
+			}
+			configured[name] = packageVersion
+		}
 	}
 	if scanner.Err() != nil || (requireInstall && len(planned) == 0) {
 		return nil, fmt.Errorf("package preparation could not be verified")
+	}
+	if allowedConfigurations == nil {
+		allowedConfigurations = map[string]string{}
+		for _, item := range planned {
+			allowedConfigurations[item.Name] = item.Version
+		}
+	}
+	for name, version := range configured {
+		if allowedConfigurations[name] != version {
+			return nil, fmt.Errorf("package preparation would configure an unreviewed package")
+		}
 	}
 	return planned, nil
 }

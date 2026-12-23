@@ -49,6 +49,8 @@ func TestDebianPackagePreviewRefusesUnsafeTransactions(t *testing.T) {
 		{"missing required", "storage", "debian", "6.12.122+deb13-amd64", storageAptFixture[:strings.Index(storageAptFixture, "Inst zfs-zed")]},
 		{"duplicate", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Inst incus (6.0.4-2+deb13u12 Debian:13/stable [amd64])\n"},
 		{"unexpected name", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Inst incus/evil (1.0 Debian:13/stable [amd64])\n"},
+		{"unexpected configuration", "compute", "debian", "6.12.122+deb13-amd64", computeAptFixture + "Conf surprise (1.0 Debian:13/stable [amd64])\n"},
+		{"wrong configuration version", "compute", "debian", "6.12.122+deb13-amd64", strings.Replace(computeAptFixture, "Conf incus (6.0.4-2+deb13u12", "Conf incus (9.9", 1)},
 		{"unsupported OS", "compute", "ubuntu", "6.12.122+deb13-amd64", computeAptFixture},
 		{"invalid kernel", "storage", "debian", "../evil", storageAptFixture},
 	} {

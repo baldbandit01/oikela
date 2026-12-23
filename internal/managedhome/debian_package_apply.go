@@ -91,7 +91,7 @@ func ApplyDebianPackagePlan(ctx context.Context, plan DebianPackagePlan, approva
 	if err != nil {
 		return fmt.Errorf("remaining package transaction could not be verified: %w", err)
 	}
-	remaining, err := parseDebianPackageChanges(simulation, false)
+	remaining, err := parseDebianPackageChanges(simulation, false, wanted)
 	if err != nil {
 		return err
 	}
