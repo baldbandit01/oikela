@@ -27,8 +27,11 @@ type fakeComputePoolAgent struct {
 	failAfterCreate        bool
 	afterFilesystem        string
 	afterSignaturesMissing bool
+	afterBackingUUID       string
 	observeErr             error
 }
+
+const fakeBackingUUID = "11111111-1111-1111-1111-111111111111"
 
 func (a *fakeComputePoolAgent) Observe(context.Context) (ComputePoolObservation, error) {
 	if a.observeErr != nil {
@@ -52,14 +55,17 @@ func (a *fakeComputePoolAgent) Create(_ context.Context, plan ComputePoolPlan) e
 			}
 		}
 	}
-	a.state = ComputePoolState{Name: plan.PoolName, Driver: "btrfs", Source: plan.Disk,
+	a.state = ComputePoolState{Name: plan.PoolName, Driver: "btrfs", Source: fakeBackingUUID, BackingUUID: fakeBackingUUID,
 		Description: "oikela:" + plan.ObservationDigest, Status: "Created"}
+	if a.afterBackingUUID != "" {
+		a.state.BackingUUID = a.afterBackingUUID
+	}
 	if a.failAfterCreate {
 		return errors.New("lost response")
 	}
 	return nil
 }
-func (a *fakeComputePoolAgent) Readback(context.Context, string) (ComputePoolState, error) {
+func (a *fakeComputePoolAgent) Readback(context.Context, ComputePoolPlan) (ComputePoolState, error) {
 	return a.state, nil
 }
 
@@ -158,6 +164,34 @@ func TestComputePoolInterruptedCreateAndUnsafeRetry(t *testing.T) {
 		agent.state.Description = "another operation"
 		if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil || agent.creates != 1 || store.record.Phase != "applying" {
 			t.Fatal("pool with wrong marker was adopted")
+		}
+	})
+	t.Run("different backing UUID", func(t *testing.T) {
+		plan, agent, store := computePoolFixture(t)
+		agent.failAfterCreate = true
+		_ = ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
+		agent.state.BackingUUID = "22222222-2222-2222-2222-222222222222"
+		if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+			agent.creates != 1 || store.saves != 1 || store.record.Phase != "applying" {
+			t.Fatal("pool on a different backing disk was adopted")
+		}
+	})
+	t.Run("different backing UUID after create", func(t *testing.T) {
+		plan, agent, store := computePoolFixture(t)
+		agent.afterBackingUUID = "22222222-2222-2222-2222-222222222222"
+		if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+			agent.creates != 1 || store.saves != 1 || store.record.Phase != "applying" {
+			t.Fatal("pool source mismatch was marked done")
+		}
+	})
+	t.Run("source path rather than UUID", func(t *testing.T) {
+		plan, agent, store := computePoolFixture(t)
+		agent.failAfterCreate = true
+		_ = ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
+		agent.state.Source = plan.Disk
+		if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+			agent.creates != 1 || store.saves != 1 {
+			t.Fatal("unverified source representation was adopted")
 		}
 	})
 }

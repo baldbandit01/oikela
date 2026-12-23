@@ -112,8 +112,8 @@ func (LocalComputePoolAgent) Create(ctx context.Context, plan ComputePoolPlan) e
 	return nil
 }
 
-func (LocalComputePoolAgent) Readback(ctx context.Context, name string) (ComputePoolState, error) {
-	data, err := runLocalIncus(ctx, "query", "/1.0/storage-pools/"+name)
+func (LocalComputePoolAgent) Readback(ctx context.Context, plan ComputePoolPlan) (ComputePoolState, error) {
+	data, err := runLocalIncus(ctx, "query", "/1.0/storage-pools/"+plan.PoolName)
 	if err != nil || incusUniqueKeys(data) != nil {
 		return ComputePoolState{}, fmt.Errorf("Incus pool readback failed")
 	}
@@ -124,6 +124,10 @@ func (LocalComputePoolAgent) Readback(ctx context.Context, name string) (Compute
 	if err := json.Unmarshal(data, &pool); err != nil {
 		return ComputePoolState{}, fmt.Errorf("Incus pool readback is ambiguous")
 	}
+	backing, err := exec.CommandContext(ctx, "blkid", "-p", "-s", "UUID", "-o", "value", plan.Disk).Output()
+	if err != nil {
+		return ComputePoolState{}, fmt.Errorf("selected compute disk UUID could not be read")
+	}
 	return ComputePoolState{Name: pool.Name, Driver: pool.Driver, Source: pool.Config["source"],
-		Description: pool.Description, Status: pool.Status}, nil
+		BackingUUID: strings.TrimSpace(string(backing)), Description: pool.Description, Status: pool.Status}, nil
 }

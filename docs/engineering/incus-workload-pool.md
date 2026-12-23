@@ -19,13 +19,19 @@ reviewed plan and approval on the same host. It locks and saves a private
 durable `applying` record before invoking Incus. It reobserves the host and
 refuses a changed disk, server, driver, instance or pool state. Incus creates
 the `oikela` Btrfs pool from the selected stable disk link without a force
-option, with a creation marker in its description. Readback checks the pool's
-name, driver, source, marker, created state and consistent Btrfs filesystem
+option, with a creation marker in its description. Incus reports the resulting
+pool source as a Btrfs filesystem UUID, so readback compares that UUID with a
+fresh read from the selected stable disk link. Readback also checks the pool's
+name, driver, marker, created state and consistent Btrfs filesystem
 and signature evidence on the selected backing disk before saving `done`. A lost
 response can be reconciled only when the matching journal and owned pool are
 both present. An identical replay verifies the pool without creating it again.
 A partial disk with no pool, an unowned pool or a changed operation stops for
-reconciliation. The helper does not wipe or repair a partial disk.
+reconciliation. The helper does not wipe or repair a partial disk. The first
+disposable-host creation reached `Created` but retained an `applying` journal
+because the earlier readback expected the input link rather than Incus's UUID.
+It did not issue a second create. Journal-bound completion on the corrected
+source remains to be qualified.
 
 Raw observations and plans contain private machine and device identities;
 keep them outside public issues and commits. This is an internal product

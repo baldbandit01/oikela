@@ -85,13 +85,13 @@ func containsString(values []string, wanted string) bool {
 }
 
 type ComputePoolState struct {
-	Name, Driver, Source, Description, Status string
+	Name, Driver, Source, BackingUUID, Description, Status string
 }
 
 type ComputePoolAgent interface {
 	Observe(context.Context) (ComputePoolObservation, error)
 	Create(context.Context, ComputePoolPlan) error
-	Readback(context.Context, string) (ComputePoolState, error)
+	Readback(context.Context, ComputePoolPlan) (ComputePoolState, error)
 }
 
 // ApplyComputePoolPlan records intent before any create. A matching existing
@@ -215,10 +215,29 @@ func computePoolDiskIsBtrfs(host FreshHost, selected string) bool {
 }
 
 func verifyComputePool(ctx context.Context, plan ComputePoolPlan, agent ComputePoolAgent) error {
-	pool, err := agent.Readback(ctx, plan.PoolName)
-	if err != nil || pool.Name != plan.PoolName || pool.Driver != "btrfs" || pool.Source != plan.Disk ||
+	pool, err := agent.Readback(ctx, plan)
+	if err != nil || pool.Name != plan.PoolName || pool.Driver != "btrfs" ||
+		!validCanonicalUUID(pool.Source) || pool.Source != pool.BackingUUID ||
 		pool.Description != "oikela:"+plan.ObservationDigest || pool.Status != "Created" {
 		return fmt.Errorf("compute pool ownership, source or health could not be verified")
 	}
 	return nil
+}
+
+func validCanonicalUUID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for index, char := range value {
+		if index == 8 || index == 13 || index == 18 || index == 23 {
+			if char != '-' {
+				return false
+			}
+			continue
+		}
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
