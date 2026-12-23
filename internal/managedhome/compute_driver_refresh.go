@@ -50,7 +50,7 @@ func ReviewComputeDriverRefresh(before ComputePoolObservation) (ComputeDriverRef
 
 type ComputeDriverRefreshAgent interface {
 	Observe(context.Context) (ComputePoolObservation, error)
-	Ready(context.Context, ComputeDriverRefreshPlan) error
+	Ready(context.Context, ComputeDriverRefreshPlan, bool) error
 	Refresh(context.Context, ComputeDriverRefreshPlan) error
 }
 
@@ -82,17 +82,23 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 		return fmt.Errorf("another or uncertain driver refresh is recorded")
 	}
 	current, err := agent.Observe(ctx)
-	if err != nil || !computeDriverRefreshTargetMatches(current, plan.Before) {
+	if err != nil || !computeDriverRefreshHostMatches(current, plan.Before) {
 		return fmt.Errorf("compute host or Incus inventory changed")
-	}
-	if err := agent.Ready(ctx, plan); err != nil {
-		return fmt.Errorf("driver refresh prerequisite is unavailable: %w", err)
 	}
 	if loadErr == nil && record.Phase == "done" {
 		if !containsString(current.Drivers, "btrfs") {
 			return fmt.Errorf("the completed Btrfs driver is no longer available")
 		}
+		if err := agent.Ready(ctx, plan, false); err != nil {
+			return fmt.Errorf("completed driver refresh tools are unavailable: %w", err)
+		}
 		return nil
+	}
+	if !computeDriverRefreshTargetMatches(current, plan.Before) {
+		return fmt.Errorf("incomplete driver refresh needs the original empty host")
+	}
+	if err := agent.Ready(ctx, plan, true); err != nil {
+		return fmt.Errorf("driver refresh prerequisite is unavailable: %w", err)
 	}
 	if containsString(current.Drivers, "btrfs") {
 		if loadErr != nil || record.Phase != "restart-requested" {
@@ -123,7 +129,7 @@ func ApplyComputeDriverRefresh(ctx context.Context, plan ComputeDriverRefreshPla
 	if err != nil || !computeDriverRefreshTargetMatches(after, plan.Before) || !containsString(after.Drivers, "btrfs") {
 		return fmt.Errorf("the Btrfs driver or empty compute target could not be verified")
 	}
-	if err := agent.Ready(ctx, plan); err != nil {
+	if err := agent.Ready(ctx, plan, true); err != nil {
 		return fmt.Errorf("driver refresh readback prerequisite is unavailable: %w", err)
 	}
 	return store.Save(DurableOperationRecord{Digest: recordDigest, Phase: "done"})

@@ -20,9 +20,10 @@ then reads back the Btrfs driver and unchanged empty inventory and network.
 An interrupted reply can be reconciled from the matching journal and
 readback. If the driver remains unavailable after a possible restart, replay
 stops for investigation and never repeats the service interruption. An
-identical completed replay verifies the empty target without restarting. Once
-later stages create resources, the installer must use the completed journal
-as a prerequisite instead of invoking this empty-host command again. If the
+identical completed replay verifies the host and installed tools without
+restarting, including after later stages create resources on that same host.
+The empty-network condition applies when entering `done`, not to later
+read-only checks of an already completed stage. If the
 driver is already present without a matching restart request, review the
 host again. The plan
 is bound to stable system and workload disk identities so device enumeration

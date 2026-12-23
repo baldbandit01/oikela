@@ -13,14 +13,21 @@ type fakeDriverRefreshAgent struct {
 	failBefore    bool
 	noDriverAfter bool
 	readyErr      error
+	toolsErr      error
 }
 
 func (a *fakeDriverRefreshAgent) Observe(context.Context) (ComputePoolObservation, error) {
 	return a.observation, nil
 }
 
-func (a *fakeDriverRefreshAgent) Ready(context.Context, ComputeDriverRefreshPlan) error {
-	return a.readyErr
+func (a *fakeDriverRefreshAgent) Ready(_ context.Context, _ ComputeDriverRefreshPlan, requireEmptyNetwork bool) error {
+	if a.toolsErr != nil {
+		return a.toolsErr
+	}
+	if requireEmptyNetwork {
+		return a.readyErr
+	}
+	return nil
 }
 
 func (a *fakeDriverRefreshAgent) Refresh(context.Context, ComputeDriverRefreshPlan) error {
@@ -93,9 +100,14 @@ func TestDriverRefreshApplyReplayAndChangedTarget(t *testing.T) {
 			agent.observation.Host.Disks[i].HasSignatures = true
 		}
 	}
-	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || agent.restarts != 1 || store.saves != 3 {
-		t.Fatal("refresh stage accepted a populated downstream target")
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 || store.saves != 3 {
+		t.Fatalf("completed read-only replay failed after downstream provisioning: %v", err)
 	}
+	agent.toolsErr = errors.New("tools removed")
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
+		t.Fatal("completed replay accepted missing Btrfs tools")
+	}
+	agent.toolsErr = nil
 	agent.observation.Host.MachineID = "different"
 	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
 		t.Fatal("completed stage accepted a different host")
@@ -196,5 +208,11 @@ func TestDriverRefreshRefusedNetworkCannotBecomeDoneAfterReboot(t *testing.T) {
 	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil ||
 		store.record.Phase != "restart-requested" || agent.restarts != 1 {
 		t.Fatal("unsafe network state completed an uncertain restart")
+	}
+	agent.readyErr = nil
+	agent.toolsErr = errors.New("Btrfs tools unavailable")
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil ||
+		store.record.Phase != "restart-requested" || agent.restarts != 1 {
+		t.Fatal("missing tools completed an uncertain restart")
 	}
 }
