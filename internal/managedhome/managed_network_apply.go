@@ -11,6 +11,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"sort"
 )
 
 type ManagedNetworkState struct {
@@ -59,6 +60,9 @@ func ApplyManagedNetworkPlan(ctx context.Context, plan ManagedNetworkPlan, appro
 	if loadErr == nil && (record.Digest != binding || (record.Phase != "applying" && record.Phase != "done")) {
 		return fmt.Errorf("another or uncertain network operation is recorded")
 	}
+	if loadErr == nil && record.Phase == "applying" && record.Allocation != "" {
+		return fmt.Errorf("an applying network operation has an unexpected allocation")
+	}
 	observation, err := agent.Observe(ctx)
 	if err != nil {
 		return err
@@ -70,13 +74,17 @@ func ApplyManagedNetworkPlan(ctx context.Context, plan ManagedNetworkPlan, appro
 		if loadErr != nil {
 			return fmt.Errorf("an unjournaled network cannot be adopted")
 		}
-		if err := verifyManagedNetwork(ctx, observation, plan, agent); err != nil {
+		allocation, err := verifyManagedNetwork(ctx, observation, plan, agent)
+		if err != nil {
 			return err
 		}
 		if record.Phase == "done" {
+			if record.Allocation == "" || record.Allocation != allocation {
+				return fmt.Errorf("the verified network allocation changed")
+			}
 			return nil
 		}
-		return store.Save(DurableOperationRecord{Digest: binding, Phase: "done"})
+		return store.Save(DurableOperationRecord{Digest: binding, Phase: "done", Allocation: allocation})
 	}
 	if loadErr == nil && record.Phase == "done" {
 		return fmt.Errorf("the completed network is missing")
@@ -97,10 +105,11 @@ func ApplyManagedNetworkPlan(ctx context.Context, plan ManagedNetworkPlan, appro
 	if err != nil || !managedNetworkBaseMatches(after, plan) || !managedNetworkExists(after, plan.NetworkName) {
 		return fmt.Errorf("created network or upstream connection could not be observed")
 	}
-	if err := verifyManagedNetwork(ctx, after, plan, agent); err != nil {
+	allocation, err := verifyManagedNetwork(ctx, after, plan, agent)
+	if err != nil {
 		return err
 	}
-	return store.Save(DurableOperationRecord{Digest: binding, Phase: "done"})
+	return store.Save(DurableOperationRecord{Digest: binding, Phase: "done", Allocation: allocation})
 }
 
 func managedNetworkExists(observation ManagedNetworkObservation, name string) bool {
@@ -121,6 +130,7 @@ func managedNetworkBaseMatches(observation ManagedNetworkObservation, plan Manag
 		return false
 	}
 	baseline := make([]string, 0, len(observation.Networks))
+	baselineNetworks := make([]ManagedIncusNetwork, 0, len(observation.Networks))
 	seen := map[string]bool{}
 	for _, network := range observation.Networks {
 		if network.Name == "" || seen[network.Name] || network.Managed == nil {
@@ -132,16 +142,19 @@ func managedNetworkBaseMatches(observation ManagedNetworkObservation, plan Manag
 				return false
 			}
 			baseline = append(baseline, network.Name)
+			baselineNetworks = append(baselineNetworks, network)
 		} else if !*network.Managed {
 			return false
 		}
 	}
 	slices.Sort(baseline)
-	if !slices.Equal(baseline, plan.ExistingNetworks) {
+	sort.Slice(baselineNetworks, func(i, j int) bool { return baselineNetworks[i].Name < baselineNetworks[j].Name })
+	if !slices.Equal(baseline, plan.ExistingNetworks) || !reflect.DeepEqual(baselineNetworks, plan.BaselineNetworks) {
 		return false
 	}
 	upstreamCount, defaultCount := 0, 0
 	linkNames := make([]string, 0, len(observation.Links))
+	baselineLinks := make([]ManagedHostLink, 0, len(observation.Links))
 	seenLinks := map[string]bool{}
 	for _, link := range observation.Links {
 		if link.Name == "" || seenLinks[link.Name] {
@@ -150,13 +163,15 @@ func managedNetworkBaseMatches(observation ManagedNetworkObservation, plan Manag
 		seenLinks[link.Name] = true
 		if link.Name != plan.NetworkName {
 			linkNames = append(linkNames, link.Name)
+			baselineLinks = append(baselineLinks, link)
 		}
 		if link.Name == plan.UpstreamName && link.MAC == plan.UpstreamMAC && slices.Equal(link.IPv4, plan.UpstreamIPv4) {
 			upstreamCount++
 		}
 	}
 	slices.Sort(linkNames)
-	if !slices.Equal(linkNames, plan.ExistingLinks) {
+	sort.Slice(baselineLinks, func(i, j int) bool { return baselineLinks[i].Name < baselineLinks[j].Name })
+	if !slices.Equal(linkNames, plan.ExistingLinks) || !reflect.DeepEqual(baselineLinks, plan.BaselineLinks) {
 		return false
 	}
 	baseRoutes := make([]ManagedHostRoute, 0, len(observation.Routes))
@@ -175,23 +190,25 @@ func managedNetworkBaseMatches(observation ManagedNetworkObservation, plan Manag
 	return upstreamCount == 1 && defaultCount == 1 && slices.Equal(baseRoutes, plan.ExistingRoutes)
 }
 
-func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObservation, plan ManagedNetworkPlan, agent ManagedNetworkAgent) error {
+func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObservation, plan ManagedNetworkPlan, agent ManagedNetworkAgent) (string, error) {
 	state, err := agent.Readback(ctx, plan)
 	if err != nil || state.Managed == nil || !*state.Managed || state.Name != plan.NetworkName ||
 		state.Type != "bridge" || state.Status != "Created" || state.Description != "oikela:"+plan.ObservationDigest ||
 		state.Config["ipv4.dhcp"] != "true" || state.Config["ipv4.nat"] != "false" ||
 		state.Config["ipv6.address"] != "none" {
-		return fmt.Errorf("network ownership or effective configuration could not be verified")
+		return "", fmt.Errorf("network ownership or effective configuration could not be verified")
 	}
 	address, err := netip.ParsePrefix(state.Config["ipv4.address"])
-	if err != nil || !address.Addr().Is4() || address.Bits() < 20 || address.Bits() > 28 || !privateManagedNetwork(address) {
-		return fmt.Errorf("Incus did not select a usable private IPv4 range")
+	if err != nil || !address.Addr().Is4() || address.Bits() < 20 || address.Bits() > 28 ||
+		!privateManagedNetwork(address) || address.Addr() == address.Masked().Addr() ||
+		!address.Contains(address.Addr().Next()) {
+		return "", fmt.Errorf("Incus did not select a usable private IPv4 range")
 	}
 	bridgeLinks, bridgeRoutes := 0, 0
 	for _, link := range observation.Links {
 		if link.Name == plan.NetworkName {
 			if link.Type != "ether" || !slices.Contains(link.IPv4, address.Addr().String()) {
-				return fmt.Errorf("the bridge does not hold the selected address")
+				return "", fmt.Errorf("the bridge does not hold the selected address")
 			}
 			bridgeLinks++
 		}
@@ -202,26 +219,29 @@ func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObserva
 		}
 		if route.Device == plan.NetworkName {
 			if route.Gateway != "" || route.Destination != address.Masked().String() {
-				return fmt.Errorf("the bridge route differs from the selected range")
+				return "", fmt.Errorf("the bridge route differs from the selected range")
 			}
 			bridgeRoutes++
 			continue
 		}
-		other, err := netip.ParsePrefix(route.Destination)
-		if err == nil && other.Addr().Is4() && (other.Contains(address.Masked().Addr()) || address.Masked().Contains(other.Masked().Addr())) {
-			return fmt.Errorf("selected network overlaps another host route")
+		other, err := managedHostRoutePrefix(route.Destination)
+		if err != nil {
+			return "", fmt.Errorf("an existing host route is unknown")
+		}
+		if other.Contains(address.Masked().Addr()) || address.Masked().Contains(other.Addr()) {
+			return "", fmt.Errorf("selected network overlaps another host route")
 		}
 	}
 	if bridgeLinks != 1 || bridgeRoutes != 1 {
-		return fmt.Errorf("effective bridge interface or route could not be verified")
+		return "", fmt.Errorf("effective bridge interface or route could not be verified")
 	}
 	for _, upstream := range plan.UpstreamIPv4 {
 		addr, err := netip.ParseAddr(upstream)
 		if err != nil || address.Contains(addr) {
-			return fmt.Errorf("selected network overlaps the upstream interface")
+			return "", fmt.Errorf("selected network overlaps the upstream interface")
 		}
 	}
-	return nil
+	return address.String(), nil
 }
 
 func privateManagedNetwork(prefix netip.Prefix) bool {

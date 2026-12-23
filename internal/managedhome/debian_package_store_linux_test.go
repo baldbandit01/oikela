@@ -60,3 +60,27 @@ func TestFileDebianPackageStoreRejectsExposedRecord(t *testing.T) {
 		t.Fatal("exposed operation record was accepted")
 	}
 }
+
+func TestFileOperationStorePersistsNetworkAllocation(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "network")
+	store := &FileDurableOperationStore{Dir: dir}
+	unlock, err := store.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := DurableOperationRecord{Digest: "reviewed", Phase: "done", Allocation: "10.231.24.1/24"}
+	if err := store.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	second := &FileDurableOperationStore{Dir: dir}
+	unlock, err = second.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	loaded, err := second.Load()
+	if err != nil || loaded != record {
+		t.Fatalf("network allocation was not durable: %v, %v", loaded, err)
+	}
+}

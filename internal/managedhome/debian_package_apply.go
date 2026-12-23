@@ -25,6 +25,7 @@ type DebianPackageAgent interface {
 
 type DurableOperationRecord struct {
 	Digest, Phase string
+	Allocation    string `json:",omitempty"`
 }
 
 // DurableOperationStore must serialize operations and durably save the record
@@ -78,7 +79,7 @@ func ApplyDebianPackagePlan(ctx context.Context, plan DebianPackagePlan, approva
 		if err != nil || current.Digest != plan.Digest {
 			return fmt.Errorf("the package transaction changed; review it again")
 		}
-		if err := store.Save(DebianPackageRecord{plan.Digest, "applying"}); err != nil {
+		if err := store.Save(DebianPackageRecord{Digest: plan.Digest, Phase: "applying"}); err != nil {
 			return err
 		}
 	}
@@ -119,7 +120,7 @@ func ApplyDebianPackagePlan(ctx context.Context, plan DebianPackagePlan, approva
 	if err := verifyDebianInstalled(ctx, plan, agent); err != nil {
 		return err
 	}
-	return store.Save(DebianPackageRecord{plan.Digest, "done"})
+	return store.Save(DebianPackageRecord{Digest: plan.Digest, Phase: "done"})
 }
 
 func verifyDebianInstalled(ctx context.Context, plan DebianPackagePlan, agent DebianPackageAgent) error {

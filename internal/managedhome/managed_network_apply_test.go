@@ -64,7 +64,7 @@ func TestManagedNetworkApplyAndIdenticalReplay(t *testing.T) {
 	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
 		t.Fatal(err)
 	}
-	if agent.creates != 1 || store.record.Phase != "done" || store.saves != 2 {
+	if agent.creates != 1 || store.record.Phase != "done" || store.record.Allocation != "10.231.24.1/24" || store.saves != 2 {
 		t.Fatal("network was not verified after one durable create")
 	}
 	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
@@ -77,6 +77,20 @@ func TestManagedNetworkApplyAndIdenticalReplay(t *testing.T) {
 	changed.UpstreamGateway = "192.0.2.2"
 	if err := ApplyManagedNetworkPlan(context.Background(), changed, changed.ObservationDigest, agent, store); err == nil {
 		t.Fatal("changed plan reused the operation journal")
+	}
+}
+
+func TestManagedNetworkApplyRemembersVerifiedAllocation(t *testing.T) {
+	plan, agent, store := managedNetworkApplyFixture(t)
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	agent.state.Config["ipv4.address"] = "10.231.25.1/24"
+	agent.observation.Links[len(agent.observation.Links)-1].IPv4 = []string{"10.231.25.1"}
+	agent.observation.Routes[len(agent.observation.Routes)-1].Destination = "10.231.25.0/24"
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+		agent.creates != 1 || store.saves != 2 || store.record.Allocation != "10.231.24.1/24" {
+		t.Fatal("coordinated renumbering was accepted as the original allocation")
 	}
 }
 
@@ -151,6 +165,35 @@ func TestManagedNetworkApplyStopsOnPartialBridgeAfterFailedCreate(t *testing.T) 
 	}
 }
 
+func TestManagedNetworkApplyChecksReviewedHostRoutesAgainstAllocation(t *testing.T) {
+	for _, test := range []struct {
+		name, route string
+		wantSuccess bool
+	}{
+		{"overlapping host route", "10.231.24.77", false},
+		{"unrelated host route", "198.51.100.77", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			observation := managedNetworkFixture()
+			observation.Routes = append(observation.Routes, ManagedHostRoute{Destination: test.route, Device: "eth0"})
+			plan, err := ReviewManagedNetwork(observation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent := &fakeManagedNetworkAgent{observation: observation}
+			store := &fakeMirrorStore{}
+			err = ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
+			if test.wantSuccess {
+				if err != nil || store.record.Phase != "done" {
+					t.Fatalf("non-overlap control failed: %v", err)
+				}
+			} else if err == nil || store.record.Phase != "applying" {
+				t.Fatal("original overlapping host route was accepted")
+			}
+		})
+	}
+}
+
 func TestManagedNetworkApplyRefusesBadReadback(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -167,6 +210,20 @@ func TestManagedNetworkApplyRefusesBadReadback(t *testing.T) {
 		}},
 		{"missing bridge route", func(a *fakeManagedNetworkAgent) {
 			a.observation.Routes = a.observation.Routes[:len(a.observation.Routes)-1]
+		}},
+		{"same-name unrelated link changed address", func(a *fakeManagedNetworkAgent) {
+			a.observation.Links[0].IPv4 = []string{"127.0.0.2"}
+		}},
+		{"same-name unmanaged network changed config", func(a *fakeManagedNetworkAgent) {
+			a.observation.Networks[0].Config = map[string]string{"other": "changed"}
+		}},
+		{"network endpoint", func(a *fakeManagedNetworkAgent) {
+			a.state.Config["ipv4.address"] = "10.231.24.0/24"
+			a.observation.Links[len(a.observation.Links)-1].IPv4 = []string{"10.231.24.0"}
+		}},
+		{"broadcast endpoint", func(a *fakeManagedNetworkAgent) {
+			a.state.Config["ipv4.address"] = "10.231.24.255/24"
+			a.observation.Links[len(a.observation.Links)-1].IPv4 = []string{"10.231.24.255"}
 		}},
 		{"missing bridge address", func(a *fakeManagedNetworkAgent) {
 			a.observation.Links[len(a.observation.Links)-1].IPv4 = nil

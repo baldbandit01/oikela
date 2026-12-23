@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"sort"
@@ -43,6 +44,8 @@ type ManagedNetworkPlan struct {
 	ExistingNetworks                                                        []string
 	ExistingLinks                                                           []string
 	ExistingRoutes                                                          []ManagedHostRoute
+	BaselineNetworks                                                        []ManagedIncusNetwork
+	BaselineLinks                                                           []ManagedHostLink
 	Config                                                                  map[string]string
 	ObservationDigest                                                       string
 	Steps                                                                   []string
@@ -67,6 +70,7 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 	}
 	seen := map[string]bool{}
 	var existingNetworks []string
+	baselineNetworks := make([]ManagedIncusNetwork, 0, len(observation.Networks))
 	if observation.Networks == nil {
 		return ManagedNetworkPlan{}, fmt.Errorf("Incus network inventory is unknown")
 	}
@@ -76,13 +80,24 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 		}
 		seen[network.Name] = true
 		existingNetworks = append(existingNetworks, network.Name)
+		owned := *network.Managed
+		copy := network
+		copy.Managed = &owned
+		copy.Config = maps.Clone(network.Config)
+		baselineNetworks = append(baselineNetworks, copy)
 	}
 	sort.Strings(existingNetworks)
+	sort.Slice(baselineNetworks, func(i, j int) bool { return baselineNetworks[i].Name < baselineNetworks[j].Name })
 	defaultRoute := ManagedHostRoute{}
 	count := 0
 	for _, route := range observation.Routes {
 		if route.Device == "oikela0" {
 			return ManagedNetworkPlan{}, fmt.Errorf("the proposed bridge name already has a host route")
+		}
+		if route.Destination != "default" {
+			if _, err := managedHostRoutePrefix(route.Destination); err != nil {
+				return ManagedNetworkPlan{}, fmt.Errorf("a host route destination is unknown")
+			}
 		}
 		if route.Destination == "default" {
 			defaultRoute = route
@@ -129,10 +144,15 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 	upstreamIPv4 := append([]string(nil), upstream.IPv4...)
 	sort.Strings(upstreamIPv4)
 	existingLinks := make([]string, 0, len(observation.Links))
+	baselineLinks := make([]ManagedHostLink, 0, len(observation.Links))
 	for _, link := range observation.Links {
 		existingLinks = append(existingLinks, link.Name)
+		copy := link
+		copy.IPv4 = append([]string(nil), link.IPv4...)
+		baselineLinks = append(baselineLinks, copy)
 	}
 	sort.Strings(existingLinks)
+	sort.Slice(baselineLinks, func(i, j int) bool { return baselineLinks[i].Name < baselineLinks[j].Name })
 	existingRoutes := append([]ManagedHostRoute(nil), observation.Routes...)
 	sortManagedHostRoutes(existingRoutes)
 	input, err := json.Marshal(observation)
@@ -144,9 +164,20 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 		ServerName: observation.ServerName, UpstreamName: upstream.Name, UpstreamMAC: upstream.MAC,
 		UpstreamGateway: defaultRoute.Gateway, UpstreamIPv4: upstreamIPv4, ExistingNetworks: existingNetworks,
 		ExistingLinks: existingLinks, ExistingRoutes: existingRoutes,
+		BaselineNetworks: baselineNetworks, BaselineLinks: baselineLinks,
 		NetworkName: "oikela0", Config: map[string]string{
 			"ipv4.address": "auto", "ipv4.dhcp": "true", "ipv4.nat": "false", "ipv6.address": "none",
 		}, ObservationDigest: hex.EncodeToString(sum[:]), Steps: managedNetworkSteps()}, nil
+}
+
+func managedHostRoutePrefix(destination string) (netip.Prefix, error) {
+	if prefix, err := netip.ParsePrefix(destination); err == nil && prefix.Addr().Is4() {
+		return prefix.Masked(), nil
+	}
+	if address, err := netip.ParseAddr(destination); err == nil && address.Is4() {
+		return netip.PrefixFrom(address, 32), nil
+	}
+	return netip.Prefix{}, fmt.Errorf("invalid IPv4 route destination")
 }
 
 func sortManagedHostRoutes(routes []ManagedHostRoute) {

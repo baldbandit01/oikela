@@ -237,7 +237,7 @@ func TestDebianPackageApplyRejectsChangedApprovalAndTransaction(t *testing.T) {
 				agent.extra = "Remv old-package [1.0]"
 			case "record":
 				store.exists = true
-				store.record = DebianPackageRecord{"other", "applying"}
+				store.record = DebianPackageRecord{Digest: "other", Phase: "applying"}
 			}
 			if err := ApplyDebianPackagePlan(context.Background(), plan, approval, agent, store); err == nil {
 				t.Fatal("changed operation was accepted")

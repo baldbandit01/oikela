@@ -24,8 +24,10 @@ It requires the exact reviewed observation digest, rechecks the selected host,
 existing links, networks and routes, and records durable intent before using
 the local Incus daemon to create one bridge. The bridge carries an operation
 marker. Readback checks ownership, automatic private addressing, DHCP, NAT
-and IPv6 settings, the effective bridge route and unchanged upstream path.
-An identical retry verifies an owned bridge without creating another. A
+and IPv6 settings, the effective bridge route, reviewed unrelated links and
+networks, and unchanged upstream path. It records the verified allocation so
+renumbering cannot pass a completed retry. An identical retry verifies an
+owned bridge without creating another. A
 partial or conflicting state stops for reconciliation; this step does not
 automatically remove any network. The internal plan and journal are private
 host evidence. This helper still needs a consumer-facing approval flow.
