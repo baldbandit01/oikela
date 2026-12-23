@@ -26,7 +26,7 @@ func capacityFixture(t *testing.T) (StorageMirrorPlan, *fakeCapacityAgent, *fake
 	gib := uint64(1024 * 1024 * 1024)
 	agent := &fakeCapacityAgent{fakeMirrorAgent: mirror, sources: StorageCapacitySources{
 		Pools:   []byte(fmt.Sprintf("oikela\t%d\t%d\t%d\n", 128*gib, gib, 127*gib)),
-		Root:    []byte(fmt.Sprintf("oikela\t%d\t%d\t0\t0\n", gib, 120*gib)),
+		Root:    []byte(fmt.Sprintf("oikela\t%d\t%d\t0\t0\t0\t0\n", gib, 120*gib)),
 		Objects: []byte("oikela\tfilesystem\n"),
 	}}
 	return plan, agent, store
@@ -56,13 +56,25 @@ func TestEmptyStorageCapacityRefusesUnknownOwnershipOrObjects(t *testing.T) {
 			a.observation.Pools = append(a.observation.Pools, "other")
 		}},
 		{"journal", func(_ *fakeCapacityAgent, s *fakeMirrorStore) { s.record.Phase = "applying" }},
+		{"journal_allocation", func(_ *fakeCapacityAgent, s *fakeMirrorStore) { s.record.Allocation = "unexpected" }},
 		{"child_dataset", func(a *fakeCapacityAgent, _ *fakeMirrorStore) {
 			a.sources.Objects = []byte("oikela\tfilesystem\noikela/homes\tfilesystem\n")
 		}},
 		{"snapshot", func(a *fakeCapacityAgent, _ *fakeMirrorStore) {
 			a.sources.Objects = []byte("oikela\tfilesystem\noikela@old\tsnapshot\n")
 		}},
-		{"root_limit", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t3\t0\n") }},
+		{"root_limit", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t3\t0\t0\t0\n") }},
+		{"root_reservation", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t0\t3\t0\t0\n") }},
+		{"root_refquota", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t0\t0\t3\t0\n") }},
+		{"root_refreservation", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t0\t0\t0\t3\n") }},
+		{"missing_refquota", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t0\t0\t\t0\n") }},
+		{"missing_refreservation", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Root = []byte("oikela\t1\t2\t0\t0\t0\t\n") }},
+		{"malformed_refquota", func(a *fakeCapacityAgent, _ *fakeMirrorStore) {
+			a.sources.Root = []byte("oikela\t1\t2\t0\t0\tunknown\t0\n")
+		}},
+		{"malformed_refreservation", func(a *fakeCapacityAgent, _ *fakeMirrorStore) {
+			a.sources.Root = []byte("oikela\t1\t2\t0\t0\t0\tunknown\n")
+		}},
 		{"bad_pool", func(a *fakeCapacityAgent, _ *fakeMirrorStore) { a.sources.Pools = []byte("oikela\t100\t90\t20\n") }},
 		{"new_pool", func(a *fakeCapacityAgent, _ *fakeMirrorStore) {
 			a.sources.Pools = append(a.sources.Pools, []byte("other\t100\t10\t90\n")...)
@@ -98,7 +110,7 @@ func TestEmptyStorageCapacityReadsPrivateFileJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := &fakeCapacityAgent{fakeMirrorAgent: mirror, sources: StorageCapacitySources{
-		Pools: []byte("oikela\t100\t10\t90\n"), Root: []byte("oikela\t10\t80\t0\t0\n"), Objects: []byte("oikela\tfilesystem\n"),
+		Pools: []byte("oikela\t100\t10\t90\n"), Root: []byte("oikela\t10\t80\t0\t0\t0\t0\n"), Objects: []byte("oikela\tfilesystem\n"),
 	}}
 	if _, err := ObserveEmptyStorageCapacity(context.Background(), plan, agent, store); err != nil {
 		t.Fatal(err)

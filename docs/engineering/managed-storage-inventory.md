@@ -13,7 +13,9 @@ reports pool size, allocated and free separately from root dataset used and
 available. It reports assigned and reserved bytes as zero only when the root
 filesystem is the **only** ZFS object; any child dataset, volume or snapshot
 stops this empty-mirror observation. A missing or changed journal also stops
-without creating a directory. Root used may include ZFS metadata. Neither
+without creating a directory. The completed mirror journal must have no
+allocation, and root quota, reservation, reference quota and reference
+reservation must all be unset or zero. Root used may include ZFS metadata. Neither
 pool free nor root available is an approved usable amount. Native readback
 can change after observation and must be repeated at the allocation boundary.
 

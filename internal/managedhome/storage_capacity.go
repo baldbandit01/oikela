@@ -61,7 +61,7 @@ func ObserveEmptyStorageCapacity(ctx context.Context, plan StorageMirrorPlan, ag
 		return EmptyStorageCapacity{}, err
 	}
 	record, err := store.Load()
-	if err != nil || record.Digest != binding || record.Phase != "done" {
+	if err != nil || record.Digest != binding || record.Phase != "done" || record.Allocation != "" {
 		return EmptyStorageCapacity{}, fmt.Errorf("the completed Oikela mirror operation is required")
 	}
 	current, err := agent.Observe(ctx)
@@ -99,12 +99,13 @@ func ObserveEmptyStorageCapacity(ctx context.Context, plan StorageMirrorPlan, ag
 
 func parseEmptyZFSRoot(output []byte, pool string) (ZFSDataset, error) {
 	fields := strings.Split(strings.TrimSuffix(string(output), "\n"), "\t")
-	if len(fields) != 5 || fields[0] != pool {
+	if len(fields) != 7 || fields[0] != pool {
 		return ZFSDataset{}, fmt.Errorf("root dataset inventory is incomplete")
 	}
 	used, okUsed := zfsBytes(fields[1])
 	available, okAvailable := zfsBytes(fields[2])
-	if !okUsed || !okAvailable || !zfsUnsetOrZero(fields[3]) || !zfsUnsetOrZero(fields[4]) {
+	if !okUsed || !okAvailable || !zfsUnsetOrZero(fields[3]) || !zfsUnsetOrZero(fields[4]) ||
+		!zfsUnsetOrZero(fields[5]) || !zfsUnsetOrZero(fields[6]) {
 		return ZFSDataset{}, fmt.Errorf("root dataset capacity or limits changed")
 	}
 	return ZFSDataset{Name: pool, Used: used, Available: available}, nil

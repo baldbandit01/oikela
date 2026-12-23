@@ -75,7 +75,7 @@ func (LocalStorageMirrorAgent) ReadCapacity(ctx context.Context, pool string) (S
 	if err != nil || len(pools) > 1<<20 {
 		return StorageCapacitySources{}, fmt.Errorf("storage pool capacity could not be read")
 	}
-	root, err := exec.CommandContext(ctx, "zfs", "list", "-H", "-p", "-o", "name,used,available,quota,reservation", pool).Output()
+	root, err := exec.CommandContext(ctx, "zfs", "list", "-H", "-p", "-o", "name,used,available,quota,reservation,refquota,refreservation", pool).Output()
 	if err != nil || len(root) > 1<<20 {
 		return StorageCapacitySources{}, fmt.Errorf("root dataset capacity could not be read")
 	}
