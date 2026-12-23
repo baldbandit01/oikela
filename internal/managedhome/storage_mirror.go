@@ -59,10 +59,14 @@ func ReviewStorageMirror(observation StorageMirrorObservation, selected [2]strin
 	return StorageMirrorPlan{
 		HostName: host.Name, MachineID: host.MachineID, RootDisk: root,
 		PoolName: "oikela", Disks: selected, ObservationDigest: hex.EncodeToString(sum[:]),
-		Steps: []string{
-			"Confirm that the selected storage machine and both blank data disks belong to this installation.",
-			"Create an Oikela-managed OpenZFS mirror on the two selected data disks. This erases both selected disks.",
-			"Verify the pool and both mirror members after creation. Do not erase or assign the operating system disk as storage.",
-		},
+		Steps: storageMirrorSteps(),
 	}, nil
+}
+
+func storageMirrorSteps() []string {
+	return []string{
+		"Confirm that the selected storage machine and both blank data disks belong to this installation.",
+		"Create an Oikela-managed OpenZFS mirror on the two selected data disks. This erases both selected disks.",
+		"Verify the pool and both mirror members after creation. Do not erase or assign the operating system disk as storage.",
+	}
 }
