@@ -1,0 +1,108 @@
+package managedhome
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+type fakeDriverRefreshAgent struct {
+	observation ComputePoolObservation
+	restarts    int
+	lostReply   bool
+	failBefore  bool
+}
+
+func (a *fakeDriverRefreshAgent) Observe(context.Context) (ComputePoolObservation, error) {
+	return a.observation, nil
+}
+
+func (a *fakeDriverRefreshAgent) Refresh(context.Context, ComputeDriverRefreshPlan) error {
+	a.restarts++
+	if a.failBefore {
+		return errors.New("restart refused")
+	}
+	a.observation.Drivers = append(a.observation.Drivers, "btrfs")
+	if a.lostReply {
+		return errors.New("response lost")
+	}
+	return nil
+}
+
+func driverRefreshFixture(t *testing.T) (ComputeDriverRefreshPlan, *fakeDriverRefreshAgent, *fakeMirrorStore) {
+	t.Helper()
+	host, _, _ := freshPairFixture()
+	host.IncusPresent = true
+	observation := ComputePoolObservation{Host: host, ServerName: host.Name, Drivers: []string{"dir"}}
+	plan, err := ReviewComputeDriverRefresh(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan, &fakeDriverRefreshAgent{observation: observation}, &fakeMirrorStore{}
+}
+
+func TestDriverRefreshReviewRefusesOccupiedOrAmbiguousHost(t *testing.T) {
+	for _, change := range []func(*ComputePoolObservation){
+		func(o *ComputePoolObservation) { o.InstanceCount = 1 },
+		func(o *ComputePoolObservation) { o.Pools = []string{"other"} },
+		func(o *ComputePoolObservation) { o.Drivers = append(o.Drivers, "btrfs") },
+		func(o *ComputePoolObservation) { o.Drivers = nil },
+		func(o *ComputePoolObservation) { o.Host.OSID = "other" },
+		func(o *ComputePoolObservation) { o.Host.Disks[0].HasSignatures = true },
+	} {
+		plan, _, _ := driverRefreshFixture(t)
+		change(&plan.Before)
+		if _, err := ReviewComputeDriverRefresh(plan.Before); err == nil {
+			t.Fatal("unsafe driver refresh was reviewed")
+		}
+	}
+}
+
+func TestDriverRefreshApplyReplayAndChangedTarget(t *testing.T) {
+	plan, agent, store := driverRefreshFixture(t)
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, "wrong", agent, store); err == nil || store.saves != 0 {
+		t.Fatal("unapproved refresh recorded intent")
+	}
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	if agent.restarts != 1 || store.record.Phase != "done" || store.saves != 2 {
+		t.Fatal("driver refresh did not complete once with intent")
+	}
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 || store.saves != 2 {
+		t.Fatalf("completed replay changed the daemon or journal: %v", err)
+	}
+	agent.observation.Pools = []string{"unexpected"}
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil {
+		t.Fatal("occupied target was accepted after refresh")
+	}
+	agent.observation.Pools = nil
+	agent.observation.Drivers = []string{"dir"}
+	if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || agent.restarts != 1 {
+		t.Fatal("completed refresh silently restarted after driver disappeared")
+	}
+}
+
+func TestDriverRefreshLostReplyAndUnsafeRetry(t *testing.T) {
+	t.Run("effect happened", func(t *testing.T) {
+		plan, agent, store := driverRefreshFixture(t)
+		agent.lostReply = true
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || store.record.Phase != "applying" {
+			t.Fatal("lost reply did not retain intent")
+		}
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err != nil || agent.restarts != 1 || store.record.Phase != "done" {
+			t.Fatalf("retry did not reconcile driver readback: %v", err)
+		}
+	})
+	t.Run("target changed", func(t *testing.T) {
+		plan, agent, store := driverRefreshFixture(t)
+		agent.failBefore = true
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || store.record.Phase != "applying" {
+			t.Fatal("refused restart did not retain intent")
+		}
+		agent.observation.InstanceCount = 1
+		if err := ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, store); err == nil || agent.restarts != 1 {
+			t.Fatal("unsafe retry restarted an occupied daemon")
+		}
+	})
+}

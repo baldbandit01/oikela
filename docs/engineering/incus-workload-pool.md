@@ -8,6 +8,19 @@ compute-pool-observe` reads the local host's disk tree, stable device links,
 signatures, Incus identity and drivers, all-project instance count and pool
 list from the local daemon, even if a different default remote is configured.
 An unavailable or `null` inventory is never treated as empty.
+If Incus was already running before Btrfs tools were installed, its driver
+inventory can remain stale. Before pool creation, `oikela-host
+compute-driver-refresh-review` previews a local Incus service restart only on
+the dedicated Debian 13 host with no pools or instances, one verified blank
+workload disk and no Btrfs driver. `compute-driver-refresh-apply --plan-file
+FILE --approve DIGEST` saves private durable intent, checks the exact target
+and installed tools, refuses an existing managed bridge, restarts only the
+local Incus service and reads back the Btrfs driver and empty inventory. An
+interrupted reply can be reconciled from the matching journal and readback;
+an identical completed replay does not restart the service. If the driver is
+already present without a matching operation, review the host again. This is
+an internal preparation stage, before any workload pool or managed bridge is
+created; it does not install packages or change a disk.
 `compute-pool-review --observation FILE --disk ID` requires one
 explicitly selected blank data disk, zero instances and no existing pool. The
 plan names the selected disk and operating system disk separately and says the

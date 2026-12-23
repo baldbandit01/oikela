@@ -1,0 +1,43 @@
+//go:build linux
+
+package managedhome
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"reflect"
+)
+
+type LocalComputeDriverRefreshAgent struct{}
+
+func (LocalComputeDriverRefreshAgent) Observe(ctx context.Context) (ComputePoolObservation, error) {
+	return ObserveLocalComputePool(ctx)
+}
+
+func (LocalComputeDriverRefreshAgent) Refresh(ctx context.Context, plan ComputeDriverRefreshPlan) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("Incus driver refresh requires scoped administrator access")
+	}
+	if _, installed, err := (LocalDebianPackageAgent{}).Installed(ctx, "btrfs-progs"); err != nil || !installed {
+		return fmt.Errorf("Btrfs tools must be installed before refreshing Incus")
+	}
+	current, err := ObserveLocalComputePool(ctx)
+	if err != nil || !reflect.DeepEqual(current, plan.Before) {
+		return fmt.Errorf("empty Incus target changed immediately before restart")
+	}
+	// An unattached managed bridge still serves DHCP. Never interrupt one as
+	// an implicit side effect of refreshing a storage driver.
+	network, err := ObserveLocalManagedNetwork(ctx)
+	if err != nil {
+		return fmt.Errorf("Incus network inventory could not be checked")
+	}
+	if _, err := ReviewManagedNetwork(network); err != nil {
+		return fmt.Errorf("Incus network is not an empty fresh-host baseline")
+	}
+	if err := exec.CommandContext(ctx, "systemctl", "restart", "incus.service").Run(); err != nil {
+		return fmt.Errorf("local Incus service could not be restarted: %w", err)
+	}
+	return nil
+}
