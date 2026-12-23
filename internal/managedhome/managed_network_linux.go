@@ -6,11 +6,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // ObserveLocalManagedNetwork reads the local Incus daemon and host routes.
@@ -142,6 +147,51 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 // LocalManagedNetworkAgent keeps both observation and effects on the selected
 // Incus Unix socket, regardless of the caller's default remote.
 type LocalManagedNetworkAgent struct{}
+
+// ActiveLeases reads the local Incus DHCP lease file. Unknown or malformed
+// evidence blocks rollback review; expired historical leases do not.
+func (LocalManagedNetworkAgent) ActiveLeases(_ context.Context, name string) (int, error) {
+	if name != "oikela0" {
+		return 0, fmt.Errorf("unknown managed bridge")
+	}
+	path := filepath.Join("/var/lib/incus/networks", name, "dnsmasq.leases")
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return 0, fmt.Errorf("DHCP lease evidence is unavailable: %w", err)
+	}
+	file := os.NewFile(uintptr(fd), path)
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return 0, fmt.Errorf("DHCP lease evidence is ambiguous")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
+	if err != nil || len(data) > 1<<20 {
+		return 0, fmt.Errorf("DHCP lease evidence could not be read")
+	}
+	return countActiveManagedLeases(data, time.Now())
+}
+
+func countActiveManagedLeases(data []byte, now time.Time) (int, error) {
+	active := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 5 {
+			return 0, fmt.Errorf("DHCP lease evidence is malformed")
+		}
+		expiry, err := strconv.ParseInt(fields[0], 10, 64)
+		if err != nil || expiry < 0 {
+			return 0, fmt.Errorf("DHCP lease expiry is unknown")
+		}
+		if expiry == 0 || expiry > now.Unix() {
+			active++
+		}
+	}
+	return active, nil
+}
 
 // RequireLocalManagedDHCPHelper refuses a bridge operation before journaling
 // when the Debian helper needed by Incus-managed DHCP is unavailable.

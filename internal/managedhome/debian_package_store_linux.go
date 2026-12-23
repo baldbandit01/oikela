@@ -52,6 +52,45 @@ func (store *FileDurableOperationStore) Lock() (func(), error) {
 	}, nil
 }
 
+// LockExisting shares the writer's advisory lock without creating a directory
+// or lock file. It is for reviews that must leave missing evidence untouched.
+func (store *FileDurableOperationStore) LockExisting() (func(), error) {
+	info, err := os.Lstat(store.Dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return nil, fmt.Errorf("existing private operation directory is required")
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
+		return nil, fmt.Errorf("operation directory has unexpected ownership")
+	}
+	path := filepath.Join(store.Dir, "operation.lock")
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, fmt.Errorf("existing operation lock is required: %w", err)
+	}
+	store.lock = os.NewFile(uintptr(fd), path)
+	lockInfo, err := store.lock.Stat()
+	if err != nil || !lockInfo.Mode().IsRegular() || lockInfo.Mode().Perm()&0077 != 0 {
+		store.lock.Close()
+		store.lock = nil
+		return nil, fmt.Errorf("existing operation lock is not private")
+	}
+	if stat, ok := lockInfo.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
+		store.lock.Close()
+		store.lock = nil
+		return nil, fmt.Errorf("operation lock has unexpected ownership")
+	}
+	if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
+		store.lock.Close()
+		store.lock = nil
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = store.lock.Close()
+		store.lock = nil
+	}, nil
+}
+
 func (store *FileDurableOperationStore) Load() (DurableOperationRecord, error) {
 	if store.lock == nil {
 		return DurableOperationRecord{}, fmt.Errorf("operation is not locked")
