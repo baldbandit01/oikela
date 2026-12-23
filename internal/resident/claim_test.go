@@ -46,7 +46,7 @@ func TestControllerBrowserClaimAndRestart(t *testing.T) {
 	}
 	page := send("GET", "/claim", "", nil, "")
 	if page.Code != 200 || page.Header().Get("Referrer-Policy") != "same-origin" ||
-		!strings.Contains(page.Body.String(), "/brand/logos/horizontal-dark.svg") {
+		!strings.Contains(page.Body.String(), "/brand/logos/horizontal-dark.svg") || strings.Contains(page.Body.String(), "autofocus") {
 		t.Fatal("claim page must preserve browser POST origin and include the Oikela logo")
 	}
 	for _, path := range []string{"/claim.css", "/brand/logos/horizontal-color.svg",
@@ -59,12 +59,15 @@ func TestControllerBrowserClaimAndRestart(t *testing.T) {
 	const origin = "http://127.0.0.1:18794"
 	for _, rejectedOrigin := range []string{"https://other.example", "null", ""} {
 		if got := send("POST", "/claim", rejectedOrigin, form, ""); got.Code != 403 ||
-			!strings.Contains(got.Body.String(), "This request could not be verified") {
+			!strings.Contains(got.Body.String(), "This request could not be verified") ||
+			!strings.Contains(got.Body.String(), `role="alert" tabindex="-1" autofocus`) ||
+			strings.Contains(got.Body.String(), `aria-invalid="true"`) {
 			t.Fatalf("claim did not safely reject origin %q", rejectedOrigin)
 		}
 	}
-	if got := send("POST", "/claim", origin, url.Values{"code": {old}}, ""); got.Code != 403 {
-		t.Fatal("old claim code accepted after renewal")
+	if got := send("POST", "/claim", origin, url.Values{"code": {old}}, ""); got.Code != 403 ||
+		!strings.Contains(got.Body.String(), `aria-describedby="claim-help claim-note claim-error" aria-invalid="true" autofocus`) {
+		t.Fatal("old claim code must be denied with a focused correction field")
 	}
 	result := send("POST", "/claim", origin, url.Values{"code": {" " + code + " "}}, "")
 	password := regexp.MustCompile(`<code>([a-f0-9]{64})</code>`).FindStringSubmatch(result.Body.String())
@@ -82,6 +85,17 @@ func TestControllerBrowserClaimAndRestart(t *testing.T) {
 	session = nil
 	if got := send("POST", "/claim", origin, form, ""); got.Code == 200 {
 		t.Fatal("used claim code accepted again")
+	}
+	request := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:18794/claim", strings.NewReader(form.Encode()))
+	request.Header.Set("Origin", origin)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	controllerError := httptest.NewRecorder()
+	c.serveClaim(controllerError, request, "127.0.0.1:18794", nil)
+	if controllerError.Code != http.StatusForbidden ||
+		!strings.Contains(controllerError.Body.String(), "return to Setup on the computer") ||
+		!strings.Contains(controllerError.Body.String(), `role="alert" tabindex="-1" autofocus`) ||
+		strings.Contains(controllerError.Body.String(), `aria-invalid="true"`) {
+		t.Fatal("used claim code must not be accepted or blamed for a controller state error")
 	}
 	if code, err := PrepareClaim(dir); code != "" || err != nil {
 		t.Fatal("enrollment rotated an existing administrator")
