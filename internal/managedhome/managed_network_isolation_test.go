@@ -3,6 +3,7 @@ package managedhome
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 )
 
@@ -144,7 +145,7 @@ func TestManagedNetworkIsolationFailedUpdateRetainsIntent(t *testing.T) {
 
 func TestManagedNetworkIsolationReadsLockedFileJournal(t *testing.T) {
 	network, agent, _ := managedNetworkApplyFixture(t)
-	creation := &FileDurableOperationStore{Dir: t.TempDir()}
+	creation := &FileDurableOperationStore{Dir: filepath.Join(t.TempDir(), "private-journal")}
 	if err := ApplyManagedNetworkPlan(context.Background(), network, network.ObservationDigest, agent, creation); err != nil {
 		t.Fatal(err)
 	}
