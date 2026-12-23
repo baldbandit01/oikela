@@ -19,8 +19,6 @@ type StorageMirrorState struct {
 type StorageMirrorAgent interface {
 	Observe(context.Context) (StorageMirrorObservation, error)
 	Create(context.Context, StorageMirrorPlan) error
-	PartialReady(context.Context, StorageMirrorPlan, StorageMirrorObservation) (bool, error)
-	ResumePartial(context.Context, StorageMirrorPlan) error
 	Readback(context.Context, string) (StorageMirrorState, error)
 }
 
@@ -79,26 +77,17 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 	}
 	refreshed, reviewErr := ReviewStorageMirror(observation, plan.Disks)
 	blank := reviewErr == nil && reflect.DeepEqual(refreshed, plan)
-	partial := false
-	if !blank && loadErr == nil && record.Phase == "applying" {
-		partial, err = agent.PartialReady(ctx, plan, observation)
-		if err != nil {
-			return fmt.Errorf("partial mirror state could not be verified: %w", err)
-		}
-	}
-	if !blank && !partial {
-		return fmt.Errorf("storage mirror targets changed; review them again")
+	if !blank {
+		// An applying journal proves intent, not ownership of any partitions
+		// left by a failed OpenZFS command. Never reuse a partial layout.
+		return fmt.Errorf("storage mirror targets changed; stop without writing and reconcile the partial state")
 	}
 	if errors.Is(loadErr, os.ErrNotExist) {
 		if err := store.Save(DurableOperationRecord{Digest: planBinding, Phase: "applying"}); err != nil {
 			return err
 		}
 	}
-	if partial {
-		err = agent.ResumePartial(ctx, plan)
-	} else {
-		err = agent.Create(ctx, plan)
-	}
+	err = agent.Create(ctx, plan)
 	if err != nil {
 		return fmt.Errorf("storage mirror creation stopped; reconcile the same reviewed operation: %w", err)
 	}

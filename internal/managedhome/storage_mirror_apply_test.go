@@ -13,7 +13,6 @@ type fakeMirrorAgent struct {
 	creates          int
 	failAfterCreate  bool
 	failBeforeCreate bool
-	partialReady     bool
 }
 
 func (a *fakeMirrorAgent) Observe(context.Context) (StorageMirrorObservation, error) {
@@ -49,55 +48,50 @@ func TestStorageMirrorApplyRetriesAfterNoEffect(t *testing.T) {
 		t.Fatal("retry did not finish")
 	}
 }
-func (a *fakeMirrorAgent) Readback(context.Context, string) (StorageMirrorState, error) {
-	return a.state, nil
-}
-func (a *fakeMirrorAgent) PartialReady(context.Context, StorageMirrorPlan, StorageMirrorObservation) (bool, error) {
-	return a.partialReady, nil
-}
-func (a *fakeMirrorAgent) ResumePartial(ctx context.Context, plan StorageMirrorPlan) error {
-	return a.Create(ctx, plan)
-}
 
-func TestStorageMirrorApplyResumesOwnedPartialPartitioning(t *testing.T) {
+func TestStorageMirrorApplyStopsAfterNoEffectThenUnrelatedPartitioning(t *testing.T) {
 	plan, agent, store := mirrorApplyFixture(t)
-	binding, err := storageMirrorPlanBinding(plan)
-	if err != nil {
-		t.Fatal(err)
+	agent.failBeforeCreate = true
+	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+		t.Fatal("failed creation was accepted")
 	}
-	store.exists = true
-	store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
+	agent.failBeforeCreate = false
 	for index := range agent.observation.Host.Disks {
-		if agent.observation.Host.Disks[index].StableID == plan.Disks[0] || agent.observation.Host.Disks[index].StableID == plan.Disks[1] {
+		if agent.observation.Host.Disks[index].StableID == plan.Disks[0] {
 			agent.observation.Host.Disks[index].Children = []FreshDisk{{Type: "part"}}
 		}
 	}
-	agent.partialReady = true
-	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
-		t.Fatal(err)
+	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+		t.Fatal("unrelated partial layout was reused")
 	}
-	if agent.creates != 1 || store.record.Phase != "done" {
-		t.Fatal("owned partial mirror was not resumed")
+	if agent.creates != 1 || store.saves != 1 || store.record.Phase != "applying" {
+		t.Fatal("refusal changed the durable operation or attempted another creation")
 	}
 }
-
-func TestStorageMirrorApplyRefusesUnownedOrUnverifiedPartialState(t *testing.T) {
+func (a *fakeMirrorAgent) Readback(context.Context, string) (StorageMirrorState, error) {
+	return a.state, nil
+}
+func TestStorageMirrorApplyRefusesAnyPartialState(t *testing.T) {
 	for _, test := range []struct {
-		name            string
-		owned, verified bool
+		name    string
+		journal bool
+		size    uint64
 	}{
-		{"no durable intent", false, true},
-		{"unverified partition layout", true, false},
+		{"no durable intent", false, 0},
+		{"recorded intent and partial layout", true, 0},
+		{"recorded intent and resized disk", true, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan, agent, store := mirrorApplyFixture(t)
 			for index := range agent.observation.Host.Disks {
 				if agent.observation.Host.Disks[index].StableID == plan.Disks[0] || agent.observation.Host.Disks[index].StableID == plan.Disks[1] {
 					agent.observation.Host.Disks[index].Children = []FreshDisk{{Type: "part"}}
+					if test.size != 0 {
+						agent.observation.Host.Disks[index].SizeBytes += test.size
+					}
 				}
 			}
-			agent.partialReady = test.verified
-			if test.owned {
+			if test.journal {
 				binding, err := storageMirrorPlanBinding(plan)
 				if err != nil {
 					t.Fatal(err)
@@ -106,7 +100,7 @@ func TestStorageMirrorApplyRefusesUnownedOrUnverifiedPartialState(t *testing.T) 
 				store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
 			}
 			if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
-				t.Fatal("unowned or unverified partial state was resumed")
+				t.Fatal("partial state was resumed")
 			}
 			if agent.creates != 0 || store.saves != 0 {
 				t.Fatal("refused partial state changed the operation")
