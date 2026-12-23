@@ -18,6 +18,8 @@ type ManagedNetworkState struct {
 	Name, Type, Status, Description string
 	Managed                         *bool
 	Config                          map[string]string
+	Project                         string    `json:"project"`
+	UsedBy                          *[]string `json:"used_by"`
 }
 
 type ManagedNetworkAgent interface {

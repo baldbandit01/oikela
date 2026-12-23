@@ -65,6 +65,16 @@ and upstream denial after applying, and separately qualify allowed household
 paths, rollback, reboot, workload attachment and replacement before claiming
 a usable home network.
 
+`network-rollback-review --network-plan FILE` is a read-only preview of a
+possible later bridge removal. It requires both completed private operation
+records, the original plan, unchanged host and upstream inventory, the exact
+bridge allocation and isolation setting, an empty Incus instance and `used_by`
+inventory, and no active DHCP leases. Missing or malformed evidence stops the
+review. Its plan explains that only the Oikela bridge and its DHCP service
+would be removed; the upstream link, other networks and storage would remain.
+There is no rollback apply command yet. A future effectful operation must
+recheck use and ownership immediately before removal and qualify safe retry.
+
 Raw observations contain private host addressing and device identities; keep
 them outside public issues and commits. This helper is an internal product
 component, not a household terminal step. Full effective allowed and denied paths,

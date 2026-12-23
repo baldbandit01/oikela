@@ -4,6 +4,7 @@
 
 ### For households
 
+- Oikela can preview whether its unused private bridge is eligible for later removal. This check never removes a network and stops when a home or device may still be using it.
 - Oikela's host preparation can review and apply a private bridge routing setting; access tests remain required before a home is attached.
 - On Connect, you can show or hide the Proxmox administrator password and each token while entering them; Oikela hides them again when you switch access methods, submit or leave the page.
 - If a claim code is invalid or expired, setup returns focus to its field; other Claim errors focus a message with a next step.

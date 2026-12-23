@@ -127,6 +127,33 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(plan)
 	}
+	if len(args) > 0 && args[0] == "network-rollback-review" {
+		flags := flag.NewFlagSet("network-rollback-review", flag.ContinueOnError)
+		planFile := flags.String("network-plan", "", "original private reviewed network plan")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "original network operation directory")
+		isolationDir := flags.String("isolation-state-dir", "/var/lib/oikela/network-isolation", "isolation operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *creationDir == "" || *isolationDir == "" {
+			return fmt.Errorf("network rollback review needs the original plan and two operation records")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var original managedhome.ManagedNetworkPlan
+		if err := json.Unmarshal(data, &original); err != nil {
+			return fmt.Errorf("original network plan could not be read: %w", err)
+		}
+		plan, err := managedhome.ReviewManagedNetworkRollback(ctx, original, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir},
+			&managedhome.FileDurableOperationStore{Dir: *isolationDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
 	if len(args) > 0 && args[0] == "network-isolation-apply" {
 		flags := flag.NewFlagSet("network-isolation-apply", flag.ContinueOnError)
 		planFile := flags.String("plan-file", "", "private reviewed network isolation plan")
