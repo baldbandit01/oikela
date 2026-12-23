@@ -88,6 +88,9 @@ func run(ctx context.Context, args []string) error {
 		if os.Geteuid() != 0 {
 			return fmt.Errorf("network apply requires scoped administrator access before recording intent")
 		}
+		if err := managedhome.RequireLocalManagedDHCPHelper(); err != nil {
+			return err
+		}
 		data, err := os.ReadFile(*planFile)
 		if err != nil {
 			return err

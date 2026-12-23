@@ -143,6 +143,15 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 // Incus Unix socket, regardless of the caller's default remote.
 type LocalManagedNetworkAgent struct{}
 
+// RequireLocalManagedDHCPHelper refuses a bridge operation before journaling
+// when the Debian helper needed by Incus-managed DHCP is unavailable.
+func RequireLocalManagedDHCPHelper() error {
+	if _, err := exec.LookPath("dnsmasq"); err != nil {
+		return fmt.Errorf("managed networking requires the reviewed DHCP helper package")
+	}
+	return nil
+}
+
 func (LocalManagedNetworkAgent) Observe(ctx context.Context) (ManagedNetworkObservation, error) {
 	return ObserveLocalManagedNetwork(ctx)
 }
@@ -150,6 +159,9 @@ func (LocalManagedNetworkAgent) Observe(ctx context.Context) (ManagedNetworkObse
 func (LocalManagedNetworkAgent) Create(ctx context.Context, plan ManagedNetworkPlan) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("network creation requires scoped administrator access")
+	}
+	if err := RequireLocalManagedDHCPHelper(); err != nil {
+		return err
 	}
 	current, err := ObserveLocalManagedNetwork(ctx)
 	if err != nil {

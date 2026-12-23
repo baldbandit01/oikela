@@ -80,3 +80,17 @@ func TestManagedNetworkCreatePreservesIncusFailureDetail(t *testing.T) {
 		t.Fatalf("Incus failure detail was lost: %v", err)
 	}
 }
+
+func TestManagedNetworkRequiresDHCPHelperBeforeEffect(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := RequireLocalManagedDHCPHelper(); err == nil {
+		t.Fatal("missing DHCP helper was accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "dnsmasq"), []byte("#!/bin/sh\nexit 0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := RequireLocalManagedDHCPHelper(); err != nil {
+		t.Fatal("available DHCP helper was refused:", err)
+	}
+}
