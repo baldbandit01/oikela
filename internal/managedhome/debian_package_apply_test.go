@@ -163,6 +163,22 @@ func TestDebianPackageApplyRejectsUnreviewedConfigurationOnRetry(t *testing.T) {
 	}
 }
 
+func TestDebianPackageApplyRejectsWrongSoleConfigurationOnPartialRetry(t *testing.T) {
+	plan, agent, store := packageApplyFixture(t)
+	store.exists = true
+	store.record = DebianPackageRecord{Digest: plan.Digest, Phase: "applying"}
+	agent.installed["incus-base"] = "6.0.4-2+deb13u12"
+	// incus-base is already installed, so this is its only Conf action in the
+	// remaining transaction. Refusal must come from the version comparison.
+	agent.extra = "Conf incus-base (9.9 Debian:13/stable [amd64])"
+	if err := ApplyDebianPackagePlan(context.Background(), plan, plan.Digest, agent, store); err == nil {
+		t.Fatal("wrong configuration version was accepted on a partial retry")
+	}
+	if agent.installs != 0 || store.record.Phase != "applying" || store.saves != 0 {
+		t.Fatal("rejected partial retry changed the package operation")
+	}
+}
+
 func TestDebianPackageApplyRejectsChangedApprovalAndTransaction(t *testing.T) {
 	for _, change := range []string{"approval", "identity", "extra", "removal", "record"} {
 		t.Run(change, func(t *testing.T) {
