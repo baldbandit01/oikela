@@ -86,7 +86,7 @@ try {
       });
     });
     await focusPage.goto(new URL('/setup', root).href);
-    const unsaved = focusPage.getByLabel('Proxmox administrator');
+    const unsaved = focusPage.getByLabel('Proxmox administrator', { exact: true });
     await unsaved.fill('fixture owner');
     const probe = await observeForm(focusPage, unsaved);
     const keepWorking = focusPage.locator('.dd-session button');
@@ -136,9 +136,9 @@ try {
 
   await title('Connect Oikela to your home hardware');
   await capture('direction-d-connect-authorize.png');
-  await page.getByLabel('Proxmox administrator').fill('root@pam');
+  await page.getByLabel('Proxmox administrator', { exact: true }).fill('root@pam');
   await page.getByLabel('Existing Proxmox password').fill('fixture-password');
-  const connectionProbe = await observeForm(page, page.getByLabel('Proxmox administrator'));
+  const connectionProbe = await observeForm(page, page.getByLabel('Proxmox administrator', { exact: true }));
   await page.getByRole('button', { name: 'Check connection', exact: true }).click();
   await title('Choose a network for your home');
   assert.deepEqual(connectionProbe.posts, ['/proxmox/setup/connect'], 'form POST detector missed the real connection action');

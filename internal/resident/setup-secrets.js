@@ -3,18 +3,22 @@ for (const field of document.querySelectorAll("input[data-reveal-on-focus]")) {
   field.addEventListener("blur", () => { field.type = "password"; });
 }
 
+const hideRevealed = [];
 for (const toggle of document.querySelectorAll("button[data-password-toggle]")) {
   const field = document.getElementById(toggle.dataset.passwordToggle);
   const status = document.getElementById(`${toggle.dataset.passwordToggle}-visibility`);
   if (!field || field.type !== "password" || !status) continue;
   const label = toggle.dataset.passwordLabel || "password";
+  const noun = toggle.dataset.passwordNoun === "token" ? "token" : "password";
+  const statusNoun = noun === "token" ? "Token" : "Password";
   const render = showing => {
     field.type = showing ? "text" : "password";
-    toggle.textContent = showing ? "Hide password" : "Show password";
-    toggle.setAttribute("aria-label", `${showing ? "Hide password for" : "Show password for"} ${label}`);
-    status.textContent = showing ? "Password visible." : "Password hidden.";
+    toggle.textContent = `${showing ? "Hide" : "Show"} ${noun}`;
+    toggle.setAttribute("aria-label", `${showing ? "Hide" : "Show"} ${noun} for ${label}`);
+    status.textContent = `${statusNoun} ${showing ? "visible" : "hidden"}.`;
   };
   const hide = () => render(false);
+  hideRevealed.push(hide);
   hide();
   toggle.hidden = false;
   toggle.addEventListener("click", () => {
@@ -29,6 +33,10 @@ for (const toggle of document.querySelectorAll("button[data-password-toggle]")) 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hide();
   });
+}
+
+for (const method of document.querySelectorAll('input[name="method"]')) {
+  method.addEventListener("change", () => hideRevealed.forEach(hide => hide()));
 }
 
 const recovery = document.querySelector("#setup-recovery-password code");

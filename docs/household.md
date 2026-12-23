@@ -17,7 +17,7 @@ not submitted may still need to be entered again.
 ## Finish household setup
 
 1. **Claim.** Use the browser address and code printed by the installer through the trusted local connection. Save the offered temporary recovery material privately. If interrupted, [resume the existing controller](troubleshooting.md#claim-or-setup-was-interrupted).
-2. **Connect.** Review the provider, storage, and network discovered for this home. Confirm only a plan you recognize and have authority to use. [Review the network and address choices](networking.md#choose-a-network).
+2. **Connect.** Review the provider, storage, and network discovered for this home. If you enter an existing hardware password or token, use **Show password** or **Show token** beside that field to check it, then hide it again. Each field starts hidden and is hidden again when you switch access methods, submit or leave the page. Confirm only a plan you recognize and have authority to use. [Review the network and address choices](networking.md#choose-a-network).
 3. **Make It Yours.** Set the home name, access mode, and address. Choose a backup destination that will still be reachable after the failure you want to recover from. [Plan protection and recovery](protection-and-recovery.md#choose-and-verify-protection).
 4. **Prepare.** Use the permanent owner account for the sign-in and access checks. Verify the independent recovery sign-in, then wait for the first backup and restore check. Keep the recovery material somewhere you can reach while the home is down.
 5. **Welcome.** Open the household and verify that the permanent owner can sign in. At this point a core home can be ready without any optional application installed.
