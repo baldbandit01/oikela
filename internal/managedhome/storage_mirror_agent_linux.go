@@ -21,6 +21,9 @@ func (LocalStorageMirrorAgent) Create(ctx context.Context, plan StorageMirrorPla
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("storage mirror creation requires scoped administrator access")
 	}
+	if len(storageMirrorPoolMarker(plan)) != 31 {
+		return fmt.Errorf("storage mirror ownership marker is invalid")
+	}
 	// Recheck immediately before invoking the irreversible pool command. No
 	// force option is used; ZFS must independently accept both blank disks.
 	observation, err := ObserveLocalStorageMirror(ctx)
@@ -31,8 +34,12 @@ func (LocalStorageMirrorAgent) Create(ctx context.Context, plan StorageMirrorPla
 	if err != nil || !reflect.DeepEqual(refreshed, plan) {
 		return fmt.Errorf("storage mirror targets changed immediately before creation")
 	}
-	args := []string{"create", "-o", "ashift=12", "-o", "comment=oikela:" + plan.ObservationDigest,
-		"-O", "mountpoint=none", "-O", "canmount=off", plan.PoolName, "mirror", plan.Disks[0], plan.Disks[1]}
+	return runZpoolMirrorCreate(ctx, plan, plan.Disks)
+}
+
+func runZpoolMirrorCreate(ctx context.Context, plan StorageMirrorPlan, members [2]string) error {
+	args := []string{"create", "-o", "ashift=12", "-o", "comment=" + storageMirrorPoolMarker(plan),
+		"-O", "mountpoint=none", "-O", "canmount=off", plan.PoolName, "mirror", members[0], members[1]}
 	if output, err := exec.CommandContext(ctx, "zpool", args...).CombinedOutput(); err != nil {
 		return fmt.Errorf("OpenZFS refused mirror creation: %w (%s)", err, strings.TrimSpace(string(output)))
 	}

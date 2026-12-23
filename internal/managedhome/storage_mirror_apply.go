@@ -19,6 +19,8 @@ type StorageMirrorState struct {
 type StorageMirrorAgent interface {
 	Observe(context.Context) (StorageMirrorObservation, error)
 	Create(context.Context, StorageMirrorPlan) error
+	PartialReady(context.Context, StorageMirrorPlan, StorageMirrorObservation) (bool, error)
+	ResumePartial(context.Context, StorageMirrorPlan) error
 	Readback(context.Context, string) (StorageMirrorState, error)
 }
 
@@ -32,6 +34,9 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 		!validFreshStableID(plan.Disks[1]) || plan.Disks[0] == plan.Disks[1] ||
 		plan.RootDisk == plan.Disks[0] || plan.RootDisk == plan.Disks[1] {
 		return fmt.Errorf("an exact reviewed mirror plan and approval are required")
+	}
+	if _, err := hex.DecodeString(plan.ObservationDigest); err != nil {
+		return fmt.Errorf("the reviewed mirror digest is invalid")
 	}
 	if !reflect.DeepEqual(plan.Steps, storageMirrorSteps()) {
 		return fmt.Errorf("the reviewed mirror impact statement changed")
@@ -73,7 +78,15 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 		return fmt.Errorf("storage pool state changed from the reviewed operation")
 	}
 	refreshed, reviewErr := ReviewStorageMirror(observation, plan.Disks)
-	if reviewErr != nil || !reflect.DeepEqual(refreshed, plan) {
+	blank := reviewErr == nil && reflect.DeepEqual(refreshed, plan)
+	partial := false
+	if !blank && loadErr == nil && record.Phase == "applying" {
+		partial, err = agent.PartialReady(ctx, plan, observation)
+		if err != nil {
+			return fmt.Errorf("partial mirror state could not be verified: %w", err)
+		}
+	}
+	if !blank && !partial {
 		return fmt.Errorf("storage mirror targets changed; review them again")
 	}
 	if errors.Is(loadErr, os.ErrNotExist) {
@@ -81,7 +94,12 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 			return err
 		}
 	}
-	if err := agent.Create(ctx, plan); err != nil {
+	if partial {
+		err = agent.ResumePartial(ctx, plan)
+	} else {
+		err = agent.Create(ctx, plan)
+	}
+	if err != nil {
 		return fmt.Errorf("storage mirror creation stopped; reconcile the same reviewed operation: %w", err)
 	}
 	after, err := agent.Observe(ctx)
@@ -128,11 +146,21 @@ func mirrorHostIdentityMatches(host FreshHost, plan StorageMirrorPlan) bool {
 func verifyStorageMirror(ctx context.Context, plan StorageMirrorPlan, agent StorageMirrorAgent) error {
 	state, err := agent.Readback(ctx, plan.PoolName)
 	if err != nil || state.PoolName != plan.PoolName || state.Health != "ONLINE" ||
-		state.OperationMarker != "oikela:"+plan.ObservationDigest ||
+		state.OperationMarker != storageMirrorPoolMarker(plan) ||
 		!sameMirrorMembers(state.Members, plan.Disks) {
 		return fmt.Errorf("storage mirror ownership, health or members could not be verified")
 	}
 	return nil
+}
+
+// OpenZFS limits the pool comment property to 32 characters. A 24-hex-digit
+// digest prefix supplies 96 bits for the pool readback marker; the private
+// journal separately binds the entire reviewed plan at full SHA-256 length.
+func storageMirrorPoolMarker(plan StorageMirrorPlan) string {
+	if len(plan.ObservationDigest) != 64 {
+		return ""
+	}
+	return "oikela:" + plan.ObservationDigest[:24]
 }
 
 func sameMirrorMembers(actual, expected [2]string) bool {

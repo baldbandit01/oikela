@@ -13,6 +13,7 @@ type fakeMirrorAgent struct {
 	creates          int
 	failAfterCreate  bool
 	failBeforeCreate bool
+	partialReady     bool
 }
 
 func (a *fakeMirrorAgent) Observe(context.Context) (StorageMirrorObservation, error) {
@@ -24,7 +25,7 @@ func (a *fakeMirrorAgent) Create(_ context.Context, plan StorageMirrorPlan) erro
 		return errors.New("creation stopped before effect")
 	}
 	a.observation.Pools = []string{plan.PoolName}
-	a.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: "oikela:" + plan.ObservationDigest, Members: plan.Disks}
+	a.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: storageMirrorPoolMarker(plan), Members: plan.Disks}
 	if a.failAfterCreate {
 		return errors.New("lost response after creation")
 	}
@@ -50,6 +51,68 @@ func TestStorageMirrorApplyRetriesAfterNoEffect(t *testing.T) {
 }
 func (a *fakeMirrorAgent) Readback(context.Context, string) (StorageMirrorState, error) {
 	return a.state, nil
+}
+func (a *fakeMirrorAgent) PartialReady(context.Context, StorageMirrorPlan, StorageMirrorObservation) (bool, error) {
+	return a.partialReady, nil
+}
+func (a *fakeMirrorAgent) ResumePartial(ctx context.Context, plan StorageMirrorPlan) error {
+	return a.Create(ctx, plan)
+}
+
+func TestStorageMirrorApplyResumesOwnedPartialPartitioning(t *testing.T) {
+	plan, agent, store := mirrorApplyFixture(t)
+	binding, err := storageMirrorPlanBinding(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.exists = true
+	store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
+	for index := range agent.observation.Host.Disks {
+		if agent.observation.Host.Disks[index].StableID == plan.Disks[0] || agent.observation.Host.Disks[index].StableID == plan.Disks[1] {
+			agent.observation.Host.Disks[index].Children = []FreshDisk{{Type: "part"}}
+		}
+	}
+	agent.partialReady = true
+	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	if agent.creates != 1 || store.record.Phase != "done" {
+		t.Fatal("owned partial mirror was not resumed")
+	}
+}
+
+func TestStorageMirrorApplyRefusesUnownedOrUnverifiedPartialState(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		owned, verified bool
+	}{
+		{"no durable intent", false, true},
+		{"unverified partition layout", true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			plan, agent, store := mirrorApplyFixture(t)
+			for index := range agent.observation.Host.Disks {
+				if agent.observation.Host.Disks[index].StableID == plan.Disks[0] || agent.observation.Host.Disks[index].StableID == plan.Disks[1] {
+					agent.observation.Host.Disks[index].Children = []FreshDisk{{Type: "part"}}
+				}
+			}
+			agent.partialReady = test.verified
+			if test.owned {
+				binding, err := storageMirrorPlanBinding(plan)
+				if err != nil {
+					t.Fatal(err)
+				}
+				store.exists = true
+				store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
+			}
+			if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+				t.Fatal("unowned or unverified partial state was resumed")
+			}
+			if agent.creates != 0 || store.saves != 0 {
+				t.Fatal("refused partial state changed the operation")
+			}
+		})
+	}
 }
 
 type fakeMirrorStore struct {
@@ -84,6 +147,9 @@ func mirrorApplyFixture(t *testing.T) (StorageMirrorPlan, *fakeMirrorAgent, *fak
 
 func TestStorageMirrorApplyAndReplay(t *testing.T) {
 	plan, agent, store := mirrorApplyFixture(t)
+	if len(storageMirrorPoolMarker(plan)) != 31 {
+		t.Fatal("pool marker exceeds the OpenZFS comment limit")
+	}
 	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +236,7 @@ func TestStorageMirrorApplyRefusesWrongOwnedPoolOnRetry(t *testing.T) {
 			}
 			store.record = DurableOperationRecord{binding, "applying"}
 			agent.observation.Pools = []string{plan.PoolName}
-			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: "oikela:" + plan.ObservationDigest, Members: plan.Disks}
+			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: storageMirrorPoolMarker(plan), Members: plan.Disks}
 			switch change {
 			case "marker":
 				agent.state.OperationMarker = "other"
@@ -202,7 +268,7 @@ func TestStorageMirrorApplyRefusesChangedRootOnOwnedPoolReplay(t *testing.T) {
 			store.exists = true
 			store.record = DurableOperationRecord{Digest: originalBinding, Phase: phase}
 			agent.observation.Pools = []string{plan.PoolName}
-			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: "oikela:" + plan.ObservationDigest, Members: plan.Disks}
+			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: storageMirrorPoolMarker(plan), Members: plan.Disks}
 			changedRoot := "/dev/disk/by-id/replaced-system"
 			agent.observation.Host.Disks[1].StableID = changedRoot
 			plan.RootDisk = changedRoot
