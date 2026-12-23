@@ -54,7 +54,9 @@ func TestManagedNetworkReviewRefusesUnclearOrAdoptedState(t *testing.T) {
 		{"unknown ownership", func(o *ManagedNetworkObservation) { o.Networks[1].Managed = nil }},
 		{"name collision", func(o *ManagedNetworkObservation) { o.Networks[1].Name = "oikela0" }},
 		{"host name collision", func(o *ManagedNetworkObservation) { o.Links[0].Name = "oikela0" }},
-		{"duplicate host link", func(o *ManagedNetworkObservation) { o.Links[0].Name = "eth0" }},
+		{"duplicate unrelated host links", func(o *ManagedNetworkObservation) {
+			o.Links = append(o.Links, ManagedHostLink{Name: "aux0"}, ManagedHostLink{Name: "aux0"})
+		}},
 		{"duplicate network", func(o *ManagedNetworkObservation) { o.Networks[1].Name = "lo" }},
 		{"no default route", func(o *ManagedNetworkObservation) { o.Routes = o.Routes[1:] }},
 		{"two default routes", func(o *ManagedNetworkObservation) { o.Routes = append(o.Routes, o.Routes[0]) }},
