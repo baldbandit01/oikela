@@ -60,8 +60,9 @@
 
 ### Other changes
 
+- Add an OpenZFS mirror preparation step for two explicitly selected data disks, with host-bound approval and durable retry checks. A failed create that leaves partitions stops without further disk writes. A saved observation can bridge total-memory drift on a journal-bound retry only when all disk and host evidence still matches. One disposable mirror and identical replay were verified; broader recovery and household qualification remain outstanding.
 - Add reviewed Debian package preparation for fresh managed compute and storage hosts, with host-bound approval, a durable operation record and safe retry checks; live service and interruption recovery qualification remain outstanding.
-- Add a native, read-only preview of fresh Debian compute and storage preparation; disk initialization remains unimplemented.
+- Add a native, read-only preview of fresh Debian compute and storage preparation; that preview makes no disk changes.
 - Add a read-only local replay check for saved sanitized public evidence, reporting drift without writing to the data branch.
 - Rehearse legacy and before/after recovery receipts against disposable Kopia and PostgreSQL, including exact retry and mismatched-point rejection.
 - Add a read-only weekly public GitHub metadata report with explicit missing

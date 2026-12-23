@@ -23,17 +23,20 @@ type DebianPackageAgent interface {
 	Install(context.Context, []string) error
 }
 
-type DebianPackageRecord struct {
+type DurableOperationRecord struct {
 	Digest, Phase string
 }
 
-// DebianPackageStore must serialize operations and durably save the record
-// before installation starts. A missing record returns os.ErrNotExist.
-type DebianPackageStore interface {
+// DurableOperationStore must serialize operations and durably save the record
+// before an effect starts. A missing record returns os.ErrNotExist.
+type DurableOperationStore interface {
 	Lock() (func(), error)
-	Load() (DebianPackageRecord, error)
-	Save(DebianPackageRecord) error
+	Load() (DurableOperationRecord, error)
+	Save(DurableOperationRecord) error
 }
+
+type DebianPackageRecord = DurableOperationRecord
+type DebianPackageStore = DurableOperationStore
 
 // ApplyDebianPackagePlan installs only the reviewed package versions. It
 // safely recognizes a completed operation after a lost response. An
