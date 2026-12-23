@@ -324,7 +324,7 @@ func TestManagedNetworkApplyRefusesBadReadback(t *testing.T) {
 			_ = ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
 			test.change(agent)
 			if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
-				agent.creates != 1 || store.record.Phase != "applying" {
+				agent.creates != 1 || store.saves != 1 || store.record.Phase != "applying" {
 				t.Fatal("unverified bridge was adopted or recreated")
 			}
 		})
