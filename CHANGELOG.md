@@ -4,6 +4,7 @@
 
 ### For households
 
+- Oikela can now read space on an empty, Oikela-managed storage mirror during engineering setup; assigning space to a home remains a later step.
 - Oikela is testing removal of unused private bridges with separate review and safe retry; this engineering step does not change an existing household network.
 - Oikela can preview whether its unused private bridge is eligible for later removal. This check never removes a network and stops when a home or device may still be using it.
 - Oikela's host preparation can review and apply a private bridge routing setting; access tests remain required before a home is attached.

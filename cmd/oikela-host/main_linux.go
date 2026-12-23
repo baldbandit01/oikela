@@ -37,6 +37,31 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(observation)
 	}
+	if len(args) > 0 && args[0] == "storage-capacity-observe" {
+		flags := flag.NewFlagSet("storage-capacity-observe", flag.ContinueOnError)
+		planFile := flags.String("mirror-plan", "", "original private mirror plan")
+		stateDir := flags.String("mirror-state-dir", "/var/lib/oikela/storage-mirror", "completed mirror operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *stateDir == "" {
+			return fmt.Errorf("storage capacity observation needs the original mirror plan and operation directory")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.StorageMirrorPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("mirror plan could not be read: %w", err)
+		}
+		capacity, err := managedhome.ObserveEmptyStorageCapacity(ctx, plan, managedhome.LocalStorageMirrorAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *stateDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(capacity)
+	}
 	if len(args) == 1 && args[0] == "compute-pool-observe" {
 		observation, err := managedhome.ObserveLocalComputePool(ctx)
 		if err != nil {
