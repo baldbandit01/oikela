@@ -8,6 +8,28 @@ compute-pool-observe` reads the local host's disk tree, stable device links,
 signatures, Incus identity and drivers, all-project instance count and pool
 list from the local daemon, even if a different default remote is configured.
 An unavailable or `null` inventory is never treated as empty.
+If Incus was already running before Btrfs tools were installed, its driver
+inventory can remain stale. Before pool creation, `oikela-host
+compute-driver-refresh-review` previews a local Incus service restart only on
+the dedicated Debian 13 host with no pools or instances, one verified blank
+workload disk and no Btrfs driver. `compute-driver-refresh-apply --plan-file
+FILE --approve DIGEST` checks the exact target, installed tools and empty
+network baseline before saving private durable intent. It records a separate
+`restart-requested` phase before restarting only the local Incus service,
+then reads back the Btrfs driver and unchanged empty inventory and network.
+An interrupted reply can be reconciled from the matching journal and
+readback. If the driver remains unavailable after a possible restart, replay
+stops for investigation and never repeats the service interruption. An
+identical completed replay verifies the host and installed tools without
+restarting, including after later stages create resources on that same host.
+The empty-network condition applies when entering `done`, not to later
+read-only checks of an already completed stage. If the
+driver is already present without a matching restart request, review the
+host again. The plan
+is bound to stable system and workload disk identities so device enumeration
+can change across a reboot without reassigning the target. This internal
+preparation stage runs before any workload pool or managed bridge is
+created; it does not install packages or change a disk.
 `compute-pool-review --observation FILE --disk ID` requires one
 explicitly selected blank data disk, zero instances and no existing pool. The
 plan names the selected disk and operating system disk separately and says the

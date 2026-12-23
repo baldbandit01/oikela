@@ -69,6 +69,42 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(observation)
 	}
+	if len(args) == 1 && args[0] == "compute-driver-refresh-review" {
+		before, err := managedhome.ObserveLocalComputePool(ctx)
+		if err != nil {
+			return err
+		}
+		plan, err := managedhome.ReviewComputeDriverRefresh(before)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
+	if len(args) > 0 && args[0] == "compute-driver-refresh-apply" {
+		flags := flag.NewFlagSet("compute-driver-refresh-apply", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "private reviewed Incus driver refresh plan")
+		approval := flags.String("approve", "", "exact reviewed plan digest")
+		stateDir := flags.String("state-dir", "/var/lib/oikela/compute-driver-refresh", "private durable operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *approval == "" || *stateDir == "" {
+			return fmt.Errorf("compute driver refresh requires a private plan, exact approval and operation directory")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("compute driver refresh requires scoped administrator access")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.ComputeDriverRefreshPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("driver refresh plan could not be read: %w", err)
+		}
+		return managedhome.ApplyComputeDriverRefresh(ctx, plan, *approval, managedhome.LocalComputeDriverRefreshAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *stateDir})
+	}
 	if len(args) == 1 && args[0] == "network-observe" {
 		observation, err := managedhome.ObserveLocalManagedNetwork(ctx)
 		if err != nil {
