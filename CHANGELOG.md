@@ -60,6 +60,8 @@
 
 ### Other changes
 
+- Add approval-bound, journaled creation and readback of an Oikela-owned Incus bridge on a dedicated compute host. Workload access, isolation and rollback remain open.
+
 - Add a read-only plan for a separate Incus network on a dedicated compute host, with automatic internal addressing and no household subnet entry. Network creation and household access remain open.
 
 - Add a reviewed Incus workload pool operation for the selected blank compute disk, with durable intent, ownership readback and safe identical retry. Household setup and fresh-baseline qualification remain open.

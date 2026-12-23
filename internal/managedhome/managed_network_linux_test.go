@@ -49,3 +49,17 @@ func TestManagedNetworkInventoryRequiresKnownArrays(t *testing.T) {
 		t.Fatalf("known empty network inventory was refused: %v", err)
 	}
 }
+
+func TestManagedNetworkInstanceInventoryMustBeKnown(t *testing.T) {
+	for _, value := range []string{"", "null", "{}", "[null]", "[1]"} {
+		if _, err := parseManagedNetworkInstanceCount([]byte(value)); err == nil {
+			t.Fatalf("unknown instance inventory %q was accepted", value)
+		}
+	}
+	if count, err := parseManagedNetworkInstanceCount([]byte(`[]`)); err != nil || count != 0 {
+		t.Fatal("empty instance inventory was not recognized")
+	}
+	if count, err := parseManagedNetworkInstanceCount([]byte(`[{"name":"example"}]`)); err != nil || count != 1 {
+		t.Fatal("existing instance was not counted")
+	}
+}

@@ -33,3 +33,13 @@ func TestComputePoolApplyRejectsEmptyStateDirectoryBeforeEffects(t *testing.T) {
 		t.Fatalf("empty state directory was not rejected before plan read: %v", err)
 	}
 }
+
+func TestNetworkApplyRejectsEmptyStateDirectoryBeforeEffects(t *testing.T) {
+	err := run(context.Background(), []string{
+		"network-apply", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"),
+		"--approve", "reviewed", "--state-dir=",
+	})
+	if err == nil || !strings.Contains(err.Error(), "nonempty state directory") {
+		t.Fatalf("empty state directory was not rejected before plan read: %v", err)
+	}
+}

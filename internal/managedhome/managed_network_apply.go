@@ -1,0 +1,235 @@
+package managedhome
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"os"
+	"reflect"
+	"slices"
+)
+
+type ManagedNetworkState struct {
+	Name, Type, Status, Description string
+	Managed                         *bool
+	Config                          map[string]string
+}
+
+type ManagedNetworkAgent interface {
+	Observe(context.Context) (ManagedNetworkObservation, error)
+	Create(context.Context, ManagedNetworkPlan) error
+	Readback(context.Context, ManagedNetworkPlan) (ManagedNetworkState, error)
+}
+
+// ApplyManagedNetworkPlan persists intent before any effect. A replay may
+// verify a matching owned bridge, but never adopts one without its journal.
+func ApplyManagedNetworkPlan(ctx context.Context, plan ManagedNetworkPlan, approval string, agent ManagedNetworkAgent, store DurableOperationStore) error {
+	if approval == "" || approval != plan.ObservationDigest || len(approval) != 64 ||
+		plan.HostName == "" || plan.MachineID == "" || plan.ServerName != plan.HostName ||
+		plan.NetworkName != "oikela0" || plan.UpstreamName == "" || plan.UpstreamMAC == "" ||
+		plan.UpstreamGateway == "" || len(plan.UpstreamIPv4) == 0 ||
+		!reflect.DeepEqual(plan.Steps, managedNetworkSteps()) ||
+		!reflect.DeepEqual(plan.Config, map[string]string{
+			"ipv4.address": "auto", "ipv4.dhcp": "true", "ipv4.nat": "false", "ipv6.address": "none",
+		}) {
+		return fmt.Errorf("an exact reviewed network plan and approval are required")
+	}
+	if _, err := hex.DecodeString(plan.ObservationDigest); err != nil {
+		return fmt.Errorf("the reviewed network digest is invalid")
+	}
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(data)
+	binding := hex.EncodeToString(sum[:])
+	unlock, err := store.Lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	record, loadErr := store.Load()
+	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
+		return loadErr
+	}
+	if loadErr == nil && (record.Digest != binding || (record.Phase != "applying" && record.Phase != "done")) {
+		return fmt.Errorf("another or uncertain network operation is recorded")
+	}
+	observation, err := agent.Observe(ctx)
+	if err != nil {
+		return err
+	}
+	if !managedNetworkBaseMatches(observation, plan) {
+		return fmt.Errorf("compute host, existing networks or upstream connection changed")
+	}
+	if managedNetworkExists(observation, plan.NetworkName) {
+		if loadErr != nil {
+			return fmt.Errorf("an unjournaled network cannot be adopted")
+		}
+		if err := verifyManagedNetwork(ctx, observation, plan, agent); err != nil {
+			return err
+		}
+		if record.Phase == "done" {
+			return nil
+		}
+		return store.Save(DurableOperationRecord{Digest: binding, Phase: "done"})
+	}
+	if loadErr == nil && record.Phase == "done" {
+		return fmt.Errorf("the completed network is missing")
+	}
+	refreshed, err := ReviewManagedNetwork(observation)
+	if err != nil || !reflect.DeepEqual(refreshed, plan) {
+		return fmt.Errorf("network target changed; stop without writing and reconcile partial state")
+	}
+	if errors.Is(loadErr, os.ErrNotExist) {
+		if err := store.Save(DurableOperationRecord{Digest: binding, Phase: "applying"}); err != nil {
+			return err
+		}
+	}
+	if err := agent.Create(ctx, plan); err != nil {
+		return fmt.Errorf("network creation stopped; reconcile the same reviewed operation: %w", err)
+	}
+	after, err := agent.Observe(ctx)
+	if err != nil || !managedNetworkBaseMatches(after, plan) || !managedNetworkExists(after, plan.NetworkName) {
+		return fmt.Errorf("created network or upstream connection could not be observed")
+	}
+	if err := verifyManagedNetwork(ctx, after, plan, agent); err != nil {
+		return err
+	}
+	return store.Save(DurableOperationRecord{Digest: binding, Phase: "done"})
+}
+
+func managedNetworkExists(observation ManagedNetworkObservation, name string) bool {
+	for _, network := range observation.Networks {
+		if network.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func managedNetworkBaseMatches(observation ManagedNetworkObservation, plan ManagedNetworkPlan) bool {
+	host := observation.Host
+	if host.Name != plan.HostName || host.MachineID != plan.MachineID || host.OSID != "debian" ||
+		host.VersionID != "13" || host.Architecture != "x86_64" || !host.IncusPresent || host.ZFSPresent ||
+		observation.ServerName != plan.ServerName || observation.Networks == nil ||
+		observation.InstanceCount == nil || *observation.InstanceCount != 0 {
+		return false
+	}
+	baseline := make([]string, 0, len(observation.Networks))
+	seen := map[string]bool{}
+	for _, network := range observation.Networks {
+		if network.Name == "" || seen[network.Name] || network.Managed == nil {
+			return false
+		}
+		seen[network.Name] = true
+		if network.Name != plan.NetworkName {
+			if *network.Managed {
+				return false
+			}
+			baseline = append(baseline, network.Name)
+		} else if !*network.Managed {
+			return false
+		}
+	}
+	slices.Sort(baseline)
+	if !slices.Equal(baseline, plan.ExistingNetworks) {
+		return false
+	}
+	upstreamCount, defaultCount := 0, 0
+	linkNames := make([]string, 0, len(observation.Links))
+	seenLinks := map[string]bool{}
+	for _, link := range observation.Links {
+		if link.Name == "" || seenLinks[link.Name] {
+			return false
+		}
+		seenLinks[link.Name] = true
+		if link.Name != plan.NetworkName {
+			linkNames = append(linkNames, link.Name)
+		}
+		if link.Name == plan.UpstreamName && link.MAC == plan.UpstreamMAC && slices.Equal(link.IPv4, plan.UpstreamIPv4) {
+			upstreamCount++
+		}
+	}
+	slices.Sort(linkNames)
+	if !slices.Equal(linkNames, plan.ExistingLinks) {
+		return false
+	}
+	baseRoutes := make([]ManagedHostRoute, 0, len(observation.Routes))
+	for _, route := range observation.Routes {
+		if route.Device != plan.NetworkName {
+			baseRoutes = append(baseRoutes, route)
+		}
+		if route.Destination == "default" {
+			if route.Device != plan.UpstreamName || route.Gateway != plan.UpstreamGateway {
+				return false
+			}
+			defaultCount++
+		}
+	}
+	sortManagedHostRoutes(baseRoutes)
+	return upstreamCount == 1 && defaultCount == 1 && slices.Equal(baseRoutes, plan.ExistingRoutes)
+}
+
+func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObservation, plan ManagedNetworkPlan, agent ManagedNetworkAgent) error {
+	state, err := agent.Readback(ctx, plan)
+	if err != nil || state.Managed == nil || !*state.Managed || state.Name != plan.NetworkName ||
+		state.Type != "bridge" || state.Status != "Created" || state.Description != "oikela:"+plan.ObservationDigest ||
+		state.Config["ipv4.dhcp"] != "true" || state.Config["ipv4.nat"] != "false" ||
+		state.Config["ipv6.address"] != "none" {
+		return fmt.Errorf("network ownership or effective configuration could not be verified")
+	}
+	address, err := netip.ParsePrefix(state.Config["ipv4.address"])
+	if err != nil || !address.Addr().Is4() || address.Bits() < 20 || address.Bits() > 28 || !privateManagedNetwork(address) {
+		return fmt.Errorf("Incus did not select a usable private IPv4 range")
+	}
+	bridgeLinks, bridgeRoutes := 0, 0
+	for _, link := range observation.Links {
+		if link.Name == plan.NetworkName {
+			if link.Type != "ether" || !slices.Contains(link.IPv4, address.Addr().String()) {
+				return fmt.Errorf("the bridge does not hold the selected address")
+			}
+			bridgeLinks++
+		}
+	}
+	for _, route := range observation.Routes {
+		if route.Destination == "default" {
+			continue
+		}
+		if route.Device == plan.NetworkName {
+			if route.Gateway != "" || route.Destination != address.Masked().String() {
+				return fmt.Errorf("the bridge route differs from the selected range")
+			}
+			bridgeRoutes++
+			continue
+		}
+		other, err := netip.ParsePrefix(route.Destination)
+		if err == nil && other.Addr().Is4() && (other.Contains(address.Masked().Addr()) || address.Masked().Contains(other.Masked().Addr())) {
+			return fmt.Errorf("selected network overlaps another host route")
+		}
+	}
+	if bridgeLinks != 1 || bridgeRoutes != 1 {
+		return fmt.Errorf("effective bridge interface or route could not be verified")
+	}
+	for _, upstream := range plan.UpstreamIPv4 {
+		addr, err := netip.ParseAddr(upstream)
+		if err != nil || address.Contains(addr) {
+			return fmt.Errorf("selected network overlaps the upstream interface")
+		}
+	}
+	return nil
+}
+
+func privateManagedNetwork(prefix netip.Prefix) bool {
+	for _, text := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"} {
+		private := netip.MustParsePrefix(text)
+		if prefix.Bits() >= private.Bits() && private.Contains(prefix.Masked().Addr()) {
+			return true
+		}
+	}
+	return false
+}

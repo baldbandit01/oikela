@@ -1,7 +1,8 @@
 //go:build linux
 
 // Command oikela-host is the native host preparation helper. Its current
-// observe and review actions are read-only; they do not install or erase.
+// observe and review actions are read-only. Apply actions require an exact
+// reviewed plan and create only their selected host resource.
 package main
 
 import (
@@ -72,6 +73,28 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
+	if len(args) > 0 && args[0] == "network-apply" {
+		flags := flag.NewFlagSet("network-apply", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "private reviewed network plan")
+		approval := flags.String("approve", "", "exact reviewed observation digest")
+		stateDir := flags.String("state-dir", "/var/lib/oikela/managed-network", "private durable operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *approval == "" || *stateDir == "" {
+			return fmt.Errorf("network apply requires a private plan, exact approval and nonempty state directory")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.ManagedNetworkPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("network plan could not be read: %w", err)
+		}
+		store := &managedhome.FileDurableOperationStore{Dir: *stateDir}
+		return managedhome.ApplyManagedNetworkPlan(ctx, plan, *approval, managedhome.LocalManagedNetworkAgent{}, store)
 	}
 	if len(args) > 0 && args[0] == "compute-pool-review" {
 		flags := flag.NewFlagSet("compute-pool-review", flag.ContinueOnError)

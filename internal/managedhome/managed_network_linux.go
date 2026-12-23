@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"reflect"
 	"sort"
 	"strings"
 )
@@ -35,6 +37,10 @@ func ObserveLocalManagedNetwork(ctx context.Context) (ManagedNetworkObservation,
 	if err != nil || incusUniqueKeys(networkData) != nil {
 		return ManagedNetworkObservation{}, fmt.Errorf("Incus network inventory could not be read")
 	}
+	instanceData, err := runLocalIncus(ctx, "list", "--all-projects", "--format", "json")
+	if err != nil || incusUniqueKeys(instanceData) != nil {
+		return ManagedNetworkObservation{}, fmt.Errorf("Incus instance inventory could not be read")
+	}
 	linkData, err := exec.CommandContext(ctx, "ip", "-j", "address", "show").Output()
 	if err != nil || incusUniqueKeys(linkData) != nil {
 		return ManagedNetworkObservation{}, fmt.Errorf("host interface inventory could not be read")
@@ -47,8 +53,28 @@ func ObserveLocalManagedNetwork(ctx context.Context) (ManagedNetworkObservation,
 	if err != nil {
 		return ManagedNetworkObservation{}, err
 	}
-	return ManagedNetworkObservation{Host: host, ServerName: server.Environment.ServerName,
+	count, err := parseManagedNetworkInstanceCount(instanceData)
+	if err != nil {
+		return ManagedNetworkObservation{}, err
+	}
+	return ManagedNetworkObservation{Host: host, ServerName: server.Environment.ServerName, InstanceCount: &count,
 		Networks: networks, Links: links, Routes: routes}, nil
+}
+
+func parseManagedNetworkInstanceCount(data []byte) (int, error) {
+	if !strings.HasPrefix(strings.TrimSpace(string(data)), "[") {
+		return 0, fmt.Errorf("Incus instance inventory is unknown")
+	}
+	var rows []json.RawMessage
+	if err := json.Unmarshal(data, &rows); err != nil {
+		return 0, fmt.Errorf("Incus instance inventory is malformed")
+	}
+	for _, row := range rows {
+		if !strings.HasPrefix(strings.TrimSpace(string(row)), "{") {
+			return 0, fmt.Errorf("Incus instance inventory contains an unknown row")
+		}
+	}
+	return len(rows), nil
 }
 
 func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]ManagedIncusNetwork, []ManagedHostLink, []ManagedHostRoute, error) {
@@ -58,9 +84,9 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 		}
 	}
 	var networkRows []struct {
-		Name, Type, Status string
-		Managed            *bool
-		Config             map[string]string
+		Name, Type, Status, Description string
+		Managed                         *bool
+		Config                          map[string]string
 	}
 	var linkRows []struct {
 		Name string `json:"ifname"`
@@ -84,7 +110,7 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 		if row.Name == "" || row.Type == "" || row.Managed == nil {
 			return nil, nil, nil, fmt.Errorf("Incus network identity is missing")
 		}
-		networks = append(networks, ManagedIncusNetwork{row.Name, row.Type, row.Status, row.Managed, row.Config})
+		networks = append(networks, ManagedIncusNetwork{row.Name, row.Type, row.Status, row.Description, row.Managed, row.Config})
 	}
 	var links []ManagedHostLink
 	for _, row := range linkRows {
@@ -109,14 +135,46 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 	}
 	sort.Slice(networks, func(i, j int) bool { return networks[i].Name < networks[j].Name })
 	sort.Slice(links, func(i, j int) bool { return links[i].Name < links[j].Name })
-	sort.Slice(routes, func(i, j int) bool {
-		if routes[i].Destination != routes[j].Destination {
-			return routes[i].Destination < routes[j].Destination
-		}
-		if routes[i].Device != routes[j].Device {
-			return routes[i].Device < routes[j].Device
-		}
-		return routes[i].Gateway < routes[j].Gateway
-	})
+	sortManagedHostRoutes(routes)
 	return networks, links, routes, nil
+}
+
+// LocalManagedNetworkAgent keeps both observation and effects on the selected
+// Incus Unix socket, regardless of the caller's default remote.
+type LocalManagedNetworkAgent struct{}
+
+func (LocalManagedNetworkAgent) Observe(ctx context.Context) (ManagedNetworkObservation, error) {
+	return ObserveLocalManagedNetwork(ctx)
+}
+
+func (LocalManagedNetworkAgent) Create(ctx context.Context, plan ManagedNetworkPlan) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("network creation requires scoped administrator access")
+	}
+	current, err := ObserveLocalManagedNetwork(ctx)
+	if err != nil {
+		return err
+	}
+	refreshed, err := ReviewManagedNetwork(current)
+	if err != nil || !reflect.DeepEqual(refreshed, plan) {
+		return fmt.Errorf("network target changed immediately before creation")
+	}
+	if _, err := runLocalIncus(ctx, "network", "create", plan.NetworkName,
+		"ipv4.address=auto", "ipv4.dhcp=true", "ipv4.nat=false", "ipv6.address=none",
+		"--description", "oikela:"+plan.ObservationDigest); err != nil {
+		return fmt.Errorf("Incus refused managed network creation: %w", err)
+	}
+	return nil
+}
+
+func (LocalManagedNetworkAgent) Readback(ctx context.Context, plan ManagedNetworkPlan) (ManagedNetworkState, error) {
+	data, err := runLocalIncus(ctx, "query", "/1.0/networks/"+plan.NetworkName)
+	if err != nil || incusUniqueKeys(data) != nil {
+		return ManagedNetworkState{}, fmt.Errorf("local Incus network readback failed")
+	}
+	var state ManagedNetworkState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return ManagedNetworkState{}, fmt.Errorf("local Incus network readback is ambiguous")
+	}
+	return state, nil
 }
