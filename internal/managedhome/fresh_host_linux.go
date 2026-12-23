@@ -134,6 +134,9 @@ func freshPackagesPresent(ctx context.Context, names ...string) (bool, error) {
 			return false, fmt.Errorf("Debian package state could not be verified")
 		}
 		status := strings.TrimSpace(string(output))
+		if status == "" {
+			return false, fmt.Errorf("Debian package state could not be verified")
+		}
 		if status != "unknown ok not-installed" {
 			present = true
 		}
