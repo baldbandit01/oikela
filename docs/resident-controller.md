@@ -101,7 +101,10 @@ expired, focus returns to that field with correction guidance. If Oikela
 cannot verify the request or complete Claim, focus moves to the error message.
 Follow its next step; if a controller error remains after one reload, return
 to Setup on the computer that started the installation and check its status.
-Save the one-time local recovery password, then sign in as `admin`. In
+Save the one-time local recovery password, then sign in as `admin`. If Claim
+succeeds but the setup session cannot open, the error appears before the
+password and its save controls. Save the password, then choose **Reconnect to
+setup**. In
 **Sign-in settings**, link an
 existing OIDC identity or continue with local sign-in. The app shows the
 exact redirect URL for registration with the identity provider. Linking
