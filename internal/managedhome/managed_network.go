@@ -118,6 +118,11 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 		if link.Name == "" || link.Name == "oikela0" || seenLinks[link.Name] {
 			return ManagedNetworkPlan{}, fmt.Errorf("host interface names are ambiguous")
 		}
+		for _, value := range link.IPv4 {
+			if addr, err := netip.ParseAddr(value); err != nil || !addr.Is4() {
+				return ManagedNetworkPlan{}, fmt.Errorf("a host interface address is unknown")
+			}
+		}
 		seenLinks[link.Name] = true
 		if link.Name == defaultRoute.Device {
 			upstream = link

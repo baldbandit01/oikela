@@ -69,6 +69,7 @@ func TestManagedNetworkReviewRefusesUnclearOrAdoptedState(t *testing.T) {
 		{"IPv6 gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "2001:db8::1" }},
 		{"unspecified gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "0.0.0.0" }},
 		{"no IPv4", func(o *ManagedNetworkObservation) { o.Links[1].IPv4 = nil }},
+		{"unknown unrelated IPv4", func(o *ManagedNetworkObservation) { o.Links[0].IPv4 = []string{"unknown"} }},
 		{"bad MAC", func(o *ManagedNetworkObservation) { o.Links[1].MAC = "unknown" }},
 		{"server mismatch", func(o *ManagedNetworkObservation) { o.ServerName = "remote" }},
 		{"wrong host role", func(o *ManagedNetworkObservation) { o.Host.ZFSPresent = true }},

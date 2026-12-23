@@ -207,10 +207,21 @@ func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObserva
 	bridgeLinks, bridgeRoutes := 0, 0
 	for _, link := range observation.Links {
 		if link.Name == plan.NetworkName {
-			if link.Type != "ether" || !slices.Contains(link.IPv4, address.Addr().String()) {
+			if link.Type != "ether" || len(link.IPv4) != 1 || link.IPv4[0] != address.Addr().String() {
 				return "", fmt.Errorf("the bridge does not hold the selected address")
 			}
 			bridgeLinks++
+		}
+	}
+	for _, link := range plan.BaselineLinks {
+		for _, value := range link.IPv4 {
+			addr, err := netip.ParseAddr(value)
+			if err != nil || !addr.Is4() {
+				return "", fmt.Errorf("an existing interface address is unknown")
+			}
+			if address.Contains(addr) {
+				return "", fmt.Errorf("selected network overlaps another interface address")
+			}
 		}
 	}
 	for _, route := range observation.Routes {

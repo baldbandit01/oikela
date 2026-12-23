@@ -7,13 +7,14 @@ import (
 )
 
 type fakeManagedNetworkAgent struct {
-	observation  ManagedNetworkObservation
-	state        ManagedNetworkState
-	creates      int
-	failBefore   bool
-	failAfter    bool
-	missingLink  bool
-	missingRoute bool
+	observation        ManagedNetworkObservation
+	state              ManagedNetworkState
+	creates            int
+	failBefore         bool
+	failAfter          bool
+	missingLink        bool
+	missingRoute       bool
+	extraBridgeAddress bool
 }
 
 func (a *fakeManagedNetworkAgent) Observe(context.Context) (ManagedNetworkObservation, error) {
@@ -31,7 +32,11 @@ func (a *fakeManagedNetworkAgent) Create(_ context.Context, plan ManagedNetworkP
 		Managed: &owned, Config: map[string]string{"ipv4.address": "10.231.24.1/24", "ipv4.dhcp": "true", "ipv4.nat": "false", "ipv6.address": "none"},
 	})
 	if !a.missingLink {
-		a.observation.Links = append(a.observation.Links, ManagedHostLink{Name: plan.NetworkName, Type: "ether", IPv4: []string{"10.231.24.1"}})
+		addresses := []string{"10.231.24.1"}
+		if a.extraBridgeAddress {
+			addresses = append(addresses, "10.231.24.2")
+		}
+		a.observation.Links = append(a.observation.Links, ManagedHostLink{Name: plan.NetworkName, Type: "ether", IPv4: addresses})
 	}
 	if !a.missingRoute {
 		a.observation.Routes = append(a.observation.Routes, ManagedHostRoute{Destination: "10.231.24.0/24", Device: plan.NetworkName})
@@ -91,6 +96,25 @@ func TestManagedNetworkApplyRemembersVerifiedAllocation(t *testing.T) {
 	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
 		agent.creates != 1 || store.saves != 2 || store.record.Allocation != "10.231.24.1/24" {
 		t.Fatal("coordinated renumbering was accepted as the original allocation")
+	}
+}
+
+func TestManagedNetworkApplyRefusesExtraBridgeAddressOnCreateAndDoneReplay(t *testing.T) {
+	plan, agent, store := managedNetworkApplyFixture(t)
+	agent.extraBridgeAddress = true
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+		agent.creates != 1 || store.saves != 1 || store.record.Phase != "applying" {
+		t.Fatal("extra bridge address passed initial creation")
+	}
+	plan, agent, store = managedNetworkApplyFixture(t)
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	agent.observation.Links[len(agent.observation.Links)-1].IPv4 = append(
+		agent.observation.Links[len(agent.observation.Links)-1].IPv4, "10.231.24.2")
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+		agent.creates != 1 || store.saves != 2 || store.record.Phase != "done" {
+		t.Fatal("extra bridge address passed completed replay")
 	}
 }
 
@@ -194,6 +218,64 @@ func TestManagedNetworkApplyChecksReviewedHostRoutesAgainstAllocation(t *testing
 	}
 }
 
+func TestManagedNetworkApplyChecksReviewedLinkAddressesAgainstAllocation(t *testing.T) {
+	for _, test := range []struct {
+		name, address string
+		wantSuccess   bool
+	}{
+		{"conflicting address without main route", "10.231.24.77", false},
+		{"non-overlapping address without main route", "198.51.100.77", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			observation := managedNetworkFixture()
+			observation.Links = append(observation.Links, ManagedHostLink{Name: "aux0", Type: "ether", IPv4: []string{test.address}})
+			plan, err := ReviewManagedNetwork(observation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent := &fakeManagedNetworkAgent{observation: observation, failAfter: !test.wantSuccess}
+			store := &fakeMirrorStore{}
+			err = ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
+			if test.wantSuccess {
+				if err != nil || store.record.Phase != "done" {
+					t.Fatalf("non-overlapping address was refused: %v", err)
+				}
+				if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil ||
+					agent.creates != 1 || store.saves != 2 {
+					t.Fatalf("non-overlapping address did not replay: %v", err)
+				}
+				return
+			}
+			if err == nil || store.record.Phase != "applying" {
+				t.Fatal("lost response was not preserved for conflict replay")
+			}
+			if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+				agent.creates != 1 || store.saves != 1 || store.record.Phase != "applying" {
+				t.Fatal("unchanged baseline address conflict passed applying replay")
+			}
+		})
+	}
+}
+
+func TestManagedNetworkApplyRefusesBaselineAddressChangeOnDoneReplay(t *testing.T) {
+	observation := managedNetworkFixture()
+	observation.Links = append(observation.Links, ManagedHostLink{Name: "aux0", Type: "ether", IPv4: []string{"198.51.100.77"}})
+	plan, err := ReviewManagedNetwork(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeManagedNetworkAgent{observation: observation}
+	store := &fakeMirrorStore{}
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	agent.observation.Links[2].IPv4 = []string{"10.231.24.77"}
+	if err := ApplyManagedNetworkPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+		agent.creates != 1 || store.saves != 2 || store.record.Phase != "done" {
+		t.Fatal("changed baseline address passed completed replay")
+	}
+}
+
 func TestManagedNetworkApplyRefusesBadReadback(t *testing.T) {
 	for _, test := range []struct {
 		name   string
@@ -227,6 +309,10 @@ func TestManagedNetworkApplyRefusesBadReadback(t *testing.T) {
 		}},
 		{"missing bridge address", func(a *fakeManagedNetworkAgent) {
 			a.observation.Links[len(a.observation.Links)-1].IPv4 = nil
+		}},
+		{"extra bridge address", func(a *fakeManagedNetworkAgent) {
+			a.observation.Links[len(a.observation.Links)-1].IPv4 = append(
+				a.observation.Links[len(a.observation.Links)-1].IPv4, "10.231.24.2")
 		}},
 		{"extra bridge route", func(a *fakeManagedNetworkAgent) {
 			a.observation.Routes = append(a.observation.Routes, ManagedHostRoute{Destination: "198.51.100.0/24", Device: "oikela0"})
