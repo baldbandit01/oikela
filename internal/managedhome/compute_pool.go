@@ -135,6 +135,9 @@ func ApplyComputePoolPlan(ctx context.Context, plan ComputePoolPlan, approval st
 		return fmt.Errorf("compute host or disk identities changed")
 	}
 	if len(observation.Pools) == 1 && observation.Pools[0] == plan.PoolName && loadErr == nil {
+		if !computePoolDiskIsBtrfs(observation.Host, plan.Disk) {
+			return fmt.Errorf("compute pool backing disk is not verified as Btrfs")
+		}
 		if err := verifyComputePool(ctx, plan, agent); err != nil {
 			return err
 		}
@@ -161,6 +164,9 @@ func ApplyComputePoolPlan(ctx context.Context, plan ComputePoolPlan, approval st
 	after, err := agent.Observe(ctx)
 	if err != nil || !computePoolHostMatches(after, plan) || len(after.Pools) != 1 || after.Pools[0] != plan.PoolName {
 		return fmt.Errorf("created compute pool could not be observed")
+	}
+	if !computePoolDiskIsBtrfs(after.Host, plan.Disk) {
+		return fmt.Errorf("created compute pool backing disk is not verified as Btrfs")
 	}
 	if err := verifyComputePool(ctx, plan, agent); err != nil {
 		return err
@@ -190,6 +196,21 @@ func computePoolHostMatches(observation ComputePoolObservation, plan ComputePool
 		}
 	}
 	return root && data
+}
+
+func computePoolDiskIsBtrfs(host FreshHost, selected string) bool {
+	for _, disk := range host.Disks {
+		if disk.StableID != selected {
+			continue
+		}
+		if disk.FSType == "btrfs" && len(disk.Children) == 0 {
+			return true
+		}
+		return disk.FSType == "" && len(disk.Children) == 1 &&
+			disk.Children[0].Type == "part" && disk.Children[0].FSType == "btrfs" &&
+			len(disk.Children[0].Children) == 0
+	}
+	return false
 }
 
 func verifyComputePool(ctx context.Context, plan ComputePoolPlan, agent ComputePoolAgent) error {

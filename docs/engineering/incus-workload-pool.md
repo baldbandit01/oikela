@@ -6,7 +6,9 @@ compute machine. The household setup flow and core-only home remain open.
 After Oikela installs and verifies Incus and Btrfs tools, `oikela-host
 compute-pool-observe` reads the local host's disk tree, stable device links,
 signatures, Incus identity and drivers, all-project instance count and pool
-list. `compute-pool-review --observation FILE --disk ID` requires one
+list from the local daemon, even if a different default remote is configured.
+An unavailable or `null` inventory is never treated as empty.
+`compute-pool-review --observation FILE --disk ID` requires one
 explicitly selected blank data disk, zero instances and no existing pool. The
 plan names the selected disk and operating system disk separately and says the
 selected disk will be erased. A digest binds the full observation and
@@ -18,7 +20,8 @@ durable `applying` record before invoking Incus. It reobserves the host and
 refuses a changed disk, server, driver, instance or pool state. Incus creates
 the `oikela` Btrfs pool from the selected stable disk link without a force
 option, with a creation marker in its description. Readback checks the pool's
-name, driver, source, marker and created state before saving `done`. A lost
+name, driver, source, marker, created state and Btrfs signature on the
+selected backing disk before saving `done`. A lost
 response can be reconciled only when the matching journal and owned pool are
 both present. An identical replay verifies the pool without creating it again.
 A partial disk with no pool, an unowned pool or a changed operation stops for

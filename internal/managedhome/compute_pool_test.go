@@ -25,9 +25,14 @@ type fakeComputePoolAgent struct {
 	creates          int
 	failBeforeCreate bool
 	failAfterCreate  bool
+	afterFilesystem  string
+	observeErr       error
 }
 
 func (a *fakeComputePoolAgent) Observe(context.Context) (ComputePoolObservation, error) {
+	if a.observeErr != nil {
+		return ComputePoolObservation{}, a.observeErr
+	}
 	return a.observation, nil
 }
 func (a *fakeComputePoolAgent) Create(_ context.Context, plan ComputePoolPlan) error {
@@ -39,6 +44,9 @@ func (a *fakeComputePoolAgent) Create(_ context.Context, plan ComputePoolPlan) e
 	for i := range a.observation.Host.Disks {
 		if a.observation.Host.Disks[i].StableID == plan.Disk {
 			a.observation.Host.Disks[i].FSType = "btrfs"
+			if a.afterFilesystem != "" {
+				a.observation.Host.Disks[i].FSType = a.afterFilesystem
+			}
 		}
 	}
 	a.state = ComputePoolState{Name: plan.PoolName, Driver: "btrfs", Source: plan.Disk,
@@ -149,4 +157,54 @@ func TestComputePoolInterruptedCreateAndUnsafeRetry(t *testing.T) {
 			t.Fatal("pool with wrong marker was adopted")
 		}
 	})
+}
+
+func TestComputePoolRefusesContradictoryBackingDisk(t *testing.T) {
+	t.Run("after creation", func(t *testing.T) {
+		plan, agent, store := computePoolFixture(t)
+		agent.afterFilesystem = "ext4"
+		if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+			t.Fatal("non-Btrfs backing disk was accepted after creation")
+		}
+		if agent.creates != 1 || store.record.Phase != "applying" || store.saves != 1 {
+			t.Fatal("contradictory readback changed the durable state")
+		}
+	})
+	for _, phase := range []string{"applying", "done"} {
+		t.Run("replay "+phase, func(t *testing.T) {
+			plan, agent, store := computePoolFixture(t)
+			agent.failAfterCreate = phase == "applying"
+			_ = ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store)
+			before := store.saves
+			for i := range agent.observation.Host.Disks {
+				if agent.observation.Host.Disks[i].StableID == plan.Disk {
+					agent.observation.Host.Disks[i].FSType = "ext4"
+				}
+			}
+			if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+				t.Fatal("non-Btrfs backing disk was accepted on replay")
+			}
+			if agent.creates != 1 || store.saves != before || store.record.Phase != phase {
+				t.Fatal("contradictory replay changed the host or journal")
+			}
+		})
+	}
+	plan, agent, _ := computePoolFixture(t)
+	for i := range agent.observation.Host.Disks {
+		if agent.observation.Host.Disks[i].StableID == plan.Disk {
+			agent.observation.Host.Disks[i].Children = []FreshDisk{{Type: "part", FSType: "btrfs"}}
+		}
+	}
+	if !computePoolDiskIsBtrfs(agent.observation.Host, plan.Disk) {
+		t.Fatal("single Btrfs partition was not recognized")
+	}
+}
+
+func TestComputePoolUnknownInventoryStopsBeforeIntent(t *testing.T) {
+	plan, agent, store := computePoolFixture(t)
+	agent.observeErr = errors.New("Incus pool or instance inventory is unknown")
+	if err := ApplyComputePoolPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil ||
+		agent.creates != 0 || store.saves != 0 {
+		t.Fatal("unknown inventory created a pool or durable intent")
+	}
 }

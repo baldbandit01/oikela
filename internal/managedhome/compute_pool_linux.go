@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"strings"
 )
 
 // ObserveLocalComputePool reads the local Incus daemon and disk topology. A
@@ -21,7 +22,7 @@ func ObserveLocalComputePool(ctx context.Context) (ComputePoolObservation, error
 	if !host.IncusPresent {
 		return ComputePoolObservation{}, fmt.Errorf("Incus is not installed on this compute host")
 	}
-	serverData, err := exec.CommandContext(ctx, "incus", "query", "/1.0").Output()
+	serverData, err := runLocalIncus(ctx, "query", "/1.0")
 	if err != nil || incusUniqueKeys(serverData) != nil {
 		return ComputePoolObservation{}, fmt.Errorf("local Incus server could not be read")
 	}
@@ -35,33 +36,53 @@ func ObserveLocalComputePool(ctx context.Context) (ComputePoolObservation, error
 	if err := json.Unmarshal(serverData, &server); err != nil || server.Environment.Server != "incus" || server.Environment.ServerName == "" {
 		return ComputePoolObservation{}, fmt.Errorf("local Incus server identity is invalid")
 	}
-	poolData, err := exec.CommandContext(ctx, "incus", "storage", "list", "--format", "json").Output()
+	poolData, err := runLocalIncus(ctx, "storage", "list", "--format", "json")
 	if err != nil || incusUniqueKeys(poolData) != nil {
 		return ComputePoolObservation{}, fmt.Errorf("Incus storage pools could not be read")
 	}
-	var poolRows []struct{ Name string }
-	if err := json.Unmarshal(poolData, &poolRows); err != nil {
-		return ComputePoolObservation{}, fmt.Errorf("Incus storage pools are ambiguous")
-	}
-	instanceData, err := exec.CommandContext(ctx, "incus", "list", "--all-projects", "--format", "json").Output()
+	instanceData, err := runLocalIncus(ctx, "list", "--all-projects", "--format", "json")
 	if err != nil || incusUniqueKeys(instanceData) != nil {
 		return ComputePoolObservation{}, fmt.Errorf("Incus instances could not be read")
 	}
-	var instances []json.RawMessage
-	if err := json.Unmarshal(instanceData, &instances); err != nil {
-		return ComputePoolObservation{}, fmt.Errorf("Incus instance inventory is ambiguous")
+	pools, count, err := parseComputePoolInventory(poolData, instanceData)
+	if err != nil {
+		return ComputePoolObservation{}, err
 	}
-	observation := ComputePoolObservation{Host: host, ServerName: server.Environment.ServerName, InstanceCount: len(instances)}
+	observation := ComputePoolObservation{Host: host, ServerName: server.Environment.ServerName, InstanceCount: count, Pools: pools}
 	for _, driver := range server.Environment.Drivers {
 		observation.Drivers = append(observation.Drivers, driver.Name)
 	}
+	return observation, nil
+}
+
+// Require JSON arrays: null, blank output and missing inventory are unknown,
+// never evidence that a host is empty.
+func parseComputePoolInventory(poolData, instanceData []byte) ([]string, int, error) {
+	if !strings.HasPrefix(strings.TrimSpace(string(poolData)), "[") || !strings.HasPrefix(strings.TrimSpace(string(instanceData)), "[") {
+		return nil, 0, fmt.Errorf("Incus pool or instance inventory is unknown")
+	}
+	var poolRows []struct{ Name string }
+	var instances []json.RawMessage
+	if err := json.Unmarshal(poolData, &poolRows); err != nil {
+		return nil, 0, fmt.Errorf("Incus storage pools are ambiguous")
+	}
+	if err := json.Unmarshal(instanceData, &instances); err != nil {
+		return nil, 0, fmt.Errorf("Incus instance inventory is ambiguous")
+	}
+	var pools []string
 	for _, pool := range poolRows {
 		if pool.Name == "" {
-			return ComputePoolObservation{}, fmt.Errorf("Incus storage pool identity is missing")
+			return nil, 0, fmt.Errorf("Incus storage pool identity is missing")
 		}
-		observation.Pools = append(observation.Pools, pool.Name)
+		pools = append(pools, pool.Name)
 	}
-	return observation, nil
+	return pools, len(instances), nil
+}
+
+// Force the local Unix socket for every Incus observation and effect. The
+// default remote can be changed independently of the locally inspected disks.
+func runLocalIncus(ctx context.Context, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, "incus", append([]string{"--force-local"}, args...)...).Output()
 }
 
 type LocalComputePoolAgent struct{}
@@ -84,16 +105,15 @@ func (LocalComputePoolAgent) Create(ctx context.Context, plan ComputePoolPlan) e
 	if err != nil || !reflect.DeepEqual(refreshed, plan) {
 		return fmt.Errorf("compute pool target changed immediately before creation")
 	}
-	cmd := exec.CommandContext(ctx, "incus", "storage", "create", plan.PoolName, "btrfs",
-		"source="+plan.Disk, "--description", "oikela:"+plan.ObservationDigest)
-	if err := cmd.Run(); err != nil {
+	if _, err := runLocalIncus(ctx, "storage", "create", plan.PoolName, "btrfs",
+		"source="+plan.Disk, "--description", "oikela:"+plan.ObservationDigest); err != nil {
 		return fmt.Errorf("Incus refused compute pool creation: %w", err)
 	}
 	return nil
 }
 
 func (LocalComputePoolAgent) Readback(ctx context.Context, name string) (ComputePoolState, error) {
-	data, err := exec.CommandContext(ctx, "incus", "query", "/1.0/storage-pools/"+name).Output()
+	data, err := runLocalIncus(ctx, "query", "/1.0/storage-pools/"+name)
 	if err != nil || incusUniqueKeys(data) != nil {
 		return ComputePoolState{}, fmt.Errorf("Incus pool readback failed")
 	}
