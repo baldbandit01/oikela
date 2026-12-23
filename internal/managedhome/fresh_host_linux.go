@@ -105,7 +105,40 @@ func ObserveLocalFreshHost(ctx context.Context) (FreshHost, error) {
 	}
 	_, host.IncusPresent = freshLookPath("incus")
 	_, host.ZFSPresent = freshLookPath("zpool")
+	incusPackages, err := freshPackagesPresent(ctx, "incus", "incus-base", "incus-client")
+	if err != nil {
+		return FreshHost{}, err
+	}
+	zfsPackages, err := freshPackagesPresent(ctx, "zfsutils-linux", "zfs-dkms", "zfs-zed")
+	if err != nil {
+		return FreshHost{}, err
+	}
+	host.IncusPresent = host.IncusPresent || incusPackages
+	host.ZFSPresent = host.ZFSPresent || zfsPackages
 	return host, nil
+}
+
+func freshPackagesPresent(ctx context.Context, names ...string) (bool, error) {
+	if _, err := exec.LookPath("dpkg-query"); err != nil {
+		return false, fmt.Errorf("Debian package state could not be verified: %w", err)
+	}
+	present := false
+	for _, name := range names {
+		command := exec.CommandContext(ctx, "dpkg-query", "-W", "-f=${Status}", name)
+		command.Env = append(os.Environ(), "LC_ALL=C")
+		output, err := command.CombinedOutput()
+		if err != nil {
+			if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 && strings.Contains(string(output), "no packages found matching") {
+				continue
+			}
+			return false, fmt.Errorf("Debian package state could not be verified")
+		}
+		status := strings.TrimSpace(string(output))
+		if status != "unknown ok not-installed" {
+			present = true
+		}
+	}
+	return present, nil
 }
 
 func freshLookPath(name string) (string, bool) {
