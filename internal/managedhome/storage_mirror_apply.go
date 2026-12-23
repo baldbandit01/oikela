@@ -2,6 +2,9 @@ package managedhome
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -33,6 +36,10 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 	if !reflect.DeepEqual(plan.Steps, storageMirrorSteps()) {
 		return fmt.Errorf("the reviewed mirror impact statement changed")
 	}
+	planBinding, err := storageMirrorPlanBinding(plan)
+	if err != nil {
+		return err
+	}
 	unlock, err := store.Lock()
 	if err != nil {
 		return err
@@ -42,7 +49,7 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 	if loadErr != nil && !errors.Is(loadErr, os.ErrNotExist) {
 		return loadErr
 	}
-	if loadErr == nil && (record.Digest != plan.ObservationDigest || (record.Phase != "applying" && record.Phase != "done")) {
+	if loadErr == nil && (record.Digest != planBinding || (record.Phase != "applying" && record.Phase != "done")) {
 		return fmt.Errorf("another or uncertain mirror operation is recorded")
 	}
 	observation, err := agent.Observe(ctx)
@@ -60,7 +67,7 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 		if record.Phase == "done" {
 			return nil
 		}
-		return store.Save(DurableOperationRecord{Digest: plan.ObservationDigest, Phase: "done"})
+		return store.Save(DurableOperationRecord{Digest: planBinding, Phase: "done"})
 	}
 	if len(observation.Pools) != 0 || (loadErr == nil && record.Phase == "done") {
 		return fmt.Errorf("storage pool state changed from the reviewed operation")
@@ -70,7 +77,7 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 		return fmt.Errorf("storage mirror targets changed; review them again")
 	}
 	if errors.Is(loadErr, os.ErrNotExist) {
-		if err := store.Save(DurableOperationRecord{Digest: plan.ObservationDigest, Phase: "applying"}); err != nil {
+		if err := store.Save(DurableOperationRecord{Digest: planBinding, Phase: "applying"}); err != nil {
 			return err
 		}
 	}
@@ -85,7 +92,16 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 	if err := verifyStorageMirror(ctx, plan, agent); err != nil {
 		return err
 	}
-	return store.Save(DurableOperationRecord{Digest: plan.ObservationDigest, Phase: "done"})
+	return store.Save(DurableOperationRecord{Digest: planBinding, Phase: "done"})
+}
+
+func storageMirrorPlanBinding(plan StorageMirrorPlan) (string, error) {
+	data, err := json.Marshal(plan)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func mirrorHostIdentityMatches(host FreshHost, plan StorageMirrorPlan) bool {

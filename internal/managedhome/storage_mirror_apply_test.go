@@ -164,7 +164,11 @@ func TestStorageMirrorApplyRefusesWrongOwnedPoolOnRetry(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			plan, agent, store := mirrorApplyFixture(t)
 			store.exists = true
-			store.record = DurableOperationRecord{plan.ObservationDigest, "applying"}
+			binding, err := storageMirrorPlanBinding(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store.record = DurableOperationRecord{binding, "applying"}
 			agent.observation.Pools = []string{plan.PoolName}
 			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: "oikela:" + plan.ObservationDigest, Members: plan.Disks}
 			switch change {
@@ -182,6 +186,31 @@ func TestStorageMirrorApplyRefusesWrongOwnedPoolOnRetry(t *testing.T) {
 			}
 			if agent.creates != 0 || store.saves != 0 || store.record.Phase != "applying" {
 				t.Fatal("wrong pool changed the operation")
+			}
+		})
+	}
+}
+
+func TestStorageMirrorApplyRefusesChangedRootOnOwnedPoolReplay(t *testing.T) {
+	for _, phase := range []string{"applying", "done"} {
+		t.Run(phase, func(t *testing.T) {
+			plan, agent, store := mirrorApplyFixture(t)
+			originalBinding, err := storageMirrorPlanBinding(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store.exists = true
+			store.record = DurableOperationRecord{Digest: originalBinding, Phase: phase}
+			agent.observation.Pools = []string{plan.PoolName}
+			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: "oikela:" + plan.ObservationDigest, Members: plan.Disks}
+			changedRoot := "/dev/disk/by-id/replaced-system"
+			agent.observation.Host.Disks[1].StableID = changedRoot
+			plan.RootDisk = changedRoot
+			if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+				t.Fatal("changed root identity reused original approval")
+			}
+			if agent.creates != 0 || store.saves != 0 || store.record.Phase != phase || store.record.Digest != originalBinding {
+				t.Fatal("rejected replay changed the pool or original journal")
 			}
 		})
 	}

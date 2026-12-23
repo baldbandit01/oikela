@@ -14,7 +14,8 @@ disk exclusion and explains that creating the mirror will erase the two
 selected data disks. Its digest binds the observation and selection; it is not
 authorization to erase. `oikela-host mirror-apply --plan-file FILE --approve DIGEST`
 requires the exact private plan and approval on the storage host. It locks a
-root-owned durable operation record, reobserves immediately before effect,
+root-owned durable operation record bound to the full reviewed plan,
+reobserves immediately before effect,
 creates only the selected mirror without a force flag, and verifies the pool's
 creation marker, health and both members before marking the operation complete.
 An identical retry can recognize a pool created before a lost response. Unknown
