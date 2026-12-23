@@ -2,7 +2,10 @@
 
 package managedhome
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestManagedNetworkInventoryRequiresKnownArrays(t *testing.T) {
 	networks := `[{"name":"eth0","type":"physical","managed":false}]`
@@ -13,6 +16,8 @@ func TestManagedNetworkInventoryRequiresKnownArrays(t *testing.T) {
 		t.Fatalf("valid private network inventory was not parsed: %v", err)
 	}
 	for _, test := range []struct{ name, networks, links, routes string }{
+		{"network ownership missing", `[{"name":"eth0","type":"physical"}]`, links, routes},
+		{"network ownership null", `[{"name":"eth0","type":"physical","managed":null}]`, links, routes},
 		{"network null", `null`, links, routes},
 		{"link null", networks, `null`, routes},
 		{"route null", networks, links, `null`},
@@ -25,5 +30,22 @@ func TestManagedNetworkInventoryRequiresKnownArrays(t *testing.T) {
 				t.Fatal("unknown network inventory was interpreted as empty")
 			}
 		})
+	}
+	emptyNetworks, _, _, err := parseManagedNetworkSources([]byte(`[]`), []byte(links), []byte(routes))
+	if err != nil || emptyNetworks == nil || len(emptyNetworks) != 0 {
+		t.Fatalf("valid empty network inventory was lost: %v", err)
+	}
+	observation := managedNetworkFixture()
+	observation.Networks = emptyNetworks
+	encoded, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored ManagedNetworkObservation
+	if err := json.Unmarshal(encoded, &restored); err != nil || restored.Networks == nil {
+		t.Fatal("empty network inventory did not survive a JSON round trip")
+	}
+	if _, err := ReviewManagedNetwork(restored); err != nil {
+		t.Fatalf("known empty network inventory was refused: %v", err)
 	}
 }

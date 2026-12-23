@@ -59,7 +59,7 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 	}
 	var networkRows []struct {
 		Name, Type, Status string
-		Managed            bool
+		Managed            *bool
 		Config             map[string]string
 	}
 	var linkRows []struct {
@@ -79,9 +79,9 @@ func parseManagedNetworkSources(networkData, linkData, routeData []byte) ([]Mana
 		json.Unmarshal(routeData, &routeRows) != nil {
 		return nil, nil, nil, fmt.Errorf("network inventory is malformed")
 	}
-	var networks []ManagedIncusNetwork
+	networks := make([]ManagedIncusNetwork, 0, len(networkRows))
 	for _, row := range networkRows {
-		if row.Name == "" || row.Type == "" {
+		if row.Name == "" || row.Type == "" || row.Managed == nil {
 			return nil, nil, nil, fmt.Errorf("Incus network identity is missing")
 		}
 		networks = append(networks, ManagedIncusNetwork{row.Name, row.Type, row.Status, row.Managed, row.Config})

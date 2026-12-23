@@ -1,6 +1,7 @@
 package managedhome
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -8,10 +9,11 @@ import (
 func managedNetworkFixture() ManagedNetworkObservation {
 	host, _, _ := freshPairFixture()
 	host.IncusPresent = true
+	unmanaged := false
 	return ManagedNetworkObservation{
 		Host: host, ServerName: host.Name,
 		Networks: []ManagedIncusNetwork{
-			{Name: "lo", Type: "loopback"}, {Name: "eth0", Type: "physical"},
+			{Name: "lo", Type: "loopback", Managed: &unmanaged}, {Name: "eth0", Type: "physical", Managed: &unmanaged},
 		},
 		Links: []ManagedHostLink{
 			{Name: "lo", Type: "loopback", IPv4: []string{"127.0.0.1"}},
@@ -47,13 +49,20 @@ func TestManagedNetworkReviewRefusesUnclearOrAdoptedState(t *testing.T) {
 		name   string
 		change func(*ManagedNetworkObservation)
 	}{
-		{"existing managed network", func(o *ManagedNetworkObservation) { o.Networks[1].Managed = true }},
+		{"existing managed network", func(o *ManagedNetworkObservation) { managed := true; o.Networks[1].Managed = &managed }},
+		{"unknown networks", func(o *ManagedNetworkObservation) { o.Networks = nil }},
+		{"unknown ownership", func(o *ManagedNetworkObservation) { o.Networks[1].Managed = nil }},
 		{"name collision", func(o *ManagedNetworkObservation) { o.Networks[1].Name = "oikela0" }},
+		{"host name collision", func(o *ManagedNetworkObservation) { o.Links[0].Name = "oikela0" }},
+		{"duplicate host link", func(o *ManagedNetworkObservation) { o.Links[0].Name = "eth0" }},
 		{"duplicate network", func(o *ManagedNetworkObservation) { o.Networks[1].Name = "lo" }},
 		{"no default route", func(o *ManagedNetworkObservation) { o.Routes = o.Routes[1:] }},
 		{"two default routes", func(o *ManagedNetworkObservation) { o.Routes = append(o.Routes, o.Routes[0]) }},
 		{"unobserved upstream", func(o *ManagedNetworkObservation) { o.Routes[0].Device = "missing" }},
 		{"no upstream gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "" }},
+		{"malformed gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "unknown" }},
+		{"IPv6 gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "2001:db8::1" }},
+		{"unspecified gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "0.0.0.0" }},
 		{"no IPv4", func(o *ManagedNetworkObservation) { o.Links[1].IPv4 = nil }},
 		{"bad MAC", func(o *ManagedNetworkObservation) { o.Links[1].MAC = "unknown" }},
 		{"server mismatch", func(o *ManagedNetworkObservation) { o.ServerName = "remote" }},
@@ -66,5 +75,33 @@ func TestManagedNetworkReviewRefusesUnclearOrAdoptedState(t *testing.T) {
 				t.Fatal("uncertain network state was reviewed")
 			}
 		})
+	}
+}
+
+func TestManagedNetworkReviewRefusesSavedUnknownOwnership(t *testing.T) {
+	observation := managedNetworkFixture()
+	encoded, err := json.Marshal(observation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]any
+	if err := json.Unmarshal(encoded, &saved); err != nil {
+		t.Fatal(err)
+	}
+	networks := saved["Networks"].([]any)
+	delete(networks[0].(map[string]any), "Managed")
+	for _, value := range []any{nil, networks} {
+		saved["Networks"] = value
+		encoded, err := json.Marshal(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var restored ManagedNetworkObservation
+		if err := json.Unmarshal(encoded, &restored); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReviewManagedNetwork(restored); err == nil {
+			t.Fatal("saved unknown network ownership was accepted")
+		}
 	}
 }

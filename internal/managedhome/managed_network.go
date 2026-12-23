@@ -21,7 +21,7 @@ type ManagedNetworkObservation struct {
 
 type ManagedIncusNetwork struct {
 	Name, Type, Status string
-	Managed            bool
+	Managed            *bool
 	Config             map[string]string
 }
 
@@ -45,7 +45,7 @@ func managedNetworkSteps() []string {
 	return []string{
 		"Confirm the dedicated compute host, its existing networks and the observed upstream interface.",
 		"Create a separate Oikela-owned Incus bridge. Incus will select an internal IPv4 range; no household subnet entry is needed.",
-		"Keep NAT and IPv6 disabled. Verify the chosen range and unchanged upstream connection before attaching any home workload.",
+		"Keep NAT and IPv6 disabled. Verify the chosen range, effective route and unchanged upstream connection before attaching any home workload.",
 	}
 }
 
@@ -58,8 +58,11 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 		return ManagedNetworkPlan{}, fmt.Errorf("select the dedicated Debian 13 Incus compute host")
 	}
 	seen := map[string]bool{}
+	if observation.Networks == nil {
+		return ManagedNetworkPlan{}, fmt.Errorf("Incus network inventory is unknown")
+	}
 	for _, network := range observation.Networks {
-		if network.Name == "" || seen[network.Name] || network.Managed || network.Name == "oikela0" {
+		if network.Name == "" || network.Managed == nil || seen[network.Name] || *network.Managed || network.Name == "oikela0" {
 			return ManagedNetworkPlan{}, fmt.Errorf("existing or ambiguous Incus network needs separate reconciliation")
 		}
 		seen[network.Name] = true
@@ -75,9 +78,18 @@ func ReviewManagedNetwork(observation ManagedNetworkObservation) (ManagedNetwork
 	if count != 1 || defaultRoute.Device == "" || defaultRoute.Gateway == "" {
 		return ManagedNetworkPlan{}, fmt.Errorf("one verified upstream route is required")
 	}
+	gateway, err := netip.ParseAddr(defaultRoute.Gateway)
+	if err != nil || !gateway.Is4() || !gateway.IsGlobalUnicast() {
+		return ManagedNetworkPlan{}, fmt.Errorf("a usable IPv4 upstream gateway is required")
+	}
 	links := 0
 	upstream := ManagedHostLink{}
+	seenLinks := map[string]bool{}
 	for _, link := range observation.Links {
+		if link.Name == "" || link.Name == "oikela0" || seenLinks[link.Name] {
+			return ManagedNetworkPlan{}, fmt.Errorf("host interface names are ambiguous")
+		}
+		seenLinks[link.Name] = true
 		if link.Name == defaultRoute.Device {
 			upstream = link
 			links++
