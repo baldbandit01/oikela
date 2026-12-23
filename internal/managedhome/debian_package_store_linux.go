@@ -1,0 +1,117 @@
+//go:build linux
+
+package managedhome
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// FileDebianPackageStore keeps one operation under a private, root-owned
+// directory. The record survives loss of the calling workstation.
+type FileDebianPackageStore struct {
+	Dir  string
+	lock *os.File
+}
+
+func (store *FileDebianPackageStore) Lock() (func(), error) {
+	if store.Dir == "" {
+		return nil, fmt.Errorf("a private package operation directory is required")
+	}
+	if err := os.MkdirAll(store.Dir, 0700); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(store.Dir)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return nil, fmt.Errorf("package operation directory is not private")
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
+		return nil, fmt.Errorf("package operation directory has unexpected ownership")
+	}
+	path := filepath.Join(store.Dir, "operation.lock")
+	fd, err := syscall.Open(path, syscall.O_CREAT|syscall.O_RDWR|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, err
+	}
+	store.lock = os.NewFile(uintptr(fd), path)
+	if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
+		store.lock.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(fd, syscall.LOCK_UN)
+		_ = store.lock.Close()
+		store.lock = nil
+	}, nil
+}
+
+func (store *FileDebianPackageStore) Load() (DebianPackageRecord, error) {
+	if store.lock == nil {
+		return DebianPackageRecord{}, fmt.Errorf("package operation is not locked")
+	}
+	path := filepath.Join(store.Dir, "operation.json")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return DebianPackageRecord{}, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return DebianPackageRecord{}, fmt.Errorf("package operation record is not private")
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || stat.Uid != uint32(os.Geteuid()) {
+		return DebianPackageRecord{}, fmt.Errorf("package operation record has unexpected ownership")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return DebianPackageRecord{}, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var record DebianPackageRecord
+	if err := decoder.Decode(&record); err != nil {
+		return DebianPackageRecord{}, err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return DebianPackageRecord{}, fmt.Errorf("package operation record has extra data")
+	}
+	return record, nil
+}
+
+func (store *FileDebianPackageStore) Save(record DebianPackageRecord) error {
+	if store.lock == nil {
+		return fmt.Errorf("package operation is not locked")
+	}
+	temporary, err := os.CreateTemp(store.Dir, ".operation-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(temporary.Name())
+	if err := temporary.Chmod(0600); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := json.NewEncoder(temporary).Encode(record); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Sync(); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(temporary.Name(), filepath.Join(store.Dir, "operation.json")); err != nil {
+		return err
+	}
+	directory, err := os.Open(store.Dir)
+	if err != nil {
+		return err
+	}
+	defer directory.Close()
+	return directory.Sync()
+}

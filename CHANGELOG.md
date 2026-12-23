@@ -60,7 +60,8 @@
 ### Other changes
 
 - Add a read-only post-package review for an Oikela-managed OpenZFS mirror on two explicitly selected blank data disks; pool creation remains outstanding.
-- Add a native, read-only preview of fresh Debian compute and storage preparation; installation and disk initialization remain unimplemented.
+- Add reviewed Debian package preparation for fresh managed compute and storage hosts, with host-bound approval, a durable operation record and safe retry checks; live service and interruption recovery qualification remain outstanding.
+- Add a native, read-only preview of fresh Debian compute and storage preparation; disk initialization remains unimplemented.
 - Add a read-only local replay check for saved sanitized public evidence, reporting drift without writing to the data branch.
 - Rehearse legacy and before/after recovery receipts against disposable Kopia and PostgreSQL, including exact retry and mismatched-point rejection.
 - Add a read-only weekly public GitHub metadata report with explicit missing
