@@ -29,6 +29,38 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(host)
 	}
+	if len(args) == 1 && args[0] == "storage-observe" {
+		observation, err := managedhome.ObserveLocalStorageMirror(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(observation)
+	}
+	if len(args) > 0 && args[0] == "mirror-review" {
+		flags := flag.NewFlagSet("mirror-review", flag.ContinueOnError)
+		observationFile := flags.String("observation", "", "private storage observation")
+		first := flags.String("disk-one", "", "first selected mirror disk identity")
+		second := flags.String("disk-two", "", "second selected mirror disk identity")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *observationFile == "" || *first == "" || *second == "" {
+			return fmt.Errorf("mirror review needs a storage observation and two selected disk identities")
+		}
+		data, err := os.ReadFile(*observationFile)
+		if err != nil {
+			return err
+		}
+		var observation managedhome.StorageMirrorObservation
+		if err := json.Unmarshal(data, &observation); err != nil {
+			return fmt.Errorf("storage observation could not be read: %w", err)
+		}
+		plan, err := managedhome.ReviewStorageMirror(observation, [2]string{*first, *second})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
 	if len(args) > 0 && args[0] == "review" {
 		flags := flag.NewFlagSet("review", flag.ContinueOnError)
 		computeFile := flags.String("compute", "", "private compute observation")
@@ -65,5 +97,5 @@ func run(ctx context.Context, args []string) error {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(plan)
 	}
-	return fmt.Errorf("usage: oikela-host observe | review --compute FILE --storage FILE --compute-disk ID --storage-disk-one ID --storage-disk-two ID")
+	return fmt.Errorf("usage: oikela-host observe | storage-observe | review ... | mirror-review --observation FILE --disk-one ID --disk-two ID")
 }
