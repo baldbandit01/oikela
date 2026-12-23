@@ -61,11 +61,21 @@ func (LocalDebianPackageAgent) Installed(ctx context.Context, name string) (stri
 		}
 		return "", false, fmt.Errorf("package state could not be checked")
 	}
-	status, version, ok := strings.Cut(strings.TrimSpace(string(output)), "\t")
-	if !ok || !debianPackageSpec.MatchString(version) {
+	return parseDebianInstalledState(output)
+}
+
+func parseDebianInstalledState(output []byte) (string, bool, error) {
+	status, version, ok := strings.Cut(strings.TrimRight(string(output), "\r\n"), "\t")
+	if !ok {
 		return "", false, fmt.Errorf("package state is ambiguous")
 	}
-	return version, status == "install ok installed", nil
+	if status == "unknown ok not-installed" || status == "deinstall ok config-files" {
+		return "", false, nil
+	}
+	if status != "install ok installed" || !debianPackageSpec.MatchString(version) {
+		return "", false, fmt.Errorf("package state is ambiguous")
+	}
+	return version, true, nil
 }
 
 func (LocalDebianPackageAgent) Install(ctx context.Context, packages []string) error {
