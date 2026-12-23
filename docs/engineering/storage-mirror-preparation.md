@@ -23,9 +23,11 @@ pool ownership, membership or health stops without deleting anything.
 If OpenZFS wrote partitions before refusing creation, the journal proves only
 that Oikela intended to create the mirror. It cannot prove that those partitions
 belong to that attempt. An identical retry stops without writing, even if the
-partitions resemble OpenZFS's layout. A clean baseline restoration and fresh
-review are needed before another create attempt; the helper does not wipe or
-repair the partial state.
+partitions resemble OpenZFS's layout. After an owner-controlled clean baseline
+restoration, the helper can retry only if a new blank observation yields the
+same exact reviewed plan and approval bound to the applying journal. If the
+plan changes, it stops for separate journal reconciliation. The helper does not
+wipe, restore or repair the partial state.
 
 Keep raw observations and plans private because they contain machine and
 device identities. The helper is an internal product component, not a
