@@ -1,8 +1,9 @@
 # Incus managed network preparation (#193)
 
-**Status:** Native inventory, plan and approval-bound bridge creation for the
-fresh dedicated Debian 13 compute host. Attaching workloads and household
-access remain separate qualification steps.
+**Status:** Native inventory, plan, approval-bound bridge creation and a
+separate routing-isolation operation for the fresh dedicated Debian 13 compute
+host. Attaching workloads and household access remain separate qualification
+steps.
 
 `oikela-host network-observe` reads the local Incus daemon, existing networks,
 host interfaces, IPv4 addresses, main routes and instances. It ignores a changed Incus
@@ -37,9 +38,36 @@ partial or conflicting state stops for reconciliation; this step does not
 automatically remove any network. The internal plan and journal are private
 host evidence. This helper still needs a consumer-facing approval flow.
 
+Bridge creation alone is **not isolated**. On the disposable compute host, a
+DHCP client obtained an address and reached its bridge gateway, but a marked
+packet also appeared on the upstream interface with NAT disabled. Incus
+documents `ipv4.routing` as controlling traffic in and out of a bridge; it
+defaults to true. An otherwise comparable disposable bridge with
+`ipv4.routing=false` kept DHCP and gateway access, and the marked upstream
+packet was not observed during a bounded capture. That test bridge was deleted.
+
+`network-isolation-review --network-plan FILE` reads the original reviewed
+network plan, its completed creation journal, current host/network inventory
+and verified allocation. It proposes setting `ipv4.routing=false` without
+changing the address or DHCP. `network-isolation-apply --plan-file FILE
+--approve DIGEST` uses a **separate** durable operation directory. It refuses
+missing or changed creation evidence, attached instances, altered upstream or
+allocation, and unjournaled policy changes. It records intent before the native
+Incus update, verifies ownership, address, upstream and explicit policy, then
+marks the operation done. Identical replay checks those conditions without
+another update. A failed update retains intent for reconciliation. The original
+bridge journal and approved plan stay intact. Both private plans and journals
+must survive interruption and replacement.
+
+The routing setting and readback are necessary but do not alone prove
+effective isolation on a particular host. Repeat client DHCP, bridge access
+and upstream denial after applying, and separately qualify allowed household
+paths, rollback, reboot, workload attachment and replacement before claiming
+a usable home network.
+
 Raw observations contain private host addressing and device identities; keep
 them outside public issues and commits. This helper is an internal product
-component, not a household terminal step. Effective allowed and denied paths,
+component, not a household terminal step. Full effective allowed and denied paths,
 rollback, managed ingress, storage transport, core-only household setup and
 independent recovery remain open under
 #193/#194/#70.

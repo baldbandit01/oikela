@@ -190,9 +190,20 @@ func managedNetworkBaseMatches(observation ManagedNetworkObservation, plan Manag
 	return upstreamCount == 1 && defaultCount == 1 && slices.Equal(baseRoutes, plan.ExistingRoutes)
 }
 
-func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObservation, plan ManagedNetworkPlan, agent ManagedNetworkAgent) (string, error) {
+func verifyManagedNetwork(ctx context.Context, observation ManagedNetworkObservation, plan ManagedNetworkPlan, agent interface {
+	Readback(context.Context, ManagedNetworkPlan) (ManagedNetworkState, error)
+}) (string, error) {
 	state, err := agent.Readback(ctx, plan)
-	if err != nil || state.Managed == nil || !*state.Managed || state.Name != plan.NetworkName ||
+	if err != nil {
+		return "", fmt.Errorf("network readback failed: %w", err)
+	}
+	return verifyManagedNetworkState(observation, plan, state)
+}
+
+// verifyManagedNetworkState evaluates ownership, address and route against
+// one Incus readback. Policy decisions must not rely on a different read.
+func verifyManagedNetworkState(observation ManagedNetworkObservation, plan ManagedNetworkPlan, state ManagedNetworkState) (string, error) {
+	if state.Managed == nil || !*state.Managed || state.Name != plan.NetworkName ||
 		state.Type != "bridge" || state.Status != "Created" || state.Description != "oikela:"+plan.ObservationDigest ||
 		state.Config["ipv4.dhcp"] != "true" || state.Config["ipv4.nat"] != "false" ||
 		state.Config["ipv6.address"] != "none" {
