@@ -77,6 +77,30 @@ func TestNetworkRollbackReviewRejectsAmbiguousUseAndRecords(t *testing.T) {
 	}
 }
 
+func TestNetworkRollbackReviewRejectsDriftOnFinalIncusResponse(t *testing.T) {
+	for _, change := range []struct {
+		name  string
+		apply func(*fakeIsolationAgent)
+	}{
+		{"ownership", func(a *fakeIsolationAgent) { a.state.Description = "unowned" }},
+		{"allocation", func(a *fakeIsolationAgent) { a.state.Config["ipv4.address"] = "10.231.25.1/24" }},
+		{"routing", func(a *fakeIsolationAgent) { a.state.Config["ipv4.routing"] = "true" }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			policy, agent, creation, isolation := rollbackFixture(t)
+			agent.readbacks = 0
+			agent.onRead = func(n int, a *fakeIsolationAgent) {
+				if n == 2 {
+					change.apply(a)
+				}
+			}
+			if _, err := ReviewManagedNetworkRollback(context.Background(), policy.Network, agent, creation, isolation); err == nil {
+				t.Fatal("drift on final bridge response was accepted")
+			}
+		})
+	}
+}
+
 func TestNetworkRollbackReviewDoesNotCreateMissingRecordDirectory(t *testing.T) {
 	policy, agent, _, _ := rollbackFixture(t)
 	root := t.TempDir()
@@ -120,7 +144,7 @@ func TestCountActiveManagedLeases(t *testing.T) {
 	if err != nil || count != 2 {
 		t.Fatalf("lease count = %d, %v", count, err)
 	}
-	for _, bad := range []string{"broken", "abc aa 10.1.1.2 x *", "900 bad 10.1.1.2 old *", strings.Repeat("x ", 6)} {
+	for _, bad := range []string{"broken", "abc aa 10.1.1.2 x *", "900 bad 10.1.1.2 old *", "900 aa:bb:cc:dd:ee:01 invalid old *", strings.Repeat("x ", 6)} {
 		if _, err := countActiveManagedLeases([]byte(bad), now); err == nil {
 			t.Fatal("malformed lease accepted")
 		}

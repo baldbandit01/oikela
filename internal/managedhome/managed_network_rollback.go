@@ -27,9 +27,9 @@ type ManagedNetworkRollbackAgent interface {
 
 func rollbackSteps() []string {
 	return []string{
-		"Remove only the recorded Oikela bridge and its DHCP service in a separately approved operation.",
-		"Leave the upstream connection, other networks and host storage in place.",
 		"Verify the bridge is still unused and all original records and allocations still match before any removal.",
+		"In a separately approved operation, remove only the recorded Oikela bridge and its address, and stop its DHCP service.",
+		"Keep host access, the upstream connection, other networks and host storage in place.",
 	}
 }
 
@@ -67,15 +67,20 @@ func ReviewManagedNetworkRollback(ctx context.Context, original ManagedNetworkPl
 	if err != nil || record.Phase != "done" || record.Digest != policy.Digest || record.Allocation != policy.Allocation {
 		return ManagedNetworkRollbackPlan{}, fmt.Errorf("completed isolation operation is required")
 	}
-	// Re-observe after reading both journals so current use, route, and bridge
-	// ownership all belong to the final decision rather than an older sample.
-	allocation, routing, err := verifiedIsolationRead(ctx, original, agent)
-	if err != nil || allocation != policy.Allocation || routing != "false" {
-		return ManagedNetworkRollbackPlan{}, fmt.Errorf("isolated bridge or upstream changed")
+	// Evaluate ownership, allocation, routing, project and use from the same
+	// final bridge response. A second response could have a different marker.
+	observation, err := agent.Observe(ctx)
+	if err != nil || !managedNetworkBaseMatches(observation, original) || !managedNetworkExists(observation, original.NetworkName) {
+		return ManagedNetworkRollbackPlan{}, fmt.Errorf("bridge or upstream inventory changed")
 	}
 	state, err := agent.Readback(ctx, original)
-	if err != nil || state.Project != "default" || state.UsedBy == nil || len(*state.UsedBy) != 0 {
-		return ManagedNetworkRollbackPlan{}, fmt.Errorf("bridge project or Incus use is unknown or nonempty")
+	if err != nil {
+		return ManagedNetworkRollbackPlan{}, fmt.Errorf("final bridge readback failed")
+	}
+	allocation, err := verifyManagedNetworkState(observation, original, state)
+	if err != nil || allocation != policy.Allocation || state.Config["ipv4.routing"] != "false" ||
+		state.Project != "default" || state.UsedBy == nil || len(*state.UsedBy) != 0 {
+		return ManagedNetworkRollbackPlan{}, fmt.Errorf("bridge ownership, isolation or use changed")
 	}
 	leasing, err := agent.ActiveLeases(ctx, original.NetworkName)
 	if err != nil || leasing != 0 {
