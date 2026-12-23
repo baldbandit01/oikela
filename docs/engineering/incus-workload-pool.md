@@ -1,0 +1,48 @@
+# Incus workload pool preparation (#193)
+
+**Status:** Internal host preparation for the December 23 dedicated Debian 13
+compute machine. The household setup flow and core-only home remain open.
+
+After Oikela installs and verifies Incus and Btrfs tools, `oikela-host
+compute-pool-observe` reads the local host's disk tree, stable device links,
+signatures, Incus identity and drivers, all-project instance count and pool
+list from the local daemon, even if a different default remote is configured.
+An unavailable or `null` inventory is never treated as empty.
+`compute-pool-review --observation FILE --disk ID` requires one
+explicitly selected blank data disk, zero instances and no existing pool. The
+plan names the selected disk and operating system disk separately and says the
+selected disk will be erased. A digest binds the full observation and
+selection; a preview alone does not authorize a change.
+
+`compute-pool-apply --plan-file FILE --approve DIGEST` requires the exact
+reviewed plan and approval on the same host. It locks and saves a private
+durable `applying` record before invoking Incus. It reobserves the host and
+refuses a changed disk, server, driver, instance or pool state. Incus creates
+the `oikela` Btrfs pool from the selected stable disk link without a force
+option, with a creation marker in its description. Incus reports the resulting
+pool source as a Btrfs filesystem UUID, so readback compares that UUID with a
+fresh read from the selected stable disk link. Readback also checks the pool's
+name, driver, marker, created state and consistent Btrfs filesystem
+and signature evidence on the selected backing disk before saving `done`. For
+a single Btrfs partition, the observer skips the parent signature probe and
+checks the child filesystem separately. A lost
+response can be reconciled only when the matching journal and owned pool are
+both present. An identical replay verifies the pool without creating it again.
+A partial disk with no pool, an unowned pool or a changed operation stops for
+reconciliation. The helper does not wipe or repair a partial disk. The first
+disposable-host creation reached `Created` but retained an `applying` journal
+because the earlier readback expected the input link rather than Incus's UUID.
+It did not issue a second create. The corrected helper verified that pool and
+completed the original journal. An identical replay from a new SSH session
+left the journal and pool unchanged. After a guest reboot, both remained
+available and another replay again made no changes. Linux reassigned the
+`/dev/sd*` names at reboot; stable device identities and the operating-system
+disk relationship still matched. This qualifies one disposable-host pool
+preparation and retry, not a fresh-baseline household installation or
+independent replacement recovery.
+
+Raw observations and plans contain private machine and device identities;
+keep them outside public issues and commits. This is an internal product
+component, not a household terminal step. Storage allocation, managed
+networking, core-only household provisioning, interruption/replacement
+recovery and #70 acceptance remain separate qualifications.
