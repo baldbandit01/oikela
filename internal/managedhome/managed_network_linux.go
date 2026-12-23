@@ -287,3 +287,26 @@ func (agent LocalManagedNetworkAgent) DisableRouting(ctx context.Context, plan M
 	}
 	return fmt.Errorf("Incus refused routing policy: %w (%s)", err, detail)
 }
+
+// Delete repeats the full unused-bridge check immediately before asking the
+// local Incus daemon to remove only this owned bridge.
+func (agent LocalManagedNetworkAgent) Delete(ctx context.Context, plan ManagedNetworkRollbackPlan) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("network rollback requires scoped administrator access")
+	}
+	if err := verifiedRollbackTarget(ctx, plan.Network, plan.Allocation, agent); err != nil {
+		return fmt.Errorf("network rollback target changed immediately before deletion: %w", err)
+	}
+	output, err := exec.CommandContext(ctx, "incus", "--force-local", "network", "delete", plan.Network.NetworkName).CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	detail := strings.TrimSpace(string(output))
+	if len(detail) > 2048 {
+		detail = detail[:2048]
+	}
+	if detail == "" {
+		return fmt.Errorf("Incus refused network removal: %w", err)
+	}
+	return fmt.Errorf("Incus refused network removal: %w (%s)", err, detail)
+}
