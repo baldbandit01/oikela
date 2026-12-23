@@ -10,8 +10,9 @@ func managedNetworkFixture() ManagedNetworkObservation {
 	host, _, _ := freshPairFixture()
 	host.IncusPresent = true
 	unmanaged := false
+	instanceCount := 0
 	return ManagedNetworkObservation{
-		Host: host, ServerName: host.Name,
+		Host: host, ServerName: host.Name, InstanceCount: &instanceCount,
 		Networks: []ManagedIncusNetwork{
 			{Name: "lo", Type: "loopback", Managed: &unmanaged}, {Name: "eth0", Type: "physical", Managed: &unmanaged},
 		},
@@ -53,6 +54,8 @@ func TestManagedNetworkReviewRefusesUnclearOrAdoptedState(t *testing.T) {
 		{"unknown networks", func(o *ManagedNetworkObservation) { o.Networks = nil }},
 		{"unknown ownership", func(o *ManagedNetworkObservation) { o.Networks[1].Managed = nil }},
 		{"name collision", func(o *ManagedNetworkObservation) { o.Networks[1].Name = "oikela0" }},
+		{"host route name collision", func(o *ManagedNetworkObservation) { o.Routes[1].Device = "oikela0" }},
+		{"unknown host route", func(o *ManagedNetworkObservation) { o.Routes[1].Destination = "unknown" }},
 		{"host name collision", func(o *ManagedNetworkObservation) { o.Links[0].Name = "oikela0" }},
 		{"duplicate unrelated host links", func(o *ManagedNetworkObservation) {
 			o.Links = append(o.Links, ManagedHostLink{Name: "aux0"}, ManagedHostLink{Name: "aux0"})
@@ -66,9 +69,12 @@ func TestManagedNetworkReviewRefusesUnclearOrAdoptedState(t *testing.T) {
 		{"IPv6 gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "2001:db8::1" }},
 		{"unspecified gateway", func(o *ManagedNetworkObservation) { o.Routes[0].Gateway = "0.0.0.0" }},
 		{"no IPv4", func(o *ManagedNetworkObservation) { o.Links[1].IPv4 = nil }},
+		{"unknown unrelated IPv4", func(o *ManagedNetworkObservation) { o.Links[0].IPv4 = []string{"unknown"} }},
 		{"bad MAC", func(o *ManagedNetworkObservation) { o.Links[1].MAC = "unknown" }},
 		{"server mismatch", func(o *ManagedNetworkObservation) { o.ServerName = "remote" }},
 		{"wrong host role", func(o *ManagedNetworkObservation) { o.Host.ZFSPresent = true }},
+		{"unknown instance inventory", func(o *ManagedNetworkObservation) { o.InstanceCount = nil }},
+		{"existing workload", func(o *ManagedNetworkObservation) { count := 1; o.InstanceCount = &count }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			observation := managedNetworkFixture()

@@ -314,7 +314,7 @@ func TestStorageMirrorApplyRefusesChangedOrUnownedState(t *testing.T) {
 		}},
 		{"other operation", func(_ *StorageMirrorPlan, _ *fakeMirrorAgent, s *fakeMirrorStore, _ *string) {
 			s.exists = true
-			s.record = DurableOperationRecord{"other", "applying"}
+			s.record = DurableOperationRecord{Digest: "other", Phase: "applying"}
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -340,7 +340,7 @@ func TestStorageMirrorApplyRefusesWrongOwnedPoolOnRetry(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			store.record = DurableOperationRecord{binding, "applying"}
+			store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
 			agent.observation.Pools = []string{plan.PoolName}
 			agent.state = StorageMirrorState{PoolName: plan.PoolName, Health: "ONLINE", OperationMarker: storageMirrorPoolMarker(plan), Members: plan.Disks}
 			switch change {
