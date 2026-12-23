@@ -202,3 +202,36 @@ func (LocalManagedNetworkAgent) Readback(ctx context.Context, plan ManagedNetwor
 	}
 	return state, nil
 }
+
+// DisableRouting rechecks the owned bridge immediately before updating the
+// native Incus policy. The separate isolation journal is held by the caller.
+func (agent LocalManagedNetworkAgent) DisableRouting(ctx context.Context, plan ManagedNetworkIsolationPlan) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("network isolation requires scoped administrator access")
+	}
+	observation, err := agent.Observe(ctx)
+	if err != nil || !managedNetworkBaseMatches(observation, plan.Network) || !managedNetworkExists(observation, plan.Network.NetworkName) {
+		return fmt.Errorf("network isolation target changed immediately before update")
+	}
+	allocation, err := verifyManagedNetwork(ctx, observation, plan.Network, agent)
+	if err != nil || allocation != plan.Allocation {
+		return fmt.Errorf("network allocation changed immediately before update")
+	}
+	state, err := agent.Readback(ctx, plan.Network)
+	if err != nil || (state.Config["ipv4.routing"] != "" && state.Config["ipv4.routing"] != "true") {
+		return fmt.Errorf("network routing policy changed immediately before update")
+	}
+	output, err := exec.CommandContext(ctx, "incus", "--force-local", "network", "set", plan.Network.NetworkName,
+		"ipv4.routing=false").CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	detail := strings.TrimSpace(string(output))
+	if len(detail) > 2048 {
+		detail = detail[:2048]
+	}
+	if detail == "" {
+		return fmt.Errorf("Incus refused routing policy: %w", err)
+	}
+	return fmt.Errorf("Incus refused routing policy: %w (%s)", err, detail)
+}

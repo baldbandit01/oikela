@@ -102,6 +102,57 @@ func run(ctx context.Context, args []string) error {
 		store := &managedhome.FileDurableOperationStore{Dir: *stateDir}
 		return managedhome.ApplyManagedNetworkPlan(ctx, plan, *approval, managedhome.LocalManagedNetworkAgent{}, store)
 	}
+	if len(args) > 0 && args[0] == "network-isolation-review" {
+		flags := flag.NewFlagSet("network-isolation-review", flag.ContinueOnError)
+		planFile := flags.String("network-plan", "", "original private reviewed network plan")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "original network operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *creationDir == "" {
+			return fmt.Errorf("network isolation review needs the original plan and operation record")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var original managedhome.ManagedNetworkPlan
+		if err := json.Unmarshal(data, &original); err != nil {
+			return fmt.Errorf("original network plan could not be read: %w", err)
+		}
+		plan, err := managedhome.ReviewManagedNetworkIsolation(ctx, original, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
+	if len(args) > 0 && args[0] == "network-isolation-apply" {
+		flags := flag.NewFlagSet("network-isolation-apply", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "private reviewed network isolation plan")
+		approval := flags.String("approve", "", "exact reviewed isolation digest")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "original network operation directory")
+		isolationDir := flags.String("state-dir", "/var/lib/oikela/network-isolation", "private isolation operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *approval == "" || *creationDir == "" || *isolationDir == "" || *creationDir == *isolationDir {
+			return fmt.Errorf("network isolation needs a plan, exact approval and separate operation directories")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("network isolation requires scoped administrator access before recording intent")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.ManagedNetworkIsolationPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("isolation plan could not be read: %w", err)
+		}
+		return managedhome.ApplyManagedNetworkIsolation(ctx, plan, *approval, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir}, &managedhome.FileDurableOperationStore{Dir: *isolationDir})
+	}
 	if len(args) > 0 && args[0] == "compute-pool-review" {
 		flags := flag.NewFlagSet("compute-pool-review", flag.ContinueOnError)
 		observationFile := flags.String("observation", "", "private compute observation")
