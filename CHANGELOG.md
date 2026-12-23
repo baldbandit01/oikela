@@ -60,6 +60,8 @@
 
 ### Other changes
 
+- Add a read-only plan for a separate Incus network on a dedicated compute host, with automatic internal addressing and no household subnet entry. Network creation and household access remain open.
+
 - Add a reviewed Incus workload pool operation for the selected blank compute disk, with durable intent, ownership readback and safe identical retry. Household setup and fresh-baseline qualification remain open.
 
 - Add a separately reviewed Debian package stage for the Btrfs tools used by managed Incus workload storage. It does not initialize a disk or pool.

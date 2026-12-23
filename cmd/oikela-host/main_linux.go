@@ -43,6 +43,36 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(observation)
 	}
+	if len(args) == 1 && args[0] == "network-observe" {
+		observation, err := managedhome.ObserveLocalManagedNetwork(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(observation)
+	}
+	if len(args) > 0 && args[0] == "network-review" {
+		flags := flag.NewFlagSet("network-review", flag.ContinueOnError)
+		observationFile := flags.String("observation", "", "private network observation")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *observationFile == "" {
+			return fmt.Errorf("network review needs a private observation")
+		}
+		data, err := os.ReadFile(*observationFile)
+		if err != nil {
+			return err
+		}
+		var observation managedhome.ManagedNetworkObservation
+		if err := json.Unmarshal(data, &observation); err != nil {
+			return fmt.Errorf("network observation could not be read: %w", err)
+		}
+		plan, err := managedhome.ReviewManagedNetwork(observation)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
 	if len(args) > 0 && args[0] == "compute-pool-review" {
 		flags := flag.NewFlagSet("compute-pool-review", flag.ContinueOnError)
 		observationFile := flags.String("observation", "", "private compute observation")
