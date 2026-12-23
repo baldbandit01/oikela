@@ -10,8 +10,9 @@ import (
 
 type fakeRollbackApplyAgent struct {
 	*fakeRollbackAgent
-	deletes               int
-	failBefore, failAfter bool
+	deletes                     int
+	failBefore, failAfter       bool
+	residualLink, residualRoute bool
 }
 
 func (a *fakeRollbackApplyAgent) Delete(ctx context.Context, plan ManagedNetworkRollbackPlan) error {
@@ -31,14 +32,14 @@ func (a *fakeRollbackApplyAgent) Delete(ctx context.Context, plan ManagedNetwork
 	a.observation.Networks = networks
 	var links []ManagedHostLink
 	for _, link := range a.observation.Links {
-		if link.Name != plan.Network.NetworkName {
+		if link.Name != plan.Network.NetworkName || a.residualLink {
 			links = append(links, link)
 		}
 	}
 	a.observation.Links = links
 	var routes []ManagedHostRoute
 	for _, route := range a.observation.Routes {
-		if route.Device != plan.Network.NetworkName {
+		if route.Device != plan.Network.NetworkName || a.residualRoute {
 			routes = append(routes, route)
 		}
 	}
@@ -177,5 +178,53 @@ func TestNetworkRollbackApplyFileJournalsAndPathAliases(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(rollback.Dir, "operation.json")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNetworkRollbackRefusesResidualHostStateOnEveryCompletionPath(t *testing.T) {
+	for _, residue := range []string{"link", "route"} {
+		for _, path := range []string{"after_delete", "lost_response", "done_replay"} {
+			t.Run(residue+"/"+path, func(t *testing.T) {
+				plan, agent, creation, isolation, rollback := rollbackApplyFixture(t)
+				if path == "done_replay" {
+					var savedLink ManagedHostLink
+					var savedRoute ManagedHostRoute
+					for _, link := range agent.observation.Links {
+						if link.Name == plan.Network.NetworkName {
+							savedLink = link
+						}
+					}
+					for _, route := range agent.observation.Routes {
+						if route.Device == plan.Network.NetworkName {
+							savedRoute = route
+						}
+					}
+					if err := ApplyManagedNetworkRollback(context.Background(), plan, plan.Digest, agent, creation, isolation, rollback); err != nil {
+						t.Fatal(err)
+					}
+					if residue == "link" {
+						agent.observation.Links = append(agent.observation.Links, savedLink)
+					} else {
+						agent.observation.Routes = append(agent.observation.Routes, savedRoute)
+					}
+					if err := ApplyManagedNetworkRollback(context.Background(), plan, plan.Digest, agent, creation, isolation, rollback); err == nil || rollback.record.Phase != "done" || agent.deletes != 1 {
+						t.Fatal("completed replay accepted residual host state")
+					}
+					return
+				}
+				agent.residualLink = residue == "link"
+				agent.residualRoute = residue == "route"
+				agent.failAfter = path == "lost_response"
+				if err := ApplyManagedNetworkRollback(context.Background(), plan, plan.Digest, agent, creation, isolation, rollback); err == nil || rollback.record.Phase != "applying" || agent.deletes != 1 {
+					t.Fatal("partial removal was marked done")
+				}
+				if path == "lost_response" {
+					agent.failAfter = false
+					if err := ApplyManagedNetworkRollback(context.Background(), plan, plan.Digest, agent, creation, isolation, rollback); err == nil || rollback.record.Phase != "applying" || agent.deletes != 1 {
+						t.Fatal("lost-response retry accepted residual host state")
+					}
+				}
+			})
+		}
 	}
 }

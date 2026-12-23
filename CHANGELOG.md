@@ -4,7 +4,7 @@
 
 ### For households
 
-- Oikela's host preparation can remove an unused private bridge after a separate review and approval, with an interrupted removal checked before retrying.
+- Oikela is testing removal of unused private bridges with separate review and safe retry; this engineering step does not change an existing household network.
 - Oikela can preview whether its unused private bridge is eligible for later removal. This check never removes a network and stops when a home or device may still be using it.
 - Oikela's host preparation can review and apply a private bridge routing setting; access tests remain required before a home is attached.
 - On Connect, you can show or hide the Proxmox administrator password and each token while entering them; Oikela hides them again when you switch access methods, submit or leave the page.

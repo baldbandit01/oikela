@@ -79,7 +79,8 @@ it rechecks the host, upstream, bridge ownership, isolation, allocation,
 Incus use and DHCP leases, then records intent. The native adapter repeats
 the unused-bridge check immediately before asking local Incus to remove the
 bridge. A missing bridge after an interrupted delete is accepted only with
-the matching `applying` record and unchanged baseline host/network inventory;
+the matching `applying` record, unchanged baseline host/network inventory,
+and absence of the Incus object, host bridge link and target routes;
 otherwise the operation stops for reconciliation. An identical completed
 retry verifies absence without deleting again. The original creation and
 isolation records remain intact. A lease, attached workload, uncertain

@@ -60,6 +60,9 @@ func ApplyManagedNetworkRollback(ctx context.Context, plan ManagedNetworkRollbac
 		return fmt.Errorf("compute host or upstream changed during network rollback")
 	}
 	if !managedNetworkExists(observation, plan.Network.NetworkName) {
+		if !verifiedRollbackAbsence(observation, plan.Network) {
+			return fmt.Errorf("removed bridge has a residual host link or route")
+		}
 		if loadErr != nil {
 			return fmt.Errorf("an unjournaled missing bridge cannot be adopted")
 		}
@@ -84,10 +87,27 @@ func ApplyManagedNetworkRollback(ctx context.Context, plan ManagedNetworkRollbac
 		return fmt.Errorf("network removal stopped; reconcile the same reviewed operation: %w", err)
 	}
 	observation, err = agent.Observe(ctx)
-	if err != nil || !managedNetworkBaseMatches(observation, plan.Network) || managedNetworkExists(observation, plan.Network.NetworkName) {
+	if err != nil || !verifiedRollbackAbsence(observation, plan.Network) {
 		return fmt.Errorf("removed bridge or unchanged upstream could not be verified")
 	}
 	return rollback.Save(DurableOperationRecord{Digest: plan.Digest, Phase: "done", Allocation: plan.Allocation})
+}
+
+func verifiedRollbackAbsence(observation ManagedNetworkObservation, original ManagedNetworkPlan) bool {
+	if !managedNetworkBaseMatches(observation, original) || managedNetworkExists(observation, original.NetworkName) {
+		return false
+	}
+	for _, link := range observation.Links {
+		if link.Name == original.NetworkName {
+			return false
+		}
+	}
+	for _, route := range observation.Routes {
+		if route.Device == original.NetworkName {
+			return false
+		}
+	}
+	return true
 }
 
 func validateRollbackRecords(plan ManagedNetworkRollbackPlan, creation, isolation DurableOperationStore) error {
