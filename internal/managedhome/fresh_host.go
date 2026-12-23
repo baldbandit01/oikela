@@ -154,7 +154,7 @@ func ReviewFreshPair(compute, storage FreshHost, selection FreshPairSelection) (
 			"Initialize the selected blank workload disk for Oikela workloads. This will erase that disk after separate confirmation.",
 			"Install and verify OpenZFS on the separate storage machine.",
 			"Initialize the two selected blank disks as a mirror. This will erase both disks after separate confirmation.",
-			"Leave both operating system disks and upstream infrastructure unchanged.",
+			"Install platform software on the operating systems, but do not erase, repartition or assign either system disk as workload or mirror storage. Leave upstream infrastructure unchanged.",
 		},
 	}, nil
 }
@@ -184,6 +184,10 @@ func freshCandidates(host FreshHost) ([]FreshDisk, error) {
 		hasRoot := freshMountCount(disk, "/")
 		rootCount += hasRoot
 		if hasRoot > 0 {
+			if !validFreshStableID(disk.StableID) || seenIDs[disk.StableID] {
+				return nil, fmt.Errorf("the operating system disk identity is ambiguous")
+			}
+			seenIDs[disk.StableID] = true
 			continue
 		}
 		if len(disk.Children) > 0 || disk.FSType != "" || len(disk.Mountpoints) > 0 ||

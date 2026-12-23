@@ -11,11 +11,14 @@ stable `/dev/disk/by-id` links and read-only disk signatures. The Linux native
 `oikela-host observe` action returns a private machine observation. The
 `review` action accepts one compute and one storage observation plus an
 explicit workload disk and two mirror-disk identities. It refuses unsupported
-or preinstalled hosts, an unidentified root disk, additional data, missing
+or preinstalled hosts, an unidentified root disk, a missing or repeated root-disk
+identity, additional data, missing
 signature checks, unstable or repeated identities and changed disk selections.
 The preview describes the proposed Incus, workload-disk and OpenZFS mirror
 steps and says which selected disks would be erased. Its digest binds the two
 observations and selection; it is **not approval to erase or execute**.
+The operating system disks will receive software during preparation, but must
+never be assigned to workload or mirror storage or be erased for that purpose.
 
 Keep raw observations private: machine IDs, device links and host inventory are
 operational evidence. Do not paste them into public issues or PRs. The helper

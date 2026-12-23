@@ -8,6 +8,7 @@ import (
 func freshPairFixture() (FreshHost, FreshHost, FreshPairSelection) {
 	makeSystem := func(path string) FreshDisk {
 		return FreshDisk{Name: path[5:], Path: path, Type: "disk", SizeBytes: 48 << 30,
+			StableID: "/dev/disk/by-id/system-" + path[5:],
 			Children: []FreshDisk{{Name: path[5:] + "1", Path: path + "1", Type: "part", SizeBytes: 47 << 30, FSType: "ext4", Mountpoints: []string{"/"}}}}
 	}
 	makeData := func(path, id string) FreshDisk {
@@ -59,6 +60,9 @@ func TestFreshPairReviewRefusesUnexpectedOrAmbiguousTargets(t *testing.T) {
 		change func(*FreshHost, *FreshHost, *FreshPairSelection)
 	}{
 		{"system disk selected", func(c, _ *FreshHost, s *FreshPairSelection) { s.ComputeDisk = "/dev/disk/by-id/system" }},
+		{"system and data share stable ID", func(c, _ *FreshHost, _ *FreshPairSelection) { c.Disks[1].StableID = c.Disks[0].StableID }},
+		{"system stable ID absent", func(c, _ *FreshHost, _ *FreshPairSelection) { c.Disks[1].StableID = "" }},
+		{"storage system and mirror share stable ID", func(_, s *FreshHost, _ *FreshPairSelection) { s.Disks[1].StableID = s.Disks[0].StableID }},
 		{"missing root", func(c, _ *FreshHost, _ *FreshPairSelection) { c.Disks[1].Children[0].Mountpoints = nil }},
 		{"root disk reordered", func(c, _ *FreshHost, _ *FreshPairSelection) {
 			c.Disks[0], c.Disks[1] = c.Disks[1], c.Disks[0]
