@@ -4,10 +4,14 @@
 decision in [#191](https://github.com/baldbandit01/oikela/issues/191).
 It does not initialize disks or configure services.
 
-`oikela-packages preview --role compute|storage` reads the local machine and
+`oikela-packages preview --role compute|compute-storage|storage` reads the local machine and
 Debian 13 identity and simulates the configured package transaction with
-`apt-get -s --no-install-recommends`. Compute requests Incus. Storage requests
-OpenZFS tools, DKMS, the current kernel headers and ZED. The reviewer rejects
+`apt-get -s --no-install-recommends`. Compute requests Incus. The separate
+compute-storage stage requests Btrfs tools on that same compute host for a
+managed Incus workload pool;
+it uses its own durable operation directory so an already completed Incus
+package record remains valid. Storage requests OpenZFS tools, DKMS, the current
+kernel headers and ZED. The reviewer rejects
 removals, upgrades, malformed or repeated package lines and any missing
 required package. The preview binds role, machine identity, kernel and planned
 package versions in a digest. It does not establish repository authenticity
@@ -23,5 +27,6 @@ separate qualification.
 
 Keep raw machine observations and transaction records private. This helper is
 an engineering step for later product integration, not a household terminal
-step. Service readiness, managed network and storage setup, browser
+step. Btrfs package availability does not select or initialize a disk. Incus
+pool creation, managed network setup, browser
 authorization and a core-only home remain separate qualifications.
