@@ -115,12 +115,12 @@ func TestNetworkRollbackReviewReadsExistingPrivateFileRecords(t *testing.T) {
 
 func TestCountActiveManagedLeases(t *testing.T) {
 	now := time.Unix(1000, 0)
-	data := "900 aa 10.1.1.2 old *\n1100 bb 10.1.1.3 new *\n0 cc 10.1.1.4 forever *\n"
+	data := "900 aa:bb:cc:dd:ee:01 10.1.1.2 old *\n1100 aa:bb:cc:dd:ee:02 10.1.1.3 new *\n0 aa:bb:cc:dd:ee:03 10.1.1.4 forever *\n"
 	count, err := countActiveManagedLeases([]byte(data), now)
 	if err != nil || count != 2 {
 		t.Fatalf("lease count = %d, %v", count, err)
 	}
-	for _, bad := range []string{"broken", "abc aa 10.1.1.2 x *", strings.Repeat("x ", 6)} {
+	for _, bad := range []string{"broken", "abc aa 10.1.1.2 x *", "900 bad 10.1.1.2 old *", strings.Repeat("x ", 6)} {
 		if _, err := countActiveManagedLeases([]byte(bad), now); err == nil {
 			t.Fatal("malformed lease accepted")
 		}

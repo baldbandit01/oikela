@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,6 +187,11 @@ func countActiveManagedLeases(data []byte, now time.Time) (int, error) {
 		expiry, err := strconv.ParseInt(fields[0], 10, 64)
 		if err != nil || expiry < 0 {
 			return 0, fmt.Errorf("DHCP lease expiry is unknown")
+		}
+		mac, macErr := net.ParseMAC(fields[1])
+		address, addressErr := netip.ParseAddr(fields[2])
+		if macErr != nil || len(mac) != 6 || addressErr != nil || !address.Is4() {
+			return 0, fmt.Errorf("DHCP lease identity is unknown")
 		}
 		if expiry == 0 || expiry > now.Unix() {
 			active++
