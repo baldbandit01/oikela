@@ -17,7 +17,7 @@ func (LocalStorageMirrorAgent) Observe(ctx context.Context) (StorageMirrorObserv
 	return ObserveLocalStorageMirror(ctx)
 }
 
-func (LocalStorageMirrorAgent) Create(ctx context.Context, plan StorageMirrorPlan) error {
+func (LocalStorageMirrorAgent) Create(ctx context.Context, plan StorageMirrorPlan, approved *StorageMirrorObservation) error {
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("storage mirror creation requires scoped administrator access")
 	}
@@ -31,7 +31,8 @@ func (LocalStorageMirrorAgent) Create(ctx context.Context, plan StorageMirrorPla
 		return err
 	}
 	refreshed, err := ReviewStorageMirror(observation, plan.Disks)
-	if err != nil || !reflect.DeepEqual(refreshed, plan) {
+	if (err != nil || !reflect.DeepEqual(refreshed, plan)) &&
+		(approved == nil || !mirrorApprovedObservationMatches(*approved, observation, plan)) {
 		return fmt.Errorf("storage mirror targets changed immediately before creation")
 	}
 	return runZpoolMirrorCreate(ctx, plan, plan.Disks)

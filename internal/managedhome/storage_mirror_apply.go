@@ -18,7 +18,7 @@ type StorageMirrorState struct {
 
 type StorageMirrorAgent interface {
 	Observe(context.Context) (StorageMirrorObservation, error)
-	Create(context.Context, StorageMirrorPlan) error
+	Create(context.Context, StorageMirrorPlan, *StorageMirrorObservation) error
 	Readback(context.Context, string) (StorageMirrorState, error)
 }
 
@@ -26,6 +26,13 @@ type StorageMirrorAgent interface {
 // selection. It records intent before creating the pool. A retry verifies a
 // pool carrying the same creation marker instead of creating it again.
 func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approval string, agent StorageMirrorAgent, store DurableOperationStore) error {
+	return ApplyStorageMirrorPlanWithEvidence(ctx, plan, approval, nil, agent, store)
+}
+
+// ApplyStorageMirrorPlanWithEvidence accepts the original private observation
+// only for an interrupted, journal-bound operation whose host changed in the
+// observed memory total. The disk inventory must remain byte-for-byte equal.
+func ApplyStorageMirrorPlanWithEvidence(ctx context.Context, plan StorageMirrorPlan, approval string, approved *StorageMirrorObservation, agent StorageMirrorAgent, store DurableOperationStore) error {
 	if approval == "" || approval != plan.ObservationDigest || len(approval) != 64 ||
 		plan.PoolName != "oikela" || plan.MachineID == "" || plan.HostName == "" ||
 		!validFreshStableID(plan.RootDisk) || !validFreshStableID(plan.Disks[0]) ||
@@ -77,6 +84,12 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 	}
 	refreshed, reviewErr := ReviewStorageMirror(observation, plan.Disks)
 	blank := reviewErr == nil && reflect.DeepEqual(refreshed, plan)
+	var retryEvidence *StorageMirrorObservation
+	if !blank && loadErr == nil && record.Phase == "applying" && approved != nil &&
+		mirrorApprovedObservationMatches(*approved, observation, plan) {
+		blank = true
+		retryEvidence = approved
+	}
 	if !blank {
 		// An applying journal proves intent, not ownership of any partitions
 		// left by a failed OpenZFS command. Never reuse a partial layout.
@@ -87,7 +100,7 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 			return err
 		}
 	}
-	err = agent.Create(ctx, plan)
+	err = agent.Create(ctx, plan, retryEvidence)
 	if err != nil {
 		return fmt.Errorf("storage mirror creation stopped; reconcile the same reviewed operation: %w", err)
 	}
@@ -100,6 +113,21 @@ func ApplyStorageMirrorPlan(ctx context.Context, plan StorageMirrorPlan, approva
 		return err
 	}
 	return store.Save(DurableOperationRecord{Digest: planBinding, Phase: "done"})
+}
+
+func mirrorApprovedObservationMatches(approved, current StorageMirrorObservation, plan StorageMirrorPlan) bool {
+	approvedPlan, err := ReviewStorageMirror(approved, plan.Disks)
+	if err != nil || !reflect.DeepEqual(approvedPlan, plan) {
+		return false
+	}
+	if _, err := ReviewStorageMirror(current, plan.Disks); err != nil {
+		return false
+	}
+	// The saved digest included MemTotal. Debian can report a different total
+	// after reboot, while every disk, mount, signature and host identity stays
+	// the same. This narrow comparison permits that single volatile field.
+	current.Host.MemoryBytes = approved.Host.MemoryBytes
+	return reflect.DeepEqual(current, approved)
 }
 
 func storageMirrorPlanBinding(plan StorageMirrorPlan) (string, error) {

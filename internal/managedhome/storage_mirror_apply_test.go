@@ -2,6 +2,7 @@ package managedhome
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -18,7 +19,7 @@ type fakeMirrorAgent struct {
 func (a *fakeMirrorAgent) Observe(context.Context) (StorageMirrorObservation, error) {
 	return a.observation, nil
 }
-func (a *fakeMirrorAgent) Create(_ context.Context, plan StorageMirrorPlan) error {
+func (a *fakeMirrorAgent) Create(_ context.Context, plan StorageMirrorPlan, _ *StorageMirrorObservation) error {
 	a.creates++
 	if a.failBeforeCreate {
 		return errors.New("creation stopped before effect")
@@ -137,6 +138,84 @@ func mirrorApplyFixture(t *testing.T) (StorageMirrorPlan, *fakeMirrorAgent, *fak
 		t.Fatal(err)
 	}
 	return plan, &fakeMirrorAgent{observation: observation}, &fakeMirrorStore{}
+}
+
+func cloneMirrorObservation(t *testing.T, source StorageMirrorObservation) StorageMirrorObservation {
+	t.Helper()
+	data, err := json.Marshal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var copy StorageMirrorObservation
+	if err := json.Unmarshal(data, &copy); err != nil {
+		t.Fatal(err)
+	}
+	return copy
+}
+
+func TestStorageMirrorApplyBoundMemoryDriftRetry(t *testing.T) {
+	plan, agent, store := mirrorApplyFixture(t)
+	original := cloneMirrorObservation(t, agent.observation)
+	binding, err := storageMirrorPlanBinding(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent.observation.Host.MemoryBytes += 4096
+	if err := ApplyStorageMirrorPlanWithEvidence(context.Background(), plan, plan.ObservationDigest, &original, agent, store); err == nil {
+		t.Fatal("saved observation bypassed the required applying journal")
+	}
+	if agent.creates != 0 || store.saves != 0 {
+		t.Fatal("unjournaled refusal changed host or journal")
+	}
+	store.exists = true
+	store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
+	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
+		t.Fatal("volatile-memory retry proceeded without original observation")
+	}
+	if agent.creates != 0 || store.saves != 0 {
+		t.Fatal("refusal changed host or journal")
+	}
+	if err := ApplyStorageMirrorPlanWithEvidence(context.Background(), plan, plan.ObservationDigest, &original, agent, store); err != nil {
+		t.Fatal(err)
+	}
+	if agent.creates != 1 || store.record.Phase != "done" {
+		t.Fatal("verified blank retry did not finish")
+	}
+}
+
+func TestStorageMirrorMemoryDriftEvidenceRefusesChangedTargets(t *testing.T) {
+	for _, change := range []struct {
+		name   string
+		mutate func(*StorageMirrorObservation)
+	}{
+		{"resized selected disk", func(o *StorageMirrorObservation) { o.Host.Disks[2].SizeBytes++ }},
+		{"new partition", func(o *StorageMirrorObservation) { o.Host.Disks[2].Children = []FreshDisk{{Type: "part"}} }},
+		{"changed system disk", func(o *StorageMirrorObservation) { o.Host.Disks[1].StableID = "/dev/disk/by-id/other-system" }},
+		{"changed approved observation", func(o *StorageMirrorObservation) { o.Host.MemoryBytes++ }},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			plan, agent, store := mirrorApplyFixture(t)
+			original := cloneMirrorObservation(t, agent.observation)
+			binding, err := storageMirrorPlanBinding(plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store.exists = true
+			store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
+			agent.observation.Host.MemoryBytes += 4096
+			if change.name == "changed approved observation" {
+				change.mutate(&original)
+			} else {
+				change.mutate(&agent.observation)
+			}
+			if err := ApplyStorageMirrorPlanWithEvidence(context.Background(), plan, plan.ObservationDigest, &original, agent, store); err == nil {
+				t.Fatal("changed target reused approval")
+			}
+			if agent.creates != 0 || store.saves != 0 || store.record.Phase != "applying" {
+				t.Fatal("refusal changed host or journal")
+			}
+		})
+	}
 }
 
 func TestStorageMirrorApplyAndReplay(t *testing.T) {

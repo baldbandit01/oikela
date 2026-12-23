@@ -24,10 +24,13 @@ If OpenZFS wrote partitions before refusing creation, the journal proves only
 that Oikela intended to create the mirror. It cannot prove that those partitions
 belong to that attempt. An identical retry stops without writing, even if the
 partitions resemble OpenZFS's layout. After an owner-controlled clean baseline
-restoration, the helper can retry only if a new blank observation yields the
-same exact reviewed plan and approval bound to the applying journal. If the
-plan changes, it stops for separate journal reconciliation. The helper does not
-wipe, restore or repair the partial state.
+restoration, the helper can retry only with the original private plan,
+approval, and applying journal. A changed total-memory reading can be bridged
+with `--approved-observation FILE`: the file must reproduce the original plan,
+and the new observation must match it in every other host, disk, mount,
+signature and pool field. The helper checks this again immediately before
+creation. Changed capacities, disk identities or partitions still stop. The
+helper does not wipe, restore or repair the partial state.
 
 Keep raw observations and plans private because they contain machine and
 device identities. The helper is an internal product component, not a

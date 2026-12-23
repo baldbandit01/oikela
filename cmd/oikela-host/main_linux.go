@@ -65,6 +65,7 @@ func run(ctx context.Context, args []string) error {
 		flags := flag.NewFlagSet("mirror-apply", flag.ContinueOnError)
 		planFile := flags.String("plan-file", "", "private reviewed mirror plan")
 		approval := flags.String("approve", "", "exact reviewed observation digest")
+		approvedFile := flags.String("approved-observation", "", "original private observation for a journal-bound retry")
 		stateDir := flags.String("state-dir", "/var/lib/oikela/storage-mirror", "private durable operation directory")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
@@ -80,8 +81,19 @@ func run(ctx context.Context, args []string) error {
 		if err := json.Unmarshal(data, &plan); err != nil {
 			return fmt.Errorf("storage mirror plan could not be read: %w", err)
 		}
+		var approved *managedhome.StorageMirrorObservation
+		if *approvedFile != "" {
+			original, err := os.ReadFile(*approvedFile)
+			if err != nil {
+				return err
+			}
+			approved = new(managedhome.StorageMirrorObservation)
+			if err := json.Unmarshal(original, approved); err != nil {
+				return fmt.Errorf("original private observation could not be read: %w", err)
+			}
+		}
 		store := &managedhome.FileDurableOperationStore{Dir: *stateDir}
-		return managedhome.ApplyStorageMirrorPlan(ctx, plan, *approval, managedhome.LocalStorageMirrorAgent{}, store)
+		return managedhome.ApplyStorageMirrorPlanWithEvidence(ctx, plan, *approval, approved, managedhome.LocalStorageMirrorAgent{}, store)
 	}
 	if len(args) > 0 && args[0] == "review" {
 		flags := flag.NewFlagSet("review", flag.ContinueOnError)
