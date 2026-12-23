@@ -23,15 +23,23 @@ option, with a creation marker in its description. Incus reports the resulting
 pool source as a Btrfs filesystem UUID, so readback compares that UUID with a
 fresh read from the selected stable disk link. Readback also checks the pool's
 name, driver, marker, created state and consistent Btrfs filesystem
-and signature evidence on the selected backing disk before saving `done`. A lost
+and signature evidence on the selected backing disk before saving `done`. For
+a single Btrfs partition, the observer skips the parent signature probe and
+checks the child filesystem separately. A lost
 response can be reconciled only when the matching journal and owned pool are
 both present. An identical replay verifies the pool without creating it again.
 A partial disk with no pool, an unowned pool or a changed operation stops for
 reconciliation. The helper does not wipe or repair a partial disk. The first
 disposable-host creation reached `Created` but retained an `applying` journal
 because the earlier readback expected the input link rather than Incus's UUID.
-It did not issue a second create. Journal-bound completion on the corrected
-source remains to be qualified.
+It did not issue a second create. The corrected helper verified that pool and
+completed the original journal. An identical replay from a new SSH session
+left the journal and pool unchanged. After a guest reboot, both remained
+available and another replay again made no changes. Linux reassigned the
+`/dev/sd*` names at reboot; stable device identities and the operating-system
+disk relationship still matched. This qualifies one disposable-host pool
+preparation and retry, not a fresh-baseline household installation or
+independent replacement recovery.
 
 Raw observations and plans contain private machine and device identities;
 keep them outside public issues and commits. This is an internal product
