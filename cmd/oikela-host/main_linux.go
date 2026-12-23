@@ -154,6 +154,35 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(plan)
 	}
+	if len(args) > 0 && args[0] == "network-rollback-apply" {
+		flags := flag.NewFlagSet("network-rollback-apply", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "private reviewed network rollback plan")
+		approval := flags.String("approve", "", "exact reviewed rollback digest")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "original network operation directory")
+		isolationDir := flags.String("isolation-state-dir", "/var/lib/oikela/network-isolation", "isolation operation directory")
+		rollbackDir := flags.String("state-dir", "/var/lib/oikela/network-rollback", "private rollback operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *approval == "" || *creationDir == "" || *isolationDir == "" || *rollbackDir == "" {
+			return fmt.Errorf("network rollback needs a private plan, exact approval and separate operation directory")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("network rollback requires scoped administrator access before recording intent")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.ManagedNetworkRollbackPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("rollback plan could not be read: %w", err)
+		}
+		return managedhome.ApplyManagedNetworkRollback(ctx, plan, *approval, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir},
+			&managedhome.FileDurableOperationStore{Dir: *isolationDir},
+			&managedhome.FileDurableOperationStore{Dir: *rollbackDir})
+	}
 	if len(args) > 0 && args[0] == "network-isolation-apply" {
 		flags := flag.NewFlagSet("network-isolation-apply", flag.ContinueOnError)
 		planFile := flags.String("plan-file", "", "private reviewed network isolation plan")

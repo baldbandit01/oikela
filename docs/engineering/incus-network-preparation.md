@@ -72,8 +72,21 @@ bridge allocation and isolation setting, an empty Incus instance and `used_by`
 inventory, and no active DHCP leases. Missing or malformed evidence stops the
 review. Its plan explains that only the Oikela bridge and its DHCP service
 would be removed; the upstream link, other networks and storage would remain.
-There is no rollback apply command yet. A future effectful operation must
-recheck use and ownership immediately before removal and qualify safe retry.
+`network-rollback-apply --plan-file FILE --approve DIGEST` is a separate,
+effectful operation with its own private journal. It requires the exact
+reviewed rollback plan and both completed origin records. Before deleting,
+it rechecks the host, upstream, bridge ownership, isolation, allocation,
+Incus use and DHCP leases, then records intent. The native adapter repeats
+the unused-bridge check immediately before asking local Incus to remove the
+bridge. A missing bridge after an interrupted delete is accepted only with
+the matching `applying` record, unchanged baseline host/network inventory,
+and absence of the Incus object, host bridge link and target routes;
+otherwise the operation stops for reconciliation. An identical completed
+retry verifies absence without deleting again. The original creation and
+isolation records remain intact. A lease, attached workload, uncertain
+record or changed upstream prevents removal. This remains an internal
+product operation, not a household terminal step. Synthetic interruption
+and replay tests do not yet qualify live rollback or a fresh home.
 
 Raw observations contain private host addressing and device identities; keep
 them outside public issues and commits. This helper is an internal product

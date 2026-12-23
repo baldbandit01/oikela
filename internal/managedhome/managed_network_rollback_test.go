@@ -36,8 +36,9 @@ func rollbackFixture(t *testing.T) (ManagedNetworkIsolationPlan, *fakeRollbackAg
 
 func TestNetworkRollbackReviewBindsUnusedIsolatedBridge(t *testing.T) {
 	policy, agent, creation, isolation := rollbackFixture(t)
+	agent.readbacks = 0
 	plan, err := ReviewManagedNetworkRollback(context.Background(), policy.Network, agent, creation, isolation)
-	if err != nil || plan.Allocation != policy.Allocation || plan.IsolationDigest != policy.Digest || len(plan.Steps) == 0 {
+	if err != nil || plan.Allocation != policy.Allocation || plan.IsolationDigest != policy.Digest || len(plan.Steps) == 0 || agent.readbacks != 2 {
 		t.Fatalf("expected bounded rollback plan: %v", err)
 	}
 	agent.leases = 1
