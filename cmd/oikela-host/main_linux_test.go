@@ -43,3 +43,20 @@ func TestNetworkApplyRejectsEmptyStateDirectoryBeforeEffects(t *testing.T) {
 		t.Fatalf("empty state directory was not rejected before plan read: %v", err)
 	}
 }
+
+func TestNetworkApplyRejectsUnprivilegedCallerBeforeJournal(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged caller")
+	}
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"network-apply", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"),
+		"--approve", "reviewed", "--state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "scoped administrator") {
+		t.Fatalf("unprivileged caller was not stopped before plan read: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("unprivileged caller created an operation journal")
+	}
+}

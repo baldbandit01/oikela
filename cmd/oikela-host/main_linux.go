@@ -85,6 +85,9 @@ func run(ctx context.Context, args []string) error {
 		if flags.NArg() != 0 || *planFile == "" || *approval == "" || *stateDir == "" {
 			return fmt.Errorf("network apply requires a private plan, exact approval and nonempty state directory")
 		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("network apply requires scoped administrator access before recording intent")
+		}
 		data, err := os.ReadFile(*planFile)
 		if err != nil {
 			return err
