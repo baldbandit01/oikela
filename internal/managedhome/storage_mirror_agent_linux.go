@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"reflect"
 	"strings"
 )
 
@@ -30,9 +29,7 @@ func (LocalStorageMirrorAgent) Create(ctx context.Context, plan StorageMirrorPla
 	if err != nil {
 		return err
 	}
-	refreshed, err := ReviewStorageMirror(observation, plan.Disks)
-	if (err != nil || !reflect.DeepEqual(refreshed, plan)) &&
-		(approved == nil || !mirrorApprovedObservationMatches(*approved, observation, plan)) {
+	if !mirrorCreationTargetsMatch(observation, plan, approved) {
 		return fmt.Errorf("storage mirror targets changed immediately before creation")
 	}
 	return runZpoolMirrorCreate(ctx, plan, plan.Disks)

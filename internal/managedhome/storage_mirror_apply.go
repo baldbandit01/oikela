@@ -62,6 +62,9 @@ func ApplyStorageMirrorPlanWithEvidence(ctx context.Context, plan StorageMirrorP
 	if loadErr == nil && (record.Digest != planBinding || (record.Phase != "applying" && record.Phase != "done")) {
 		return fmt.Errorf("another or uncertain mirror operation is recorded")
 	}
+	if approved != nil && (loadErr != nil || record.Phase != "applying") {
+		return fmt.Errorf("the original observation requires a matching applying journal")
+	}
 	observation, err := agent.Observe(ctx)
 	if err != nil {
 		return err
@@ -82,15 +85,7 @@ func ApplyStorageMirrorPlanWithEvidence(ctx context.Context, plan StorageMirrorP
 	if len(observation.Pools) != 0 || (loadErr == nil && record.Phase == "done") {
 		return fmt.Errorf("storage pool state changed from the reviewed operation")
 	}
-	refreshed, reviewErr := ReviewStorageMirror(observation, plan.Disks)
-	blank := reviewErr == nil && reflect.DeepEqual(refreshed, plan)
-	var retryEvidence *StorageMirrorObservation
-	if !blank && loadErr == nil && record.Phase == "applying" && approved != nil &&
-		mirrorApprovedObservationMatches(*approved, observation, plan) {
-		blank = true
-		retryEvidence = approved
-	}
-	if !blank {
+	if !mirrorCreationTargetsMatch(observation, plan, approved) {
 		// An applying journal proves intent, not ownership of any partitions
 		// left by a failed OpenZFS command. Never reuse a partial layout.
 		return fmt.Errorf("storage mirror targets changed; stop without writing and reconcile the partial state")
@@ -100,7 +95,7 @@ func ApplyStorageMirrorPlanWithEvidence(ctx context.Context, plan StorageMirrorP
 			return err
 		}
 	}
-	err = agent.Create(ctx, plan, retryEvidence)
+	err = agent.Create(ctx, plan, approved)
 	if err != nil {
 		return fmt.Errorf("storage mirror creation stopped; reconcile the same reviewed operation: %w", err)
 	}
@@ -113,6 +108,16 @@ func ApplyStorageMirrorPlanWithEvidence(ctx context.Context, plan StorageMirrorP
 		return err
 	}
 	return store.Save(DurableOperationRecord{Digest: planBinding, Phase: "done"})
+}
+
+// mirrorCreationTargetsMatch is used both before saving intent and by the
+// native agent immediately before invoking zpool create.
+func mirrorCreationTargetsMatch(current StorageMirrorObservation, plan StorageMirrorPlan, approved *StorageMirrorObservation) bool {
+	if approved != nil {
+		return mirrorApprovedObservationMatches(*approved, current, plan)
+	}
+	refreshed, err := ReviewStorageMirror(current, plan.Disks)
+	return err == nil && reflect.DeepEqual(refreshed, plan)
 }
 
 func mirrorApprovedObservationMatches(approved, current StorageMirrorObservation, plan StorageMirrorPlan) bool {

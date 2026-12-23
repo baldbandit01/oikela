@@ -160,7 +160,6 @@ func TestStorageMirrorApplyBoundMemoryDriftRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agent.observation.Host.MemoryBytes += 4096
 	if err := ApplyStorageMirrorPlanWithEvidence(context.Background(), plan, plan.ObservationDigest, &original, agent, store); err == nil {
 		t.Fatal("saved observation bypassed the required applying journal")
 	}
@@ -169,6 +168,15 @@ func TestStorageMirrorApplyBoundMemoryDriftRetry(t *testing.T) {
 	}
 	store.exists = true
 	store.record = DurableOperationRecord{Digest: binding, Phase: "applying"}
+	altered := cloneMirrorObservation(t, original)
+	altered.Host.MemoryBytes++
+	if err := ApplyStorageMirrorPlanWithEvidence(context.Background(), plan, plan.ObservationDigest, &altered, agent, store); err == nil {
+		t.Fatal("mismatched saved observation bypassed validation on a blank match")
+	}
+	if agent.creates != 0 || store.saves != 0 {
+		t.Fatal("mismatched evidence changed host or journal")
+	}
+	agent.observation.Host.MemoryBytes += 4096
 	if err := ApplyStorageMirrorPlan(context.Background(), plan, plan.ObservationDigest, agent, store); err == nil {
 		t.Fatal("volatile-memory retry proceeded without original observation")
 	}
@@ -180,6 +188,25 @@ func TestStorageMirrorApplyBoundMemoryDriftRetry(t *testing.T) {
 	}
 	if agent.creates != 1 || store.record.Phase != "done" {
 		t.Fatal("verified blank retry did not finish")
+	}
+}
+
+func TestStorageMirrorNativePrecreatePredicate(t *testing.T) {
+	plan, agent, _ := mirrorApplyFixture(t)
+	original := cloneMirrorObservation(t, agent.observation)
+	current := cloneMirrorObservation(t, original)
+	current.Host.MemoryBytes += 4096
+	if !mirrorCreationTargetsMatch(current, plan, &original) || mirrorCreationTargetsMatch(current, plan, nil) {
+		t.Fatal("native precreate predicate mishandled bound memory drift")
+	}
+	current.Host.Disks[2].SizeBytes++
+	if mirrorCreationTargetsMatch(current, plan, &original) {
+		t.Fatal("native precreate predicate accepted resized disk")
+	}
+	current = cloneMirrorObservation(t, original)
+	current.Host.Disks[2].Children = []FreshDisk{{Type: "part"}}
+	if mirrorCreationTargetsMatch(current, plan, &original) {
+		t.Fatal("native precreate predicate accepted partitioned disk")
 	}
 }
 
