@@ -23,3 +23,13 @@ func TestMirrorApplyRejectsExplicitEmptyObservationBeforeEffects(t *testing.T) {
 		t.Fatal("empty evidence created an operation journal")
 	}
 }
+
+func TestComputePoolApplyRejectsEmptyStateDirectoryBeforeEffects(t *testing.T) {
+	err := run(context.Background(), []string{
+		"compute-pool-apply", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"),
+		"--approve", "reviewed", "--state-dir=",
+	})
+	if err == nil || !strings.Contains(err.Error(), "nonempty state directory") {
+		t.Fatalf("empty state directory was not rejected before plan read: %v", err)
+	}
+}

@@ -36,6 +36,59 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(observation)
 	}
+	if len(args) == 1 && args[0] == "compute-pool-observe" {
+		observation, err := managedhome.ObserveLocalComputePool(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(observation)
+	}
+	if len(args) > 0 && args[0] == "compute-pool-review" {
+		flags := flag.NewFlagSet("compute-pool-review", flag.ContinueOnError)
+		observationFile := flags.String("observation", "", "private compute observation")
+		disk := flags.String("disk", "", "selected blank workload disk identity")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *observationFile == "" || *disk == "" {
+			return fmt.Errorf("compute pool review needs an observation and selected disk")
+		}
+		data, err := os.ReadFile(*observationFile)
+		if err != nil {
+			return err
+		}
+		var observation managedhome.ComputePoolObservation
+		if err := json.Unmarshal(data, &observation); err != nil {
+			return fmt.Errorf("compute pool observation could not be read: %w", err)
+		}
+		plan, err := managedhome.ReviewComputePool(observation, *disk)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(plan)
+	}
+	if len(args) > 0 && args[0] == "compute-pool-apply" {
+		flags := flag.NewFlagSet("compute-pool-apply", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "private reviewed compute pool plan")
+		approval := flags.String("approve", "", "exact reviewed observation digest")
+		stateDir := flags.String("state-dir", "/var/lib/oikela/compute-pool", "private durable operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *approval == "" || *stateDir == "" {
+			return fmt.Errorf("compute pool apply requires a plan, approval and nonempty state directory")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.ComputePoolPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("compute pool plan could not be read: %w", err)
+		}
+		store := &managedhome.FileDurableOperationStore{Dir: *stateDir}
+		return managedhome.ApplyComputePoolPlan(ctx, plan, *approval, managedhome.LocalComputePoolAgent{}, store)
+	}
 	if len(args) > 0 && args[0] == "mirror-review" {
 		flags := flag.NewFlagSet("mirror-review", flag.ContinueOnError)
 		observationFile := flags.String("observation", "", "private storage observation")
