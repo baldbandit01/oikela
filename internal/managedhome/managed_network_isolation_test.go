@@ -3,8 +3,11 @@ package managedhome
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
+	"time"
 )
 
 type fakeIsolationAgent struct {
@@ -180,6 +183,15 @@ func TestManagedNetworkIsolationRejectsJournalPathAliasBeforeLock(t *testing.T) 
 		t.Fatal(err)
 	}
 	alias := &FileDurableOperationStore{Dir: creation.Dir + "/"}
+	unlockBefore, err := creation.Lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := creation.Load()
+	unlockBefore()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := ApplyManagedNetworkIsolation(context.Background(), policy, policy.Digest, &fakeIsolationAgent{fakeManagedNetworkAgent: agent}, creation, alias); err == nil {
 		t.Fatal("equivalent journal path was not refused")
 	}
@@ -189,8 +201,60 @@ func TestManagedNetworkIsolationRejectsJournalPathAliasBeforeLock(t *testing.T) 
 	}
 	defer unlock()
 	record, err := creation.Load()
-	if err != nil || record.Phase != "done" {
+	if err != nil || !reflect.DeepEqual(record, before) {
 		t.Fatal("original record changed after alias refusal")
+	}
+}
+
+func TestManagedNetworkIsolationMissingAliasedJournalReturnsPromptly(t *testing.T) {
+	plan, agent, _, _ := isolationFixture(t)
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	if err := os.Mkdir(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	creationDir := filepath.Join(real, "missing")
+	isolationDir := filepath.Join(alias, "missing")
+	done := make(chan error, 1)
+	go func() {
+		done <- ApplyManagedNetworkIsolation(context.Background(), plan, plan.Digest, agent,
+			&FileDurableOperationStore{Dir: creationDir}, &FileDurableOperationStore{Dir: isolationDir})
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("missing creation evidence was accepted")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("aliased missing journals waited on a second lock")
+	}
+	if _, err := os.Lstat(creationDir); !os.IsNotExist(err) || agent.updates != 0 {
+		t.Fatal("missing creation directory was created or policy updated")
+	}
+}
+
+func TestManagedNetworkIsolationDistinctFileJournalsComplete(t *testing.T) {
+	network, original, _ := managedNetworkApplyFixture(t)
+	root := t.TempDir()
+	creation := &FileDurableOperationStore{Dir: filepath.Join(root, "creation")}
+	isolation := &FileDurableOperationStore{Dir: filepath.Join(root, "isolation")}
+	if err := ApplyManagedNetworkPlan(context.Background(), network, network.ObservationDigest, original, creation); err != nil {
+		t.Fatal(err)
+	}
+	agent := &fakeIsolationAgent{fakeManagedNetworkAgent: original}
+	plan, err := ReviewManagedNetworkIsolation(context.Background(), network, agent, creation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ApplyManagedNetworkIsolation(context.Background(), plan, plan.Digest, agent, creation, isolation); err != nil {
+		t.Fatal(err)
+	}
+	if agent.updates != 1 {
+		t.Fatal("distinct journal did not complete the policy")
 	}
 }
 

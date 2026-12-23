@@ -119,6 +119,15 @@ func ApplyManagedNetworkIsolation(ctx context.Context, plan ManagedNetworkIsolat
 	if _, err := hex.DecodeString(plan.Digest); err != nil {
 		return fmt.Errorf("network isolation digest is invalid")
 	}
+	// A missing creation journal must not be created as a side effect of
+	// Lock. Apart from lacking proof, it could alias the isolation path after
+	// the first lock creates the directory and deadlock on the second.
+	if original, ok := creation.(*FileDurableOperationStore); ok {
+		info, err := os.Lstat(original.Dir)
+		if err != nil || !info.IsDir() {
+			return fmt.Errorf("the existing network creation operation directory is required")
+		}
+	}
 	if same, err := sameOperationDirectory(creation, isolation); err != nil {
 		return err
 	} else if same {
