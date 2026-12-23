@@ -52,33 +52,13 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 	if err != nil {
 		return DebianPackagePlan{}, err
 	}
-	var planned []DebianPackage
-	seen := map[string]bool{}
-	scanner := bufio.NewScanner(strings.NewReader(string(simulation)))
-	for scanner.Scan() {
-		line := scanner.Text()
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		if fields[0] == "Remv" || fields[0] == "Purg" || strings.Contains(line, "packages will be REMOVED") {
-			return DebianPackagePlan{}, fmt.Errorf("package preparation would remove existing software")
-		}
-		if fields[0] != "Inst" {
-			continue
-		}
-		if len(fields) < 4 || !strings.HasPrefix(fields[2], "(") || seen[fields[1]] {
-			return DebianPackagePlan{}, fmt.Errorf("package preparation contains an upgrade or ambiguous package")
-		}
-		name, packageVersion := fields[1], strings.TrimPrefix(fields[2], "(")
-		if !debianPackageSpec.MatchString(name) || !debianPackageSpec.MatchString(packageVersion) {
-			return DebianPackagePlan{}, fmt.Errorf("package preparation has an invalid package")
-		}
-		seen[name] = true
-		planned = append(planned, DebianPackage{name, packageVersion})
+	planned, err := parseDebianPackageChanges(simulation, true)
+	if err != nil {
+		return DebianPackagePlan{}, err
 	}
-	if scanner.Err() != nil || len(planned) == 0 {
-		return DebianPackagePlan{}, fmt.Errorf("package preparation could not be verified")
+	seen := map[string]bool{}
+	for _, item := range planned {
+		seen[item.Name] = true
 	}
 	for _, name := range requested {
 		if !seen[name] {
@@ -94,4 +74,36 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 	sum := sha256.Sum256(canonical)
 	plan.Digest = hex.EncodeToString(sum[:])
 	return plan, nil
+}
+
+func parseDebianPackageChanges(simulation []byte, requireInstall bool) ([]DebianPackage, error) {
+	var planned []DebianPackage
+	seen := map[string]bool{}
+	scanner := bufio.NewScanner(strings.NewReader(string(simulation)))
+	for scanner.Scan() {
+		line := scanner.Text()
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if fields[0] == "Remv" || fields[0] == "Purg" || strings.Contains(line, "packages will be REMOVED") {
+			return nil, fmt.Errorf("package preparation would remove existing software")
+		}
+		if fields[0] != "Inst" {
+			continue
+		}
+		if len(fields) < 4 || !strings.HasPrefix(fields[2], "(") || seen[fields[1]] {
+			return nil, fmt.Errorf("package preparation contains an upgrade or ambiguous package")
+		}
+		name, packageVersion := fields[1], strings.TrimPrefix(fields[2], "(")
+		if !debianPackageSpec.MatchString(name) || !debianPackageSpec.MatchString(packageVersion) {
+			return nil, fmt.Errorf("package preparation has an invalid package")
+		}
+		seen[name] = true
+		planned = append(planned, DebianPackage{name, packageVersion})
+	}
+	if scanner.Err() != nil || (requireInstall && len(planned) == 0) {
+		return nil, fmt.Errorf("package preparation could not be verified")
+	}
+	return planned, nil
 }

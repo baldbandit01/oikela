@@ -57,7 +57,7 @@
 
 ### Other changes
 
-- Add a read-only Debian package transaction preview for fresh managed compute and storage hosts; package installation remains outstanding.
+- Add reviewed Debian package preparation for fresh managed compute and storage hosts, with host-bound approval, a durable operation record and safe retry checks; live service and interruption recovery qualification remain outstanding.
 - Add a read-only local replay check for saved sanitized public evidence, reporting drift without writing to the data branch.
 - Rehearse legacy and before/after recovery receipts against disposable Kopia and PostgreSQL, including exact retry and mismatched-point rejection.
 - Add a read-only weekly public GitHub metadata report with explicit missing

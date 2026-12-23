@@ -1,8 +1,8 @@
-# Debian package preparation preview (#193 and #194)
+# Debian package preparation (#193 and #194)
 
-**Status:** Read-only internal component under the December 23 fresh-host
+**Status:** Internal host package step under the December 23 fresh-host
 decision in [#191](https://github.com/baldbandit01/oikela/issues/191).
-It does not install software or configure a host.
+It does not initialize disks or configure services.
 
 `oikela-packages preview --role compute|storage` reads the local machine and
 Debian 13 identity and simulates the configured package transaction with
@@ -11,12 +11,17 @@ OpenZFS tools, DKMS, the current kernel headers and ZED. The reviewer rejects
 removals, upgrades, malformed or repeated package lines and any missing
 required package. The preview binds role, machine identity, kernel and planned
 package versions in a digest. It does not establish repository authenticity
-or permission to install.
+or permission to install. The explicit `apply --plan-file FILE --approve DIGEST`
+operation rechecks the local host and transaction before requesting root-owned
+package installation. It pins reviewed versions, refuses unreviewed remaining
+changes and records `applying` and `done` phases in a private, durable directory
+on that host. A repeated completed request verifies versions without installing
+again. A failed install can be retried with the same plan if the package manager
+can still simulate its remaining work. A damaged or locked dpkg database requires
+diagnosis and is not automatically repaired. Repository authenticity requires
+separate qualification.
 
 Keep raw machine observations and transaction records private. This helper is
 an engineering step for later product integration, not a household terminal
-step. The next implementation must reobserve before applying, preserve a
-durable operation record, install only a matching transaction, verify packages
-and services, and safely reconcile interrupted installation. It must then
-join the host/disk preview with an authorized browser flow. No core-only home,
-managed network or mirrored storage is qualified by this package preview.
+step. Service readiness, managed network and storage setup, browser
+authorization and a core-only home remain separate qualifications.
