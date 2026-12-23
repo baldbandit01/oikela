@@ -20,6 +20,10 @@ verified before any home workload is attached. The preview does not create a
 network, reserve an address or prove access and isolation.
 
 `network-apply --plan-file FILE --approve DIGEST` is an effectful operation.
+It requires the separately reviewed `compute-network` package stage so Incus
+has its DHCP helper. A failed create leaves `applying` intent and requires
+read-only reconciliation before any retry; the native error includes Incus's
+diagnostic detail for private investigation.
 It requires the exact reviewed observation digest, rechecks the selected host,
 existing links, networks and routes, and records durable intent before using
 the local Incus daemon to create one bridge. The bridge carries an operation

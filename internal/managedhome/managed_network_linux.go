@@ -159,12 +159,24 @@ func (LocalManagedNetworkAgent) Create(ctx context.Context, plan ManagedNetworkP
 	if err != nil || !reflect.DeepEqual(refreshed, plan) {
 		return fmt.Errorf("network target changed immediately before creation")
 	}
-	if _, err := runLocalIncus(ctx, "network", "create", plan.NetworkName,
+	return runLocalManagedNetworkCreate(ctx, plan)
+}
+
+func runLocalManagedNetworkCreate(ctx context.Context, plan ManagedNetworkPlan) error {
+	output, err := exec.CommandContext(ctx, "incus", "--force-local", "network", "create", plan.NetworkName,
 		"ipv4.address=auto", "ipv4.dhcp=true", "ipv4.nat=false", "ipv6.address=none",
-		"--description", "oikela:"+plan.ObservationDigest); err != nil {
+		"--description", "oikela:"+plan.ObservationDigest).CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	detail := strings.TrimSpace(string(output))
+	if len(detail) > 2048 {
+		detail = detail[:2048]
+	}
+	if detail == "" {
 		return fmt.Errorf("Incus refused managed network creation: %w", err)
 	}
-	return nil
+	return fmt.Errorf("Incus refused managed network creation: %w (%s)", err, detail)
 }
 
 func (LocalManagedNetworkAgent) Readback(ctx context.Context, plan ManagedNetworkPlan) (ManagedNetworkState, error) {

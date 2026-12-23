@@ -36,10 +36,12 @@ func DebianRequiredPackages(role, kernel string) ([]string, error) {
 		return []string{"incus"}, nil
 	case "compute-storage":
 		return []string{"btrfs-progs"}, nil
+	case "compute-network":
+		return []string{"dnsmasq-base"}, nil
 	case "storage":
 		return []string{"linux-headers-" + kernel, "zfs-dkms", "zfsutils-linux", "zfs-zed"}, nil
 	default:
-		return nil, fmt.Errorf("select the compute, compute-storage or storage role")
+		return nil, fmt.Errorf("select the compute, compute-storage, compute-network or storage role")
 	}
 }
 
@@ -70,6 +72,8 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 	summary := fmt.Sprintf("Install %d Debian packages for the dedicated %s machine; no existing package may be removed or upgraded.", len(planned), role)
 	if role == "compute-storage" {
 		summary = fmt.Sprintf("Install %d Debian packages for workload storage on the same dedicated compute machine; no existing package may be removed or upgraded.", len(planned))
+	} else if role == "compute-network" {
+		summary = fmt.Sprintf("Install %d Debian packages for managed networking on the same dedicated compute machine; no existing package may be removed or upgraded.", len(planned))
 	}
 	plan := DebianPackagePlan{Role: role, MachineID: machineID, OSID: osID, VersionID: version, Architecture: architecture, Kernel: kernel, Requested: requested, Install: planned,
 		Summary: summary}

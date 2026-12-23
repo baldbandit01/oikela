@@ -3,7 +3,11 @@
 package managedhome
 
 import (
+	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +65,18 @@ func TestManagedNetworkInstanceInventoryMustBeKnown(t *testing.T) {
 	}
 	if count, err := parseManagedNetworkInstanceCount([]byte(`[{"name":"example"}]`)); err != nil || count != 1 {
 		t.Fatal("existing instance was not counted")
+	}
+}
+
+func TestManagedNetworkCreatePreservesIncusFailureDetail(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\n[ \"$1\" = \"--force-local\" ] || exit 2\nprintf 'Error: dnsmasq unavailable' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "incus"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	err := runLocalManagedNetworkCreate(context.Background(), ManagedNetworkPlan{NetworkName: "oikela0", ObservationDigest: strings.Repeat("a", 64)})
+	if err == nil || !strings.Contains(err.Error(), "dnsmasq unavailable") || !strings.Contains(err.Error(), "exit status 1") {
+		t.Fatalf("Incus failure detail was lost: %v", err)
 	}
 }
