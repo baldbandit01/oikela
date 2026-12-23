@@ -65,6 +65,27 @@ func (LocalStorageMirrorAgent) Readback(ctx context.Context, pool string) (Stora
 		OperationMarker: strings.TrimSpace(string(marker)), Members: members}, nil
 }
 
+// ReadCapacity uses only local, numeric OpenZFS inventory commands. The
+// caller binds their results to the completed mirror record and host.
+func (LocalStorageMirrorAgent) ReadCapacity(ctx context.Context, pool string) (StorageCapacitySources, error) {
+	if pool != "oikela" {
+		return StorageCapacitySources{}, fmt.Errorf("unknown managed storage pool")
+	}
+	pools, err := exec.CommandContext(ctx, "zpool", "list", "-H", "-p", "-o", "name,size,alloc,free").Output()
+	if err != nil || len(pools) > 1<<20 {
+		return StorageCapacitySources{}, fmt.Errorf("storage pool capacity could not be read")
+	}
+	root, err := exec.CommandContext(ctx, "zfs", "list", "-H", "-p", "-o", "name,used,available,quota,reservation,refquota,refreservation", pool).Output()
+	if err != nil || len(root) > 1<<20 {
+		return StorageCapacitySources{}, fmt.Errorf("root dataset capacity could not be read")
+	}
+	objects, err := exec.CommandContext(ctx, "zfs", "list", "-H", "-p", "-r", "-t", "all", "-o", "name,type", pool).Output()
+	if err != nil || len(objects) > 1<<20 {
+		return StorageCapacitySources{}, fmt.Errorf("storage dataset inventory could not be read")
+	}
+	return StorageCapacitySources{Pools: pools, Root: root, Objects: objects}, nil
+}
+
 func parseStorageMirrorStatus(output []byte, pool string) ([2]string, error) {
 	var rows [][]string
 	inConfig := false
