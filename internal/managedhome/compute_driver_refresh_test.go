@@ -7,13 +7,14 @@ import (
 )
 
 type fakeDriverRefreshAgent struct {
-	observation   ComputePoolObservation
-	restarts      int
-	lostReply     bool
-	failBefore    bool
-	noDriverAfter bool
-	readyErr      error
-	toolsErr      error
+	observation           ComputePoolObservation
+	restarts              int
+	lostReply             bool
+	failBefore            bool
+	noDriverAfter         bool
+	readyErr              error
+	toolsErr              error
+	failReadyAfterRestart bool
 }
 
 func (a *fakeDriverRefreshAgent) Observe(context.Context) (ComputePoolObservation, error) {
@@ -25,6 +26,9 @@ func (a *fakeDriverRefreshAgent) Ready(_ context.Context, _ ComputeDriverRefresh
 		return a.toolsErr
 	}
 	if requireEmptyNetwork {
+		if a.failReadyAfterRestart && a.restarts > 0 {
+			return errors.New("readback readiness unavailable")
+		}
 		return a.readyErr
 	}
 	return nil

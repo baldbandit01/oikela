@@ -20,6 +20,9 @@ then reads back the Btrfs driver and unchanged empty inventory and network.
 An interrupted reply can be reconciled from the matching journal and
 readback. If the driver remains unavailable after a possible restart, replay
 stops for investigation and never repeats the service interruption. An
+automated file-backed journal test reopens the record after a lost reply,
+missing driver, or failed readiness check and verifies the same retry rules.
+This is a synthetic interruption test, not a new live-host restart. An
 identical completed replay verifies the host and installed tools without
 restarting, including after later stages create resources on that same host.
 The empty-network condition applies when entering `done`, not to later
