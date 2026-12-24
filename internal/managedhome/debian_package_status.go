@@ -19,6 +19,15 @@ type DebianPackageStageStatus struct {
 // private journal and installed versions without simulating or installing.
 // Missing or uncertain records never count as completion.
 func ObserveCompletedDebianPackageStage(ctx context.Context, plan DebianPackagePlan, agent DebianPackageAgent, store DurableOperationStore) (DebianPackageStageStatus, error) {
+	if _, ok := store.(*FileDurableOperationStore); ok && os.Geteuid() != 0 {
+		return DebianPackageStageStatus{}, fmt.Errorf("package status requires scoped administrator access to the original root-owned journal")
+	}
+	return observeCompletedPackageStageWithVerifiedOwner(ctx, plan, agent, store)
+}
+
+// The file owner gate above is tested separately; this core also permits
+// unprivileged synthetic file fixtures to exercise the journal readback.
+func observeCompletedPackageStageWithVerifiedOwner(ctx context.Context, plan DebianPackagePlan, agent DebianPackageAgent, store DurableOperationStore) (DebianPackageStageStatus, error) {
 	if err := verifyDebianPackagePlan(plan, plan.Digest); err != nil {
 		return DebianPackageStageStatus{}, err
 	}

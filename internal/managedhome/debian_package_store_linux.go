@@ -110,6 +110,9 @@ func (store *FileDurableOperationStore) Load() (DurableOperationRecord, error) {
 	if err != nil {
 		return DebianPackageRecord{}, err
 	}
+	if err := canonicalOperationRecordFields(data); err != nil {
+		return DurableOperationRecord{}, err
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	var record DebianPackageRecord
@@ -120,6 +123,37 @@ func (store *FileDurableOperationStore) Load() (DurableOperationRecord, error) {
 		return DurableOperationRecord{}, fmt.Errorf("operation record has extra data")
 	}
 	return record, nil
+}
+
+// A duplicate or case-folded journal field makes an operation phase
+// ambiguous. The writer emits these three canonical names only.
+func canonicalOperationRecordFields(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	start, err := decoder.Token()
+	if err != nil || start != json.Delim('{') {
+		return fmt.Errorf("operation record is not a canonical object")
+	}
+	seen := map[string]bool{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || (key != "Digest" && key != "Phase" && key != "Allocation") || seen[key] {
+			return fmt.Errorf("operation record has conflicting fields")
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return fmt.Errorf("operation record has invalid fields: %w", err)
+		}
+	}
+	end, err := decoder.Token()
+	if err != nil || end != json.Delim('}') {
+		return fmt.Errorf("operation record has an invalid ending")
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return fmt.Errorf("operation record has extra data")
+	}
+	return nil
 }
 
 func (store *FileDurableOperationStore) Save(record DurableOperationRecord) error {

@@ -32,6 +32,9 @@ func TestCompletedPackageStageIsReadOnlyAndBoundToPlan(t *testing.T) {
 		{"missing package", func(p *DebianPackagePlan, a *fakePackageAgent, _ *fakePackageStore) {
 			delete(a.installed, p.Requested[0])
 		}},
+		{"wrong installed version", func(p *DebianPackagePlan, a *fakePackageAgent, _ *fakePackageStore) {
+			a.installed[p.Requested[0]] = "wrong-version"
+		}},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			p, a, s := combinedPackageFixture(t)

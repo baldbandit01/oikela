@@ -105,6 +105,9 @@ func run(ctx context.Context, args []string) error {
 		if stateDirGiven && *stateDir == "" {
 			return fmt.Errorf("an explicitly selected operation directory cannot be empty")
 		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("package status requires scoped administrator access to the original root-owned journal")
+		}
 		data, err := os.ReadFile(*planFile)
 		if err != nil {
 			return err
