@@ -12,6 +12,7 @@ type fakePackageAgent struct {
 	identity    DebianHostIdentity
 	installed   map[string]string
 	installs    int
+	simulations int
 	failInstall bool
 	extra       string
 }
@@ -20,6 +21,7 @@ func (a *fakePackageAgent) Identity(context.Context) (DebianHostIdentity, error)
 	return a.identity, nil
 }
 func (a *fakePackageAgent) Simulate(_ context.Context, specs []string) ([]byte, error) {
+	a.simulations++
 	if len(specs) == 1 && specs[0] == "incus" {
 		specs = []string{"incus-base", "incus"}
 	} else if len(specs) == 1 && specs[0] == "btrfs-progs" {

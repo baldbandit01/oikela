@@ -31,6 +31,15 @@ func TestPackageApplyRejectsExplicitEmptyStateDirBeforeEffects(t *testing.T) {
 	}
 }
 
+func TestPackageStatusRejectsExplicitEmptyStateDir(t *testing.T) {
+	err := run(context.Background(), []string{
+		"status", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"), "--state-dir=",
+	})
+	if err == nil || !strings.Contains(err.Error(), "cannot be empty") {
+		t.Fatalf("empty status directory was not rejected before plan read: %v", err)
+	}
+}
+
 func TestPackageApplyRejectsUnprivilegedCallerBeforeJournal(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("requires an unprivileged caller")
@@ -45,5 +54,21 @@ func TestPackageApplyRejectsUnprivilegedCallerBeforeJournal(t *testing.T) {
 	}
 	if _, err := os.Stat(state); !os.IsNotExist(err) {
 		t.Fatal("unprivileged package apply wrote an operation journal")
+	}
+}
+
+func TestPackageStatusRejectsUnprivilegedCallerBeforeJournal(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged caller")
+	}
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"status", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"), "--state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "scoped administrator") {
+		t.Fatalf("unprivileged package status was not stopped: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("unprivileged package status wrote an operation journal")
 	}
 }

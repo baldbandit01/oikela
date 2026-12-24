@@ -34,6 +34,16 @@ can still simulate its remaining work. A damaged or locked dpkg database require
 diagnosis and is not automatically repaired. Repository authenticity requires
 separate qualification.
 
+`oikela-packages status --plan-file FILE` is a read-only completion check for
+the original reviewed plan. It locks an existing private journal without
+creating one, requires scoped administrator access and the original root-owned
+directory, lock and record, and accepts only canonical, unambiguous journal
+fields. It requires a `done` record with the same digest and no unrelated
+allocation, verifies the host identity and installed versions, and returns a
+completed status. Missing, incomplete, changed or exposed records stop the
+check. The helper never simulates or installs during this readback. Later
+installer orchestration can use this result before moving to another stage.
+
 Keep raw machine observations and transaction records private. This helper is
 an engineering step for later product integration, not a household terminal
 step. Btrfs package availability does not select or initialize a disk. Incus
