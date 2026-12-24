@@ -4,6 +4,7 @@
 
 ### For households
 
+- Oikela can review Incus, workload storage tools and the private-network helper together as one compute-host package step during engineering setup; a complete home installation remains in progress.
 - Oikela can read the CPU and memory totals of an empty, prepared compute host during engineering setup; assigning room to a home remains a later step.
 - Oikela can prepare Incus to recognize workload storage tools on a fresh, empty compute host without an operator restarting the service by hand.
 - Oikela can now read space on an empty, Oikela-managed storage mirror during engineering setup; assigning space to a home remains a later step.

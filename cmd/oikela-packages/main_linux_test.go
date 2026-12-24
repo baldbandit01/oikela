@@ -12,6 +12,7 @@ import (
 
 func TestPackageStateDirSelection(t *testing.T) {
 	if packageStateDir("compute", false, "") != "/var/lib/oikela/host-packages" ||
+		packageStateDir("compute-platform", false, "") != "/var/lib/oikela/compute-platform-packages" ||
 		packageStateDir("storage", false, "") != "/var/lib/oikela/host-packages" ||
 		packageStateDir("compute-storage", false, "") != "/var/lib/oikela/compute-storage-packages" ||
 		packageStateDir("compute-network", false, "") != "/var/lib/oikela/compute-network-packages" ||

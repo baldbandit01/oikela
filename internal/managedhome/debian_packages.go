@@ -32,6 +32,8 @@ func DebianRequiredPackages(role, kernel string) ([]string, error) {
 		return nil, fmt.Errorf("the kernel must be verified before package review")
 	}
 	switch role {
+	case "compute-platform":
+		return []string{"incus", "btrfs-progs", "dnsmasq-base"}, nil
 	case "compute":
 		return []string{"incus"}, nil
 	case "compute-storage":
@@ -41,7 +43,7 @@ func DebianRequiredPackages(role, kernel string) ([]string, error) {
 	case "storage":
 		return []string{"linux-headers-" + kernel, "zfs-dkms", "zfsutils-linux", "zfs-zed"}, nil
 	default:
-		return nil, fmt.Errorf("select the compute, compute-storage, compute-network or storage role")
+		return nil, fmt.Errorf("select the fresh compute-platform, legacy compute stage or storage role")
 	}
 }
 
@@ -70,7 +72,9 @@ func ReviewDebianPackageInstall(role, machineID, osID, version, architecture, ke
 		}
 	}
 	summary := fmt.Sprintf("Install %d Debian packages for the dedicated %s machine; no existing package may be removed or upgraded.", len(planned), role)
-	if role == "compute-storage" {
+	if role == "compute-platform" {
+		summary = fmt.Sprintf("Install %d Debian packages to prepare the dedicated compute machine for workloads, storage and private networking; no existing package may be removed or upgraded.", len(planned))
+	} else if role == "compute-storage" {
 		summary = fmt.Sprintf("Install %d Debian packages for workload storage on the same dedicated compute machine; no existing package may be removed or upgraded.", len(planned))
 	} else if role == "compute-network" {
 		summary = fmt.Sprintf("Install %d Debian packages for managed networking on the same dedicated compute machine; no existing package may be removed or upgraded.", len(planned))

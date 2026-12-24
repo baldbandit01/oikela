@@ -64,7 +64,8 @@ func ApplyDebianPackagePlan(ctx context.Context, plan DebianPackagePlan, approva
 		return err
 	}
 	if err == nil {
-		if record.Digest != plan.Digest || (record.Phase != "applying" && record.Phase != "done") {
+		if record.Digest != plan.Digest || record.Allocation != "" ||
+			(record.Phase != "applying" && record.Phase != "done") {
 			return fmt.Errorf("another or uncertain package operation is recorded")
 		}
 		if record.Phase == "done" {
