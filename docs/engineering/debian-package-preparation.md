@@ -4,15 +4,21 @@
 decision in [#191](https://github.com/baldbandit01/oikela/issues/191).
 It does not initialize disks or configure services.
 
-`oikela-packages preview --role compute|compute-storage|compute-network|storage` reads the local machine and
-Debian 13 identity and simulates the configured package transaction with
-`apt-get -s --no-install-recommends`. Compute requests Incus. The separate
-compute-storage stage requests Btrfs tools on that same compute host for a
-managed Incus workload pool;
-it uses its own durable operation directory so an already completed Incus
-package record remains valid. The compute-network stage requests `dnsmasq-base`
-for Incus-managed DHCP on the same compute host and uses a separate durable
-operation directory so completed compute and Btrfs records remain valid.
+`oikela-packages preview --role compute-platform` reads the fresh compute
+machine's Debian 13 identity and simulates one configured transaction for
+Incus, Btrfs tools and `dnsmasq-base` with
+`apt-get -s --no-install-recommends`. One digest approves that exact package
+transaction, and one private journal at
+`/var/lib/oikela/compute-platform-packages` tracks interruption and retry.
+The package manager may still start Incus before it notices Btrfs tools;
+the separately reviewed driver refresh stage remains available when the
+native driver readback requires it. This combined package stage has source
+tests but has not been run from a clean Debian baseline.
+
+The older `compute`, `compute-storage` and `compute-network` roles retain
+their separate journals for already prepared engineering hosts. They are not
+replayed as a substitute for the combined fresh-host record. The individual
+roles request Incus, Btrfs tools and `dnsmasq-base` respectively.
 Storage requests OpenZFS tools, DKMS, the current
 kernel headers and ZED. The reviewer rejects
 removals, upgrades, malformed or repeated package lines and any missing

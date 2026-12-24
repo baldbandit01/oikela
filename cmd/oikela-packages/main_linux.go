@@ -23,13 +23,13 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: oikela-packages preview --role compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST")
+		return fmt.Errorf("usage: oikela-packages preview --role compute-platform|compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST")
 	}
 	agent := managedhome.LocalDebianPackageAgent{}
 	switch args[0] {
 	case "preview":
 		flags := flag.NewFlagSet("preview", flag.ContinueOnError)
-		role := flags.String("role", "", "compute, compute-storage, compute-network or storage host")
+		role := flags.String("role", "", "compute-platform for a fresh compute host, legacy compute stages or storage")
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -87,13 +87,16 @@ func run(ctx context.Context, args []string) error {
 		store := &managedhome.FileDebianPackageStore{Dir: packageStateDir(plan.Role, stateDirGiven, *stateDir)}
 		return managedhome.ApplyDebianPackagePlan(ctx, plan, *approval, agent, store)
 	default:
-		return fmt.Errorf("usage: oikela-packages preview --role compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST")
+		return fmt.Errorf("usage: oikela-packages preview --role compute-platform|compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST")
 	}
 }
 
 func packageStateDir(role string, specified bool, selected string) string {
 	if specified {
 		return selected
+	}
+	if role == "compute-platform" {
+		return "/var/lib/oikela/compute-platform-packages"
 	}
 	if role == "compute-storage" {
 		return "/var/lib/oikela/compute-storage-packages"

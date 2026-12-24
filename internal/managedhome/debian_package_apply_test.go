@@ -24,6 +24,8 @@ func (a *fakePackageAgent) Simulate(_ context.Context, specs []string) ([]byte, 
 		specs = []string{"incus-base", "incus"}
 	} else if len(specs) == 1 && specs[0] == "btrfs-progs" {
 		specs = []string{"libreiserfscore0t64", "btrfs-progs"}
+	} else if len(specs) == 3 && specs[0] == "incus" && specs[1] == "btrfs-progs" && specs[2] == "dnsmasq-base" {
+		specs = []string{"incus-base", "incus", "libreiserfscore0t64", "btrfs-progs", "dnsmasq-base"}
 	}
 	var lines []string
 	for _, spec := range specs {
@@ -40,6 +42,42 @@ func (a *fakePackageAgent) Simulate(_ context.Context, specs []string) ([]byte, 
 		lines = append(lines, a.extra)
 	}
 	return []byte(strings.Join(lines, "\n")), nil
+}
+
+func TestCombinedFreshComputePackageStageAndRetry(t *testing.T) {
+	plan, agent, _ := packageApplyFixture(t)
+	requested, err := DebianRequiredPackages("compute-platform", agent.identity.Kernel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	simulation, err := agent.Simulate(context.Background(), requested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	combined, err := ReviewDebianPackageInstall("compute-platform", plan.MachineID, plan.OSID, plan.VersionID, plan.Architecture, plan.Kernel, simulation)
+	if err != nil || len(combined.Install) != 5 {
+		t.Fatalf("combined compute review failed: %v", err)
+	}
+	store := &fakePackageStore{}
+	agent.failInstall = true
+	if err := ApplyDebianPackagePlan(context.Background(), combined, combined.Digest, agent, store); err == nil || store.record.Phase != "applying" || agent.installs != 1 {
+		t.Fatal("interrupted combined install lost durable intent")
+	}
+	agent.failInstall = false
+	if err := ApplyDebianPackagePlan(context.Background(), combined, combined.Digest, agent, store); err != nil || store.record.Phase != "done" || agent.installs != 2 {
+		t.Fatalf("combined install did not safely retry: %v", err)
+	}
+	if err := ApplyDebianPackagePlan(context.Background(), combined, combined.Digest, agent, store); err != nil || agent.installs != 2 {
+		t.Fatalf("completed combined install had a second effect: %v", err)
+	}
+	for _, name := range requested {
+		if _, ok := agent.installed[name]; !ok {
+			t.Fatalf("required compute package %s was not installed", name)
+		}
+	}
+	if err := ApplyDebianPackagePlan(context.Background(), plan, plan.Digest, agent, store); err == nil || agent.installs != 2 {
+		t.Fatal("legacy compute plan reused the combined journal")
+	}
 }
 func (a *fakePackageAgent) Installed(_ context.Context, name string) (string, bool, error) {
 	version, ok := a.installed[name]
