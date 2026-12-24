@@ -4,7 +4,11 @@ package managedhome
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,7 +38,13 @@ func TestDriverRefreshFileJournalSurvivesInterruptedRestart(t *testing.T) {
 			}
 			record, err := reopened.Load()
 			unlock()
-			if err != nil || record.Phase != "restart-requested" || record.Digest == "" {
+			planData, marshalErr := json.Marshal(plan)
+			if marshalErr != nil {
+				t.Fatal(marshalErr)
+			}
+			binding := sha256.Sum256(planData)
+			wantDigest := hex.EncodeToString(binding[:])
+			if err != nil || record.Phase != "restart-requested" || record.Digest != wantDigest {
 				t.Fatalf("durable restart request was lost: %+v, %v", record, err)
 			}
 			if scenario == "readiness lost" {
@@ -42,7 +52,7 @@ func TestDriverRefreshFileJournalSurvivesInterruptedRestart(t *testing.T) {
 			}
 			err = ApplyComputeDriverRefresh(context.Background(), plan, plan.Digest, agent, reopened)
 			if scenario == "driver absent" {
-				if err == nil || agent.restarts != 1 {
+				if err == nil || !strings.Contains(err.Error(), "may already have restarted") || agent.restarts != 1 {
 					t.Fatal("uncertain restart was repeated")
 				}
 			} else if err != nil || agent.restarts != 1 {
@@ -58,7 +68,7 @@ func TestDriverRefreshFileJournalSurvivesInterruptedRestart(t *testing.T) {
 			if scenario == "driver absent" {
 				want = "restart-requested"
 			}
-			if err != nil || record.Phase != want {
+			if err != nil || record.Phase != want || record.Digest != wantDigest {
 				t.Fatalf("reopened journal has phase %q, want %q: %v", record.Phase, want, err)
 			}
 		})
