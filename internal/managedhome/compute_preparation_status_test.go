@@ -111,3 +111,47 @@ func TestPreparedComputeCheckpointRefusesPackageDriftDuringReadback(t *testing.T
 		t.Fatalf("changing packages were reported ready: %+v, %v", status, err)
 	}
 }
+
+func TestPreparedComputeCheckpointRejectsIndividuallyValidWrongPair(t *testing.T) {
+	for _, role := range []string{"compute", "compute-platform"} {
+		t.Run(role, func(t *testing.T) {
+			f := newPreparedComputeFixture(t)
+			agent := &fakePackageAgent{identity: f.pkgAgent.identity, installed: map[string]string{}}
+			if role == "compute-platform" {
+				agent.identity.MachineID = "another-compute-machine"
+			}
+			requested, err := DebianRequiredPackages(role, agent.identity.Kernel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			simulation, err := agent.Simulate(context.Background(), requested)
+			if err != nil {
+				t.Fatal(err)
+			}
+			identity := agent.identity
+			plan, err := ReviewDebianPackageInstall(role, identity.MachineID, identity.OSID,
+				identity.VersionID, identity.Architecture, identity.Kernel, simulation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := &fakePackageStore{}
+			if err := ApplyDebianPackagePlan(context.Background(), plan, plan.Digest, agent, store); err != nil {
+				t.Fatal(err)
+			}
+			if status, err := ObserveCompletedDebianPackageStage(context.Background(), plan, agent, store); err != nil || !status.Completed {
+				t.Fatalf("independent package stage must be valid: %+v, %v", status, err)
+			}
+			if capacity, err := ObserveEmptyComputeCapacity(context.Background(), f.pool, f.compute, f.poolStore); err != nil || capacity.CPUThreads == 0 {
+				t.Fatalf("independent pool stage must be valid: %+v, %v", capacity, err)
+			}
+			f.packages, f.pkgAgent, f.pkgStore = plan, agent, store
+			installs, simulations, packageSaves := agent.installs, agent.simulations, store.saves
+			creates, poolSaves := f.compute.creates, f.poolStore.saves
+			status, err := f.observe(agent)
+			if err == nil || status.Completed || agent.installs != installs || agent.simulations != simulations ||
+				store.saves != packageSaves || f.compute.creates != creates || f.poolStore.saves != poolSaves {
+				t.Fatalf("individually valid wrong pair advanced or had effects: %+v, %v", status, err)
+			}
+		})
+	}
+}
