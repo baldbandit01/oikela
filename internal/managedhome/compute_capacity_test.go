@@ -47,6 +47,12 @@ func TestEmptyComputeCapacityRequiresOwnedCompletedPool(t *testing.T) {
 		{"instance", func(a *fakeComputeCapacityAgent, _ *fakeMirrorStore) {
 			a.instances = []byte(`{"type":"sync","status_code":200,"metadata":[{}]}`)
 		}},
+		{"remote instance", func(a *fakeComputeCapacityAgent, _ *fakeMirrorStore) {
+			a.instances = []byte(`{"type":"sync","status_code":200,"metadata":[{"project":"default","name":"other","location":"other-host","type":"container","expanded_config":{"limits.cpu":"1","limits.memory":"1GiB"}}]}`)
+		}},
+		{"stopped local instance", func(a *fakeComputeCapacityAgent, _ *fakeMirrorStore) {
+			a.instances = []byte(`{"type":"sync","status_code":200,"metadata":[{"project":"default","name":"stopped","location":"` + plan.ServerName + `","type":"container","status":"Stopped","expanded_config":{"limits.cpu":"1","limits.memory":"1GiB"}}]}`)
+		}},
 		{"resources", func(a *fakeComputeCapacityAgent, _ *fakeMirrorStore) {
 			a.resources = []byte(`{"type":"sync","status_code":200,"metadata":{}}`)
 		}},

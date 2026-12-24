@@ -73,6 +73,13 @@ func ObserveEmptyComputeCapacity(ctx context.Context, plan ComputePoolPlan, agen
 	if err != nil {
 		return EmptyComputeCapacity{}, err
 	}
+	// This stage requires an empty all-projects inventory, including rows
+	// located elsewhere. The general allocation parser filters by location,
+	// which must not turn a changed inventory into proof of an empty host.
+	var allProjects []json.RawMessage
+	if err := incusMetadata(instances, &allProjects); err != nil || allProjects == nil || len(allProjects) != 0 {
+		return EmptyComputeCapacity{}, fmt.Errorf("compute instances require reconciliation")
+	}
 	allocations, err := ParseIncusAllocations(instances, plan.ServerName, nil)
 	if err != nil || len(allocations.Instances) != 0 {
 		return EmptyComputeCapacity{}, fmt.Errorf("compute allocations require reconciliation")
