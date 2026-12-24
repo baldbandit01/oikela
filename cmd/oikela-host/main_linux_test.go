@@ -92,6 +92,41 @@ func TestComputePreparationStatusRejectsUnprivilegedCaller(t *testing.T) {
 	}
 }
 
+func TestEmptyPlatformStatusRejectsMissingEvidenceBeforeEffects(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"empty-platform-status", "--package-plan", filepath.Join(t.TempDir(), "missing-package"),
+		"--pool-plan", filepath.Join(t.TempDir(), "missing-pool"),
+		"--network-plan", filepath.Join(t.TempDir(), "missing-network"),
+		"--isolation-state-dir=", "--network-state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "four nonempty operation directories") {
+		t.Fatalf("empty directory was not rejected before plan read: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("status created a network journal")
+	}
+}
+
+func TestEmptyPlatformStatusRejectsUnprivilegedCaller(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged caller")
+	}
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"empty-platform-status", "--package-plan", filepath.Join(t.TempDir(), "missing-package"),
+		"--pool-plan", filepath.Join(t.TempDir(), "missing-pool"),
+		"--network-plan", filepath.Join(t.TempDir(), "missing-network"),
+		"--network-state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "scoped administrator") {
+		t.Fatalf("unprivileged status reached private evidence: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("unprivileged status created a network journal")
+	}
+}
+
 func TestNetworkIsolationStatusRejectsMissingDirectorySelection(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "operation")
 	err := run(context.Background(), []string{

@@ -134,6 +134,55 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(status)
 	}
+	if len(args) > 0 && args[0] == "empty-platform-status" {
+		flags := flag.NewFlagSet("empty-platform-status", flag.ContinueOnError)
+		packageFile := flags.String("package-plan", "", "original private combined compute package plan")
+		poolFile := flags.String("pool-plan", "", "original private compute pool plan")
+		networkFile := flags.String("network-plan", "", "original private network isolation plan")
+		packageDir := flags.String("package-state-dir", "/var/lib/oikela/compute-platform-packages", "completed package operation directory")
+		poolDir := flags.String("pool-state-dir", "/var/lib/oikela/compute-pool", "completed pool operation directory")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "completed bridge creation operation directory")
+		isolationDir := flags.String("isolation-state-dir", "/var/lib/oikela/network-isolation", "completed routing isolation operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *packageFile == "" || *poolFile == "" || *networkFile == "" ||
+			*packageDir == "" || *poolDir == "" || *creationDir == "" || *isolationDir == "" {
+			return fmt.Errorf("empty platform status needs three original plans and four nonempty operation directories")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("empty platform status requires scoped administrator access")
+		}
+		readPlan := func(path string, target any) error {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(data, target)
+		}
+		var packages managedhome.DebianPackagePlan
+		var pool managedhome.ComputePoolPlan
+		var network managedhome.ManagedNetworkIsolationPlan
+		if err := readPlan(*packageFile, &packages); err != nil {
+			return fmt.Errorf("package plan could not be read: %w", err)
+		}
+		if err := readPlan(*poolFile, &pool); err != nil {
+			return fmt.Errorf("pool plan could not be read: %w", err)
+		}
+		if err := readPlan(*networkFile, &network); err != nil {
+			return fmt.Errorf("network plan could not be read: %w", err)
+		}
+		status, err := managedhome.ObserveEmptyPlatformCheckpoint(ctx, packages, pool, network,
+			managedhome.LocalDebianPackageAgent{}, managedhome.LocalComputeCapacityAgent{}, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *packageDir},
+			&managedhome.FileDurableOperationStore{Dir: *poolDir},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir},
+			&managedhome.FileDurableOperationStore{Dir: *isolationDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
+	}
 	if len(args) == 1 && args[0] == "compute-driver-refresh-review" {
 		before, err := managedhome.ObserveLocalComputePool(ctx)
 		if err != nil {

@@ -50,3 +50,26 @@ was created with older separate package stages, so it cannot prove the new
 combined package record. Capacity reserve, available household allocation,
 private network, browser installation and a core-only home remain open.
 Keep raw machine identifiers and operation records private.
+
+## Empty platform continuation checkpoint
+
+`oikela-host empty-platform-status --package-plan FILE --pool-plan FILE
+--network-plan FILE` reads the three original private reviewed plans and the
+four existing operation records for combined compute packages, the Btrfs
+workload pool, bridge creation and routing isolation. It requires all stages
+to be complete and to name the same dedicated compute machine. Fresh local
+readback checks installed packages, the owned pool and empty all-projects
+instance inventory, physical CPU and memory, the original bridge and upstream,
+and `ipv4.routing=false`. The command needs scoped administrator access to
+the root-owned records. Its default record directories are under
+`/var/lib/oikela`; `--package-state-dir`, `--pool-state-dir`,
+`--network-state-dir` and `--isolation-state-dir` select existing private
+records for qualification. Missing, changed or mismatched evidence stops
+without creating a record or changing the host.
+
+This point-in-time engineering checkpoint is not an allocation, an effective
+access test or permission for a later effect. It does not prove browser setup,
+core-only home operation or replacement recovery. The currently prepared
+compute VM has older separate package records, so this combined checkpoint
+has synthetic source verification only until a new clean installation cycle.
+Keep plans, returned host identity and raw operational evidence private.

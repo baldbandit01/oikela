@@ -4,6 +4,7 @@
 
 ### For households
 
+- After interrupted engineering setup, Oikela can check its saved compute, workload storage and isolated-network steps together before continuing; it stops if the host or any step has changed.
 - After an interruption during engineering setup, Oikela checks that routing is still disabled on the private bridge and stops if the saved records disagree with the current network.
 - Oikela can now check the saved compute package and workload pool steps together after an interruption during engineering setup; it stops if either step or the host has changed.
 - Oikela can check whether its reviewed compute-host package step actually finished after an interruption during engineering setup; it stops if the saved record or installed packages disagree.
