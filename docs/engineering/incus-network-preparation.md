@@ -21,9 +21,11 @@ verified before any home workload is attached. The preview does not create a
 network, reserve an address or prove access and isolation.
 
 `network-apply --plan-file FILE --approve DIGEST` is an effectful operation.
-It requires the reviewed `compute-platform` package stage on a fresh host or
-the earlier `compute-network` stage on an already prepared host so Incus has
-its DHCP helper; the CLI refuses a missing helper before journaling. A failed create leaves `applying` intent and requires
+On a fresh host, the reviewed `compute-platform` package stage supplies the
+DHCP helper; the earlier `compute-network` stage supplies it on an already
+prepared host. The network CLI checks helper presence before journaling, but
+does not itself verify either package journal. Later installation orchestration
+must bind these stages. A failed create leaves `applying` intent and requires
 read-only reconciliation before any retry; the native error includes Incus's
 diagnostic detail for private investigation.
 It requires the exact reviewed observation digest, rechecks the selected host,
