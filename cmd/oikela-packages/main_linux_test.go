@@ -31,6 +31,15 @@ func TestPackageApplyRejectsExplicitEmptyStateDirBeforeEffects(t *testing.T) {
 	}
 }
 
+func TestPackageStatusRejectsExplicitEmptyStateDir(t *testing.T) {
+	err := run(context.Background(), []string{
+		"status", "--plan-file", filepath.Join(t.TempDir(), "missing-plan"), "--state-dir=",
+	})
+	if err == nil || !strings.Contains(err.Error(), "cannot be empty") {
+		t.Fatalf("empty status directory was not rejected before plan read: %v", err)
+	}
+}
+
 func TestPackageApplyRejectsUnprivilegedCallerBeforeJournal(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("requires an unprivileged caller")

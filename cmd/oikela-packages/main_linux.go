@@ -23,7 +23,7 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: oikela-packages preview --role compute-platform|compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST")
+		return fmt.Errorf("usage: oikela-packages preview --role compute-platform|compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST | status --plan-file FILE")
 	}
 	agent := managedhome.LocalDebianPackageAgent{}
 	switch args[0] {
@@ -86,8 +86,41 @@ func run(ctx context.Context, args []string) error {
 		}
 		store := &managedhome.FileDebianPackageStore{Dir: packageStateDir(plan.Role, stateDirGiven, *stateDir)}
 		return managedhome.ApplyDebianPackagePlan(ctx, plan, *approval, agent, store)
+	case "status":
+		flags := flag.NewFlagSet("status", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "original private reviewed package plan")
+		stateDir := flags.String("state-dir", "", "existing private durable operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" {
+			return fmt.Errorf("package status requires the original reviewed plan")
+		}
+		stateDirGiven := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "state-dir" {
+				stateDirGiven = true
+			}
+		})
+		if stateDirGiven && *stateDir == "" {
+			return fmt.Errorf("an explicitly selected operation directory cannot be empty")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.DebianPackagePlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("package plan could not be read: %w", err)
+		}
+		status, err := managedhome.ObserveCompletedDebianPackageStage(ctx, plan, agent,
+			&managedhome.FileDebianPackageStore{Dir: packageStateDir(plan.Role, stateDirGiven, *stateDir)})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
 	default:
-		return fmt.Errorf("usage: oikela-packages preview --role compute-platform|compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST")
+		return fmt.Errorf("usage: oikela-packages preview --role compute-platform|compute|compute-storage|compute-network|storage | apply --plan-file FILE --approve DIGEST | status --plan-file FILE")
 	}
 }
 
