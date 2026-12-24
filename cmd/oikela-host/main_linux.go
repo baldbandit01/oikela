@@ -253,6 +253,36 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(plan)
 	}
+	if len(args) > 0 && args[0] == "network-isolation-status" {
+		flags := flag.NewFlagSet("network-isolation-status", flag.ContinueOnError)
+		planFile := flags.String("plan-file", "", "original private reviewed isolation plan")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "existing bridge creation operation directory")
+		isolationDir := flags.String("isolation-state-dir", "/var/lib/oikela/network-isolation", "existing routing isolation operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *planFile == "" || *creationDir == "" || *isolationDir == "" {
+			return fmt.Errorf("network isolation status needs the original plan and both nonempty operation directories")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("network isolation status requires scoped administrator access")
+		}
+		data, err := os.ReadFile(*planFile)
+		if err != nil {
+			return err
+		}
+		var plan managedhome.ManagedNetworkIsolationPlan
+		if err := json.Unmarshal(data, &plan); err != nil {
+			return fmt.Errorf("network isolation plan could not be read: %w", err)
+		}
+		status, err := managedhome.ObserveCompletedManagedNetworkIsolation(ctx, plan, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir},
+			&managedhome.FileDurableOperationStore{Dir: *isolationDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
+	}
 	if len(args) > 0 && args[0] == "network-rollback-review" {
 		flags := flag.NewFlagSet("network-rollback-review", flag.ContinueOnError)
 		planFile := flags.String("network-plan", "", "original private reviewed network plan")

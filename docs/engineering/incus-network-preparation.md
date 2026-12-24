@@ -62,6 +62,20 @@ another update. A failed update retains intent for reconciliation. The original
 bridge journal and approved plan stay intact. Both private plans and journals
 must survive interruption and replacement.
 
+`oikela-host network-isolation-status --plan-file FILE` reads the original
+private reviewed isolation plan and both existing operation records without
+creating them. It requires scoped administrator access, distinct private
+root-owned journals, completed creation and isolation records, the original
+bridge allocation, unchanged host and upstream inventory, zero instances and
+an owned bridge whose routing is explicitly disabled. It returns a private
+completion status without exposing the address in its result. Missing or
+changed evidence stops without updating Incus or rewriting either journal.
+The default directories are `/var/lib/oikela/managed-network` and
+`/var/lib/oikela/network-isolation`; `--network-state-dir` and
+`--isolation-state-dir` select existing private records for qualification.
+This read-only progress check is not authorization to attach a workload and
+does not prove effective household access or isolation.
+
 The routing setting and readback are necessary but do not alone prove
 effective isolation on a particular host. Repeat client DHCP, bridge access
 and upstream denial after applying, and separately qualify allowed household
