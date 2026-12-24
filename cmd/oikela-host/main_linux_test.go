@@ -60,3 +60,34 @@ func TestNetworkApplyRejectsUnprivilegedCallerBeforeJournal(t *testing.T) {
 		t.Fatal("unprivileged caller created an operation journal")
 	}
 }
+
+func TestComputePreparationStatusRejectsMissingEvidenceBeforeEffects(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"compute-preparation-status", "--package-plan", filepath.Join(t.TempDir(), "missing-plan"),
+		"--pool-plan", filepath.Join(t.TempDir(), "missing-pool"), "--package-state-dir=", "--pool-state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "nonempty operation directories") {
+		t.Fatalf("empty package operation directory was not rejected: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("status created a pool journal")
+	}
+}
+
+func TestComputePreparationStatusRejectsUnprivilegedCaller(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged caller")
+	}
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"compute-preparation-status", "--package-plan", filepath.Join(t.TempDir(), "missing-plan"),
+		"--pool-plan", filepath.Join(t.TempDir(), "missing-pool"), "--pool-state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "scoped administrator") {
+		t.Fatalf("unprivileged status was not stopped before plan read: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("unprivileged status created a pool journal")
+	}
+}

@@ -27,3 +27,26 @@ The bounded native observation passed on an authorized, already prepared
 disposable compute VM. The plan and raw host output remain private. This
 engineering observation is not a household setup screen or permission to
 provision a home.
+
+## Combined compute preparation checkpoint
+
+`oikela-host compute-preparation-status --package-plan FILE --pool-plan FILE`
+checks two original, private reviewed plans after process restart. It requires
+the combined `compute-platform` package role, a completed root-owned package
+journal, matching installed package versions, a completed root-owned Btrfs pool
+journal, the owned pool and an empty all-projects Incus instance inventory.
+Both stages must name the same machine. The command checks packages again
+after pool readback and returns verified physical CPU and memory totals. The
+default operation directories are
+`/var/lib/oikela/compute-platform-packages` and `/var/lib/oikela/compute-pool`;
+`--package-state-dir` and `--pool-state-dir` select existing private records
+for qualification. Run it with scoped administrator access. Missing or changed
+evidence stops without creating a journal, installing packages or creating a
+resource.
+
+This is an engineering continuation check, not approval for another effect.
+It has synthetic source verification only: the current prepared compute host
+was created with older separate package stages, so it cannot prove the new
+combined package record. Capacity reserve, available household allocation,
+private network, browser installation and a core-only home remain open.
+Keep raw machine identifiers and operation records private.

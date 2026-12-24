@@ -94,6 +94,46 @@ func run(ctx context.Context, args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(capacity)
 	}
+	if len(args) > 0 && args[0] == "compute-preparation-status" {
+		flags := flag.NewFlagSet("compute-preparation-status", flag.ContinueOnError)
+		packageFile := flags.String("package-plan", "", "original private combined compute package plan")
+		poolFile := flags.String("pool-plan", "", "original private compute pool plan")
+		packageDir := flags.String("package-state-dir", "/var/lib/oikela/compute-platform-packages", "completed package operation directory")
+		poolDir := flags.String("pool-state-dir", "/var/lib/oikela/compute-pool", "completed pool operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *packageFile == "" || *poolFile == "" || *packageDir == "" || *poolDir == "" {
+			return fmt.Errorf("compute preparation status needs both original plans and nonempty operation directories")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("compute preparation status requires scoped administrator access")
+		}
+		packageData, err := os.ReadFile(*packageFile)
+		if err != nil {
+			return err
+		}
+		poolData, err := os.ReadFile(*poolFile)
+		if err != nil {
+			return err
+		}
+		var packages managedhome.DebianPackagePlan
+		var pool managedhome.ComputePoolPlan
+		if err := json.Unmarshal(packageData, &packages); err != nil {
+			return fmt.Errorf("package plan could not be read: %w", err)
+		}
+		if err := json.Unmarshal(poolData, &pool); err != nil {
+			return fmt.Errorf("pool plan could not be read: %w", err)
+		}
+		status, err := managedhome.ObservePreparedComputeCheckpoint(ctx, packages, pool,
+			managedhome.LocalDebianPackageAgent{}, managedhome.LocalComputeCapacityAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *packageDir},
+			&managedhome.FileDurableOperationStore{Dir: *poolDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
+	}
 	if len(args) == 1 && args[0] == "compute-driver-refresh-review" {
 		before, err := managedhome.ObserveLocalComputePool(ctx)
 		if err != nil {
