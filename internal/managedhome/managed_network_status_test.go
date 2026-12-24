@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func completedIsolationFixture(t *testing.T) (ManagedNetworkIsolationPlan, *fakeIsolationAgent, *fakeMirrorStore, *fakeMirrorStore) {
@@ -118,5 +119,44 @@ func TestCompletedNetworkStatusNeedsExistingFileRecords(t *testing.T) {
 	after, err := os.ReadFile(path)
 	if err != nil || string(after) != string(before) {
 		t.Fatal("network status changed the private record")
+	}
+	creationPath := filepath.Join(creation.Dir, "operation.json")
+	creationBefore, err := os.ReadFile(creationPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedLock := filepath.Join(isolation.Dir, "operation.lock")
+	if err := os.Remove(sharedLock); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(creation.Dir, "operation.lock"), sharedLock); err != nil {
+		t.Fatal(err)
+	}
+	updates, creates := agent.updates, agent.creates
+	type result struct {
+		status ManagedNetworkCompletion
+		err    error
+	}
+	completed := make(chan result, 1)
+	go func() {
+		status, err := observeCompletedNetworkWithVerifiedOwner(context.Background(), plan, agent,
+			&FileDurableOperationStore{Dir: creation.Dir}, &FileDurableOperationStore{Dir: isolation.Dir})
+		completed <- result{status, err}
+	}()
+	select {
+	case outcome := <-completed:
+		if outcome.err == nil || outcome.status.Completed {
+			t.Fatalf("shared lock was accepted: %+v, %v", outcome.status, outcome.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("status waited on a hard-linked journal lock")
+	}
+	creationAfter, err := os.ReadFile(creationPath)
+	if err != nil || string(creationAfter) != string(creationBefore) {
+		t.Fatal("shared-lock refusal changed creation journal")
+	}
+	isolationAfter, err := os.ReadFile(path)
+	if err != nil || string(isolationAfter) != string(before) || agent.updates != updates || agent.creates != creates {
+		t.Fatal("shared-lock refusal changed isolation journal or Incus")
 	}
 }

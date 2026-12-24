@@ -4,7 +4,7 @@
 
 ### For households
 
-- Oikela can check whether its private network is still isolated after an interruption during engineering setup; it stops if the saved operations or current network disagree.
+- After an interruption during engineering setup, Oikela checks that routing is still disabled on the private bridge and stops if the saved records disagree with the current network.
 - Oikela can now check the saved compute package and workload pool steps together after an interruption during engineering setup; it stops if either step or the host has changed.
 - Oikela can check whether its reviewed compute-host package step actually finished after an interruption during engineering setup; it stops if the saved record or installed packages disagree.
 - Oikela can review Incus, workload storage tools and the private-network helper together as one compute-host package step during engineering setup; a complete home installation remains in progress.

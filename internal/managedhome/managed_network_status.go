@@ -35,12 +35,12 @@ func observeCompletedNetworkWithVerifiedOwner(ctx context.Context, plan ManagedN
 	if same, err := sameOperationDirectory(creation, isolation); err != nil || same {
 		return ManagedNetworkCompletion{}, fmt.Errorf("network creation and isolation need distinct existing journals")
 	}
-	unlockCreation, err := lockExistingNetworkRecord(creation)
+	unlockCreation, err := lockExistingNetworkRecord(creation, nil)
 	if err != nil {
 		return ManagedNetworkCompletion{}, err
 	}
 	defer unlockCreation()
-	unlockIsolation, err := lockExistingNetworkRecord(isolation)
+	unlockIsolation, err := lockExistingNetworkRecord(isolation, creation)
 	if err != nil {
 		return ManagedNetworkCompletion{}, err
 	}
@@ -57,12 +57,15 @@ func observeCompletedNetworkWithVerifiedOwner(ctx context.Context, plan ManagedN
 		NetworkName: plan.Network.NetworkName, Completed: true}, nil
 }
 
-func lockExistingNetworkRecord(store DurableOperationStore) (func(), error) {
+func lockExistingNetworkRecord(store, other DurableOperationStore) (func(), error) {
 	if file, ok := store.(*FileDurableOperationStore); ok {
 		for _, name := range []string{file.Dir, filepath.Join(file.Dir, "operation.lock"), filepath.Join(file.Dir, "operation.json")} {
 			if _, err := os.Lstat(name); err != nil {
 				return nil, fmt.Errorf("the existing private network operation record is required")
 			}
+		}
+		if first, ok := other.(*FileDurableOperationStore); ok {
+			return file.lockExistingDistinctFrom(first)
 		}
 		return file.LockExisting()
 	}
