@@ -55,6 +55,12 @@ func (store *FileDurableOperationStore) Lock() (func(), error) {
 // LockExisting shares the writer's advisory lock without creating a directory
 // or lock file. It is for reviews that must leave missing evidence untouched.
 func (store *FileDurableOperationStore) LockExisting() (func(), error) {
+	return store.lockExistingDistinctFrom(nil)
+}
+
+// lockExistingDistinctFrom compares already-open lock file identities before
+// waiting for the second lock, so hard-linked lock paths cannot self-deadlock.
+func (store *FileDurableOperationStore) lockExistingDistinctFrom(other *FileDurableOperationStore) (func(), error) {
 	info, err := os.Lstat(store.Dir)
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 		return nil, fmt.Errorf("existing private operation directory is required")
@@ -78,6 +84,19 @@ func (store *FileDurableOperationStore) LockExisting() (func(), error) {
 		store.lock.Close()
 		store.lock = nil
 		return nil, fmt.Errorf("operation lock has unexpected ownership")
+	}
+	if other != nil {
+		if other.lock == nil {
+			store.lock.Close()
+			store.lock = nil
+			return nil, fmt.Errorf("the first operation must already be locked")
+		}
+		firstInfo, err := other.lock.Stat()
+		if err != nil || os.SameFile(firstInfo, lockInfo) {
+			store.lock.Close()
+			store.lock = nil
+			return nil, fmt.Errorf("operation journals share a lock file")
+		}
 	}
 	if err := syscall.Flock(fd, syscall.LOCK_EX); err != nil {
 		store.lock.Close()
