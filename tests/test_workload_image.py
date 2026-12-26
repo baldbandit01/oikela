@@ -215,10 +215,16 @@ class ImageTest(unittest.TestCase):
         responses = {
             image.DEBIAN + "latest/SHA512SUMS": "a" * 128 + "  debian-13-genericcloud-amd64.qcow2\n",
             image.DEBIAN: '<a href="20261124-9/"><a href="20261124-09/">',
+            image.DEBIAN + "20261124-9/SHA512SUMS": (
+                "a" * 128 + "  debian-13-genericcloud-amd64-20261124-9.qcow2\n"),
+            image.DEBIAN + "20261124-09/SHA512SUMS": (
+                "a" * 128 + "  debian-13-genericcloud-amd64-20261124-09.qcow2\n"),
         }
-        with patch.object(image, "metadata", side_effect=responses.__getitem__):
+        with patch.object(image, "metadata", side_effect=responses.__getitem__) as read:
             with self.assertRaisesRegex(ValueError, "ambiguous Debian build revisions"):
                 image.resolve("qemu")
+        self.assertEqual([call.args[0] for call in read.call_args_list],
+                         [image.DEBIAN + "latest/SHA512SUMS", image.DEBIAN])
 
     def test_alias_fallback_limits_candidate_search(self):
         digest = "a" * 128
@@ -234,6 +240,12 @@ class ImageTest(unittest.TestCase):
         with patch.object(image, "metadata", side_effect=responses.__getitem__):
             with self.assertRaisesRegex(ValueError, "expected exactly one dated Debian cloud image"):
                 image.resolve("qemu")
+            tenth = "20261124-2"
+            responses[image.DEBIAN + tenth + "/SHA512SUMS"] = (
+                digest + f"  debian-13-genericcloud-amd64-{tenth}.qcow2\n")
+            self.assertEqual(image.resolve("qemu"), {
+                "image_url": image.DEBIAN + tenth + f"/debian-13-genericcloud-amd64-{tenth}.qcow2",
+                "image_checksum": digest})
 
     def test_interrupted_stream_then_offline_resume(self):
         data = b"complete image"
