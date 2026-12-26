@@ -54,7 +54,7 @@ Keep raw machine identifiers and operation records private.
 ## Empty platform continuation checkpoint
 
 `oikela-host empty-platform-status --package-plan FILE --pool-plan FILE
---network-plan FILE` reads the three original private reviewed plans and the
+--isolation-plan FILE` reads the three original private reviewed plans and the
 four existing operation records for combined compute packages, the Btrfs
 workload pool, bridge creation and routing isolation. It requires all stages
 to be complete and to name the same dedicated compute machine. Fresh local
