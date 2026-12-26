@@ -3,6 +3,7 @@ package proxmox
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha512"
 	"encoding/hex"
@@ -160,12 +161,30 @@ func ResolveDebianVM(ctx context.Context) (string, string, error) {
 	}
 	slices.Sort(builds)
 	builds = slices.Compact(builds)
-	slices.Reverse(builds)
+	revisions := make(map[string]uint64, len(builds))
+	for _, build := range builds {
+		revision, err := strconv.ParseUint(build[9:], 10, 64)
+		if err != nil {
+			return "", "", fmt.Errorf("invalid Debian build revision")
+		}
+		revisions[build] = revision
+	}
+	slices.SortFunc(builds, func(a, b string) int {
+		if a[:8] != b[:8] {
+			return strings.Compare(b[:8], a[:8])
+		}
+		return cmp.Compare(revisions[b], revisions[a])
+	})
+	for i := 1; i < len(builds); i++ {
+		if builds[i][:8] == builds[i-1][:8] && revisions[builds[i]] == revisions[builds[i-1]] {
+			return "", "", fmt.Errorf("ambiguous Debian build revisions")
+		}
+	}
 	for _, build := range builds[:min(len(builds), 10)] {
 		name := "debian-13-genericcloud-amd64-" + build + ".qcow2"
 		dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
 		if err != nil {
-			continue
+			return "", "", fmt.Errorf("dated publisher manifest could not be read: %w", err)
 		}
 		candidate, err := fallbackManifestHash(dated, name)
 		if err != nil {

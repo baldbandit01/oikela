@@ -92,6 +92,47 @@ func TestImageReviewAliasFallbackTwoBuilds(t *testing.T) {
 	}
 }
 
+func TestImageReviewAliasFallbackStopsOnUnreadableNewerManifest(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	newBuild := "20261124-2672"
+	// The older build matches the alias. Its presence must not turn a failed
+	// read of the newer dated list into an approved image selection.
+	files := map[string]string{
+		"":                         `href="` + imageBuild + `/" href="` + newBuild + `/"`,
+		"latest/SHA512SUMS":        hash + "  debian-13-genericcloud-amd64.qcow2\n",
+		imageBuild + "/SHA512SUMS": hash + "  " + imageName + "\n",
+	}
+	fixturePublisher(t, files)
+	if address, digest, err := ResolveDebianVM(t.Context()); err == nil || address != "" || digest != "" {
+		t.Fatalf("unreadable newer dated manifest selected older bytes: %q %q %v", address, digest, err)
+	}
+	newName := "debian-13-genericcloud-amd64-" + newBuild + ".qcow2"
+	files[newBuild+"/SHA512SUMS"] = strings.Repeat("b", 128) + "  " + newName + "\n"
+	if address, digest, err := ResolveDebianVM(t.Context()); err != nil || address != debianCloud+imagePath || digest != hash {
+		t.Fatalf("retry with a readable clean nonmatch did not select reviewed older bytes: %q %q %v", address, digest, err)
+	}
+}
+
+func TestImageReviewAliasFallbackOrdersSameDayRevisionsNumerically(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	newBuild, oldBuild := "20261124-10", "20261124-9"
+	oldName := "debian-13-genericcloud-amd64-" + oldBuild + ".qcow2"
+	newName := "debian-13-genericcloud-amd64-" + newBuild + ".qcow2"
+	files := map[string]string{
+		"":                       `href="` + oldBuild + `/" href="` + newBuild + `/"`,
+		"latest/SHA512SUMS":      hash + "  debian-13-genericcloud-amd64.qcow2\n",
+		oldBuild + "/SHA512SUMS": hash + "  " + oldName + "\n",
+	}
+	fixturePublisher(t, files)
+	if address, digest, err := ResolveDebianVM(t.Context()); err == nil || address != "" || digest != "" {
+		t.Fatalf("unreadable same-day newer revision selected older bytes: %q %q %v", address, digest, err)
+	}
+	files[newBuild+"/SHA512SUMS"] = strings.Repeat("b", 128) + "  " + newName + "\n"
+	if address, digest, err := ResolveDebianVM(t.Context()); err != nil || address != debianCloud+oldBuild+"/"+oldName || digest != hash {
+		t.Fatalf("same-day retry did not select matching older revision after clean nonmatch: %q %q %v", address, digest, err)
+	}
+}
+
 func TestImageReviewRetry(t *testing.T) {
 	dir := t.TempDir()
 	data := "fixture content"

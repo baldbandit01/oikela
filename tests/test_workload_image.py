@@ -154,6 +154,44 @@ class ImageTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         image.resolve("qemu")
 
+    def test_alias_fallback_stops_on_unreadable_newer_manifest(self):
+        older, newer = "20261123-2671", "20261124-2672"
+        digest = "a" * 128
+        responses = {
+            image.DEBIAN + "latest/SHA512SUMS": digest + "  debian-13-genericcloud-amd64.qcow2\n",
+            image.DEBIAN: f'<a href="{older}/"><a href="{newer}/">',
+            image.DEBIAN + older + "/SHA512SUMS": digest + f"  debian-13-genericcloud-amd64-{older}.qcow2\n",
+        }
+        with patch.object(image, "metadata", side_effect=responses.__getitem__) as read:
+            with self.assertRaises(KeyError):
+                image.resolve("qemu")
+        self.assertNotIn(image.DEBIAN + older + "/SHA512SUMS", [call.args[0] for call in read.call_args_list])
+        responses[image.DEBIAN + newer + "/SHA512SUMS"] = (
+            "b" * 128 + f"  debian-13-genericcloud-amd64-{newer}.qcow2\n")
+        with patch.object(image, "metadata", side_effect=responses.__getitem__):
+            self.assertEqual(image.resolve("qemu"), {
+                "image_url": image.DEBIAN + older + f"/debian-13-genericcloud-amd64-{older}.qcow2",
+                "image_checksum": digest})
+
+    def test_alias_fallback_orders_same_day_revisions_numerically(self):
+        older, newer = "20261124-9", "20261124-10"
+        digest = "a" * 128
+        responses = {
+            image.DEBIAN + "latest/SHA512SUMS": digest + "  debian-13-genericcloud-amd64.qcow2\n",
+            image.DEBIAN: f'<a href="{older}/"><a href="{newer}/">',
+            image.DEBIAN + older + "/SHA512SUMS": digest + f"  debian-13-genericcloud-amd64-{older}.qcow2\n",
+        }
+        with patch.object(image, "metadata", side_effect=responses.__getitem__) as read:
+            with self.assertRaises(KeyError):
+                image.resolve("qemu")
+        self.assertNotIn(image.DEBIAN + older + "/SHA512SUMS", [call.args[0] for call in read.call_args_list])
+        responses[image.DEBIAN + newer + "/SHA512SUMS"] = (
+            "b" * 128 + f"  debian-13-genericcloud-amd64-{newer}.qcow2\n")
+        with patch.object(image, "metadata", side_effect=responses.__getitem__):
+            self.assertEqual(image.resolve("qemu"), {
+                "image_url": image.DEBIAN + older + f"/debian-13-genericcloud-amd64-{older}.qcow2",
+                "image_checksum": digest})
+
     def test_interrupted_stream_then_offline_resume(self):
         data = b"complete image"
         digest = hashlib.sha512(data).hexdigest()
