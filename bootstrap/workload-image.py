@@ -127,13 +127,15 @@ def resolve(kind):
                 raise ValueError("missing unique latest Debian image checksum")
             builds = sorted(set(re.findall(r'href="([0-9]{8}-[0-9]+)/"', metadata(DEBIAN))),
                             key=lambda value: tuple(map(int, value.split("-"))), reverse=True)
+            if len({tuple(map(int, build.split("-"))) for build in builds}) != len(builds):
+                raise ValueError("ambiguous Debian build revisions")
             for build in builds[:10]:
                 filename = f"debian-13-genericcloud-amd64-{build}.qcow2"
                 dated = [(digest, name) for digest, name in manifest(metadata(DEBIAN + build + "/SHA512SUMS"))
                          if name == filename]
-                if len(dated) > 1:
-                    raise ValueError("ambiguous dated Debian candidates")
-                if dated and dated[0][0] == alias[0]:
+                if len(dated) != 1:
+                    raise ValueError("missing or ambiguous dated Debian candidate")
+                if dated[0][0] == alias[0]:
                     break
                 dated = []
         if len(dated) != 1:

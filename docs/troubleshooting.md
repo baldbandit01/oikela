@@ -27,12 +27,13 @@ directory if enrollment already started.
 Stop at a checksum mismatch and obtain the expected digest and archive
 through independent, trusted channels.
 
-## Debian image selection cannot read a checksum list
+## Debian image selection cannot verify a checksum list
 
-If setup cannot read a dated Debian image checksum list, preserve any
-previously reviewed plan and staged file. Retry initial selection when the
-publisher is reachable. A failed read does not justify silently selecting an
-older image. For an offline retry, only a complete staged workload image can
+If setup cannot read a dated Debian image checksum list, or the list is empty
+or does not name the expected image, preserve any previously reviewed plan and
+staged file. Retry initial selection when the publisher's list is complete.
+These failures do not justify silently selecting an older image. For an
+offline retry, only a complete staged workload image can
 be verified against its [original approved plan](controller-enrollment-lab.md#go-led-workload-installer-local-development).
 A fresh download still needs online confirmation; resolving latest again starts
 a new review.
