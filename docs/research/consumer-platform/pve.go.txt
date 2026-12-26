@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package proxmox
+
+import (
+	"context"
+	"testing"
+)
+
+func TestHouseholdSDN(t *testing.T) {
+	for _, occupied := range []string{"", "zones", "vnets"} {
+		run := func(ctx context.Context, cmd string, args ...string) ([]byte, error) {
+			if cmd != "pvesh" || args[0] != "get" {
+				t.Fatal("unexpected mutation")
+			}
+			if args[1] == sdnRoot+"/"+occupied {
+				return []byte("[{}]"), nil
+			}
+			return []byte("[]"), nil
+		}
+		if (requireEmptySDN(context.Background(), run) == nil) != (occupied == "") {
+			t.Fatal(occupied)
+		}
+	}
+}
