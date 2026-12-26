@@ -165,7 +165,7 @@ func ResolveDebianVM(ctx context.Context) (string, string, error) {
 		name := "debian-13-genericcloud-amd64-" + build + ".qcow2"
 		dated, err := metadata(ctx, debianCloud+build+"/SHA512SUMS")
 		if err != nil {
-			continue
+			return "", "", fmt.Errorf("dated publisher manifest could not be read: %w", err)
 		}
 		candidate, err := fallbackManifestHash(dated, name)
 		if err != nil {

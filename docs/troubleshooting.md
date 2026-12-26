@@ -27,6 +27,17 @@ directory if enrollment already started.
 Stop at a checksum mismatch and obtain the expected digest and archive
 through independent, trusted channels.
 
+## Debian image selection cannot read a checksum list
+
+If setup cannot read a dated Debian image checksum list, leave the current
+reviewed image choice and any staged file in place. Retry when the publisher
+is reachable. A failed read does not justify silently selecting an older
+image. For an offline retry, use only the exact previously reviewed image and
+checksum from the [staged-artifact path](install-controller.md#verify-and-stage-the-release).
+Publisher authentication and managed image promotion are still tracked in
+[#50](https://github.com/baldbandit01/oikela/issues/50) and
+[#65](https://github.com/baldbandit01/oikela/issues/65).
+
 ## Claim or setup was interrupted
 
 Use the original workstation or host enrollment context and trusted

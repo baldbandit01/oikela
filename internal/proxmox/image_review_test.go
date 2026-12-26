@@ -92,6 +92,27 @@ func TestImageReviewAliasFallbackTwoBuilds(t *testing.T) {
 	}
 }
 
+func TestImageReviewAliasFallbackStopsOnUnreadableNewerManifest(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	newBuild := "20261124-2672"
+	// The older build matches the alias. Its presence must not turn a failed
+	// read of the newer dated list into an approved image selection.
+	files := map[string]string{
+		"":                         `href="` + imageBuild + `/" href="` + newBuild + `/"`,
+		"latest/SHA512SUMS":        hash + "  debian-13-genericcloud-amd64.qcow2\n",
+		imageBuild + "/SHA512SUMS": hash + "  " + imageName + "\n",
+	}
+	fixturePublisher(t, files)
+	if address, digest, err := ResolveDebianVM(t.Context()); err == nil || address != "" || digest != "" {
+		t.Fatalf("unreadable newer dated manifest selected older bytes: %q %q %v", address, digest, err)
+	}
+	newName := "debian-13-genericcloud-amd64-" + newBuild + ".qcow2"
+	files[newBuild+"/SHA512SUMS"] = strings.Repeat("b", 128) + "  " + newName + "\n"
+	if address, digest, err := ResolveDebianVM(t.Context()); err != nil || address != debianCloud+imagePath || digest != hash {
+		t.Fatalf("retry with a readable clean nonmatch did not select reviewed older bytes: %q %q %v", address, digest, err)
+	}
+}
+
 func TestImageReviewRetry(t *testing.T) {
 	dir := t.TempDir()
 	data := "fixture content"
