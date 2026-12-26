@@ -6,10 +6,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 
 	"oikela/internal/managedhome"
@@ -129,6 +131,48 @@ func run(ctx context.Context, args []string) error {
 			managedhome.LocalDebianPackageAgent{}, managedhome.LocalComputeCapacityAgent{},
 			&managedhome.FileDurableOperationStore{Dir: *packageDir},
 			&managedhome.FileDurableOperationStore{Dir: *poolDir})
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
+	}
+	if len(args) > 0 && args[0] == "empty-platform-status" {
+		flags := flag.NewFlagSet("empty-platform-status", flag.ContinueOnError)
+		packageFile := flags.String("package-plan", "", "original private combined compute package plan")
+		poolFile := flags.String("pool-plan", "", "original private compute pool plan")
+		isolationFile := flags.String("isolation-plan", "", "original private network isolation plan")
+		packageDir := flags.String("package-state-dir", "/var/lib/oikela/compute-platform-packages", "completed package operation directory")
+		poolDir := flags.String("pool-state-dir", "/var/lib/oikela/compute-pool", "completed pool operation directory")
+		creationDir := flags.String("network-state-dir", "/var/lib/oikela/managed-network", "completed bridge creation operation directory")
+		isolationDir := flags.String("isolation-state-dir", "/var/lib/oikela/network-isolation", "completed routing isolation operation directory")
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 || *packageFile == "" || *poolFile == "" || *isolationFile == "" ||
+			*packageDir == "" || *poolDir == "" || *creationDir == "" || *isolationDir == "" {
+			return fmt.Errorf("empty platform status needs three original plans and four nonempty operation directories")
+		}
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("empty platform status requires scoped administrator access")
+		}
+		var packages managedhome.DebianPackagePlan
+		var pool managedhome.ComputePoolPlan
+		var network managedhome.ManagedNetworkIsolationPlan
+		if err := readStrictPlan(*packageFile, &packages); err != nil {
+			return fmt.Errorf("package plan could not be read: %w", err)
+		}
+		if err := readStrictPlan(*poolFile, &pool); err != nil {
+			return fmt.Errorf("pool plan could not be read: %w", err)
+		}
+		if err := readStrictPlan(*isolationFile, &network); err != nil {
+			return fmt.Errorf("isolation plan could not be read: %w", err)
+		}
+		status, err := managedhome.ObserveEmptyPlatformCheckpoint(ctx, packages, pool, network,
+			managedhome.LocalDebianPackageAgent{}, managedhome.LocalComputeCapacityAgent{}, managedhome.LocalManagedNetworkAgent{},
+			&managedhome.FileDurableOperationStore{Dir: *packageDir},
+			&managedhome.FileDurableOperationStore{Dir: *poolDir},
+			&managedhome.FileDurableOperationStore{Dir: *creationDir},
+			&managedhome.FileDurableOperationStore{Dir: *isolationDir})
 		if err != nil {
 			return err
 		}
@@ -516,4 +560,20 @@ func run(ctx context.Context, args []string) error {
 		return encoder.Encode(plan)
 	}
 	return fmt.Errorf("usage: oikela-host observe | storage-observe | review ... | mirror-review ... | mirror-apply --plan-file FILE --approve DIGEST")
+}
+
+func readStrictPlan(path string, target any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("plan has extra data")
+	}
+	return nil
 }

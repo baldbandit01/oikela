@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"oikela/internal/managedhome"
 )
 
 func TestMirrorApplyRejectsExplicitEmptyObservationBeforeEffects(t *testing.T) {
@@ -89,6 +91,67 @@ func TestComputePreparationStatusRejectsUnprivilegedCaller(t *testing.T) {
 	}
 	if _, err := os.Stat(state); !os.IsNotExist(err) {
 		t.Fatal("unprivileged status created a pool journal")
+	}
+}
+
+func TestEmptyPlatformStatusRejectsMissingEvidenceBeforeEffects(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"empty-platform-status", "--package-plan", filepath.Join(t.TempDir(), "missing-package"),
+		"--pool-plan", filepath.Join(t.TempDir(), "missing-pool"),
+		"--isolation-plan", filepath.Join(t.TempDir(), "missing-isolation"),
+		"--isolation-state-dir=", "--network-state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "four nonempty operation directories") {
+		t.Fatalf("empty directory was not rejected before plan read: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("status created a network journal")
+	}
+}
+
+func TestEmptyPlatformStatusRejectsUnprivilegedCaller(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged caller")
+	}
+	state := filepath.Join(t.TempDir(), "operation")
+	err := run(context.Background(), []string{
+		"empty-platform-status", "--package-plan", filepath.Join(t.TempDir(), "missing-package"),
+		"--pool-plan", filepath.Join(t.TempDir(), "missing-pool"),
+		"--isolation-plan", filepath.Join(t.TempDir(), "missing-isolation"),
+		"--network-state-dir", state,
+	})
+	if err == nil || !strings.Contains(err.Error(), "scoped administrator") {
+		t.Fatalf("unprivileged status reached private evidence: %v", err)
+	}
+	if _, err := os.Stat(state); !os.IsNotExist(err) {
+		t.Fatal("unprivileged status created a network journal")
+	}
+}
+
+func TestReadStrictPlanRejectsWrongPlanTypeAndTrailingData(t *testing.T) {
+	dir := t.TempDir()
+	wrong := filepath.Join(dir, "network-plan.json")
+	if err := os.WriteFile(wrong, []byte(`{"HostName":"compute","MachineID":"m1","NetworkName":"oikela0"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var isolation managedhome.ManagedNetworkIsolationPlan
+	if err := readStrictPlan(wrong, &isolation); err == nil {
+		t.Fatal("strict plan decode accepted a ManagedNetworkPlan instead of ManagedNetworkIsolationPlan")
+	}
+	trailing := filepath.Join(dir, "trailing.json")
+	if err := os.WriteFile(trailing, []byte(`{"Allocation":"10.0.0.1/24","Digest":"abc"}{"extra":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := readStrictPlan(trailing, &isolation); err == nil {
+		t.Fatal("strict plan decode accepted trailing JSON data")
+	}
+	valid := filepath.Join(dir, "valid.json")
+	if err := os.WriteFile(valid, []byte(`{"Allocation":"10.0.0.1/24","Digest":"abc"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := readStrictPlan(valid, &isolation); err != nil || isolation.Allocation != "10.0.0.1/24" || isolation.Digest != "abc" {
+		t.Fatalf("valid isolation plan was rejected: %+v, %v", isolation, err)
 	}
 }
 
