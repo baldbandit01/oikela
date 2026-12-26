@@ -29,11 +29,13 @@ through independent, trusted channels.
 
 ## Debian image selection cannot read a checksum list
 
-If setup cannot read a dated Debian image checksum list, leave the current
-reviewed image choice and any staged file in place. Retry when the publisher
-is reachable. A failed read does not justify silently selecting an older
-image. For an offline retry, use only the exact previously reviewed image and
-checksum from the [staged-artifact path](install-controller.md#verify-and-stage-the-release).
+If setup cannot read a dated Debian image checksum list, preserve any
+previously reviewed plan and staged file. Retry initial selection when the
+publisher is reachable. A failed read does not justify silently selecting an
+older image. For an offline retry, only a complete staged workload image can
+be verified against its [original approved plan](controller-enrollment-lab.md#go-led-workload-installer-local-development).
+A fresh download still needs online confirmation; resolving latest again starts
+a new review.
 Publisher authentication and managed image promotion are still tracked in
 [#50](https://github.com/baldbandit01/oikela/issues/50) and
 [#65](https://github.com/baldbandit01/oikela/issues/65).
