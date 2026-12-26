@@ -133,6 +133,60 @@ func TestImageReviewAliasFallbackOrdersSameDayRevisionsNumerically(t *testing.T)
 	}
 }
 
+func TestImageReviewAliasFallbackRefusesReadableMissingCandidate(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	newBuild := "20261124-2672"
+	newName := "debian-13-genericcloud-amd64-" + newBuild + ".qcow2"
+	for _, newest := range []string{"", strings.Repeat("b", 128) + "  unrelated-image.qcow2\n"} {
+		t.Run(fmt.Sprintf("newest-bytes-%d", len(newest)), func(t *testing.T) {
+			files := map[string]string{
+				"":                         `href="` + imageBuild + `/" href="` + newBuild + `/"`,
+				"latest/SHA512SUMS":        hash + "  debian-13-genericcloud-amd64.qcow2\n",
+				newBuild + "/SHA512SUMS":   newest,
+				imageBuild + "/SHA512SUMS": hash + "  " + imageName + "\n",
+			}
+			fixturePublisher(t, files)
+			if address, digest, err := ResolveDebianVM(t.Context()); err == nil || address != "" || digest != "" {
+				t.Fatalf("missing newer candidate selected older bytes: %q %q %v", address, digest, err)
+			}
+			files[newBuild+"/SHA512SUMS"] = strings.Repeat("b", 128) + "  " + newName + "\n"
+			if address, digest, err := ResolveDebianVM(t.Context()); err != nil || address != debianCloud+imagePath || digest != hash {
+				t.Fatalf("valid nonmatch did not permit exact older candidate: %q %q %v", address, digest, err)
+			}
+		})
+	}
+}
+
+func TestImageReviewAliasFallbackRefusesEquivalentRevisionSpelling(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	fixturePublisher(t, map[string]string{
+		"":                  `href="20261124-9/" href="20261124-09/"`,
+		"latest/SHA512SUMS": hash + "  debian-13-genericcloud-amd64.qcow2\n",
+	})
+	if address, digest, err := ResolveDebianVM(t.Context()); err == nil || address != "" || digest != "" {
+		t.Fatalf("equivalent build names selected a candidate: %q %q %v", address, digest, err)
+	}
+}
+
+func TestImageReviewAliasFallbackLimitsCandidateSearch(t *testing.T) {
+	hash := strings.Repeat("a", 128)
+	files := map[string]string{"latest/SHA512SUMS": hash + "  debian-13-genericcloud-amd64.qcow2\n"}
+	for revision := 1; revision <= 11; revision++ {
+		build := fmt.Sprintf("20261124-%d", revision)
+		files[""] += `href="` + build + `/" `
+		name := "debian-13-genericcloud-amd64-" + build + ".qcow2"
+		candidateHash := strings.Repeat("b", 128)
+		if revision == 1 {
+			candidateHash = hash
+		}
+		files[build+"/SHA512SUMS"] = candidateHash + "  " + name + "\n"
+	}
+	fixturePublisher(t, files)
+	if address, digest, err := ResolveDebianVM(t.Context()); err == nil || address != "" || digest != "" {
+		t.Fatalf("candidate outside the ten-build limit was selected: %q %q %v", address, digest, err)
+	}
+}
+
 func TestImageReviewRetry(t *testing.T) {
 	dir := t.TempDir()
 	data := "fixture content"

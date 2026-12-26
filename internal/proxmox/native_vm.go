@@ -101,6 +101,9 @@ func fallbackManifestHash(manifest []byte, filename string) (string, error) {
 		}
 		hash = fields[0]
 	}
+	if hash == "" {
+		return "", fmt.Errorf("dated Debian manifest has no matching candidate")
+	}
 	return hash, nil
 }
 

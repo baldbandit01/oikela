@@ -192,6 +192,49 @@ class ImageTest(unittest.TestCase):
                 "image_url": image.DEBIAN + older + f"/debian-13-genericcloud-amd64-{older}.qcow2",
                 "image_checksum": digest})
 
+    def test_alias_fallback_refuses_readable_missing_candidate(self):
+        older, newer = "20261123-2671", "20261124-2672"
+        digest = "a" * 128
+        for newest in ("", "b" * 128 + "  unrelated-image.qcow2\n"):
+            responses = {
+                image.DEBIAN + "latest/SHA512SUMS": digest + "  debian-13-genericcloud-amd64.qcow2\n",
+                image.DEBIAN: f'<a href="{older}/"><a href="{newer}/">',
+                image.DEBIAN + newer + "/SHA512SUMS": newest,
+                image.DEBIAN + older + "/SHA512SUMS": digest + f"  debian-13-genericcloud-amd64-{older}.qcow2\n",
+            }
+            with self.subTest(newest=newest), patch.object(image, "metadata", side_effect=responses.__getitem__):
+                with self.assertRaises(ValueError):
+                    image.resolve("qemu")
+                responses[image.DEBIAN + newer + "/SHA512SUMS"] = (
+                    "b" * 128 + f"  debian-13-genericcloud-amd64-{newer}.qcow2\n")
+                self.assertEqual(image.resolve("qemu"), {
+                    "image_url": image.DEBIAN + older + f"/debian-13-genericcloud-amd64-{older}.qcow2",
+                    "image_checksum": digest})
+
+    def test_alias_fallback_refuses_equivalent_revision_spelling(self):
+        responses = {
+            image.DEBIAN + "latest/SHA512SUMS": "a" * 128 + "  debian-13-genericcloud-amd64.qcow2\n",
+            image.DEBIAN: '<a href="20261124-9/"><a href="20261124-09/">',
+        }
+        with patch.object(image, "metadata", side_effect=responses.__getitem__):
+            with self.assertRaisesRegex(ValueError, "ambiguous Debian build revisions"):
+                image.resolve("qemu")
+
+    def test_alias_fallback_limits_candidate_search(self):
+        digest = "a" * 128
+        responses = {
+            image.DEBIAN + "latest/SHA512SUMS": digest + "  debian-13-genericcloud-amd64.qcow2\n",
+            image.DEBIAN: "".join(f'<a href="20261124-{revision}/">' for revision in range(1, 12)),
+        }
+        for revision in range(1, 12):
+            build = f"20261124-{revision}"
+            candidate = digest if revision == 1 else "b" * 128
+            responses[image.DEBIAN + build + "/SHA512SUMS"] = (
+                candidate + f"  debian-13-genericcloud-amd64-{build}.qcow2\n")
+        with patch.object(image, "metadata", side_effect=responses.__getitem__):
+            with self.assertRaisesRegex(ValueError, "expected exactly one dated Debian cloud image"):
+                image.resolve("qemu")
+
     def test_interrupted_stream_then_offline_resume(self):
         data = b"complete image"
         digest = hashlib.sha512(data).hexdigest()
