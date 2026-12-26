@@ -1,6 +1,6 @@
 # Product strategy and capability portfolio
 
-Start with [managed family hosting](decisions/adr-managed-family-hosting.md) on one dedicated Debian 13 Incus compute host and a separate OpenZFS storage host. Establish one protected home, then prove independent family homes can share hardware. Oikela manages provisioning, internal networking and storage through the browser after bootstrap. Package the same lifecycle as an appliance later. Photos is optional. Household-scale Photo Import waits for #70 and M4.
+Start with [managed family hosting](decisions/adr-managed-family-hosting.md) on two dedicated hosts running fresh Debian 13. Oikela prepares the compute host with Incus and the storage host with OpenZFS. Establish one protected home, then prove independent family homes can share hardware. Oikela manages provisioning, internal networking and storage through the browser after bootstrap. Package the same lifecycle as an appliance later. Photos is optional. Household-scale Photo Import waits for #70 and M4.
 See the [constitution](product-constitution.md) and [architecture](architecture.md).
 
 ## Who sets the default

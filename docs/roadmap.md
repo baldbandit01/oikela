@@ -20,13 +20,13 @@ qualification evidence.
 
 ## Managed family delivery
 
-The December 21 [decision](decisions/adr-managed-family-hosting.md) governs sequencing. [#191](https://github.com/baldbandit01/oikela/issues/191) tracks [acceptance](requirements.md#managed-family-hosting). These gates carry no release date.
+The [December 21 decision](decisions/adr-managed-family-hosting.md), amended December 23, governs sequencing. [#191](https://github.com/baldbandit01/oikela/issues/191) tracks [acceptance](requirements.md#managed-family-hosting). These gates carry no release date.
 
 1. **Rehearse creation (#192).** Follow [Alex's return assignment](https://github.com/baldbandit01/oikela/issues/192). Prove safe retry with synthetic resources and re-estimate remaining work. Simulation cannot qualify a provider.
-2. **Operate one home (#193 and #194 together).** Bootstrap once. Create a core home, establish managed networking and grow storage through a browser on separate hosts. Verify effective limits and restart without manual repair.
+2. **Operate one home (#193 and #194 together).** Start from fresh Debian 13 on both dedicated machines. Prove Oikela can prepare Incus and OpenZFS, resume interrupted preparation and bootstrap once. Create a core home, establish managed networking and grow storage through a browser on separate hosts. Verify effective limits and restart without manual repair.
 3. **Protect and recover (#195).** Complete branded activation #175, add optional Photos, exercise independent protection and restore under a successor. Keep #70 open until the continuous ownership journey passes.
 4. **Prove trusted family hosting (#196).** Create a second independent home, demonstrate isolation, delegation and departure, and measure resource cost. A single-home demo cannot establish v1 family readiness.
-5. **Package later.** Reproduce the deployment with another operator. Automate initial preparation as an appliance. Expand compatibility only against demonstrated needs.
+5. **Package later.** Reproduce the deployment with another operator. Defer appliance packaging, OS installation and adoption of existing systems. Expand compatibility only against demonstrated needs.
 
 ## Capability readiness
 
@@ -45,7 +45,7 @@ the exact environment, scope, failure and recovery evidence for each gate.
 | Gate | Outcome and dependencies | Exit evidence |
 |---|---|---|
 | M0 Foundation | Offline inventory, reference profile, Go controller and recovery artifacts | Deterministic plans, conflict/retry fixtures and reviewed artifact integrity; historical evidence exists. |
-| M1 Managed bootstrap | Prepared dedicated pair, authorized resources and verified release | F-HOME-BOOT and F-HOME-NET. Prove fresh claim, denial of replay, recovery and handoff without workstation dependence. |
+| M1 Managed bootstrap | Fresh Debian 13 pair, authorized resources and verified release | F-HOME-PREP, F-HOME-BOOT and F-HOME-NET. Prove fresh claim, denial of replay, recovery and handoff without workstation dependence. |
 | M2 Fresh workloads | M1, authenticated upstream images and managed storage | Qualify one Incus workload path with provenance, verified first boot, bounded authority, retry, cleanup and revocation. Prove F-HOME-SPACE. |
 | M3a Resident controller foundation | M2 evidence; evaluate existing Go controller before adding components. Start with a simple modular controller. | Minimum durable inventory and operation lifecycle, administrator OIDC linking after local authentication, independent local recovery, denied household identity and attributed sign-in audit. Qualify distinct administrator accounts, credential rotation and revocation, shared guest management identity, secret handling, and restart reconciliation before handing those capabilities to dependent applications. Evaluate embedded persistence and independent configuration recovery. Database, Git-backed desired state and permanent guest agent remain open. |
 | M3b Integrated operator experience | Overlaps M3a as controller evidence and actions become available. Extend the experimental operator preview. | Walk through setup as an operator with no provider CLI experience. Show discovered choices, plain-language guidance for unavailable prerequisites, actual progress, failure, retry and recovery. Use a lightweight disposable reference workload for the full lifecycle. Surface technical details where useful and keep the primary journey focused on household ownership and management. |

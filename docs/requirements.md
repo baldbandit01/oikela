@@ -8,10 +8,11 @@ Qualification is in [status](status.md); architecture and alternatives in the
 
 ## Managed family hosting
 
-Approved December 21, 2026 under [managed family hosting](decisions/adr-managed-family-hosting.md). These are acceptance criteria for the new profile. Evidence is pending. Preserve earlier alpha results within their tested conditions.
+Approved December 21 and amended December 23, 2026 under [managed family hosting](decisions/adr-managed-family-hosting.md). These are acceptance criteria for the new profile. Evidence is pending. Preserve earlier alpha results within their tested conditions.
 
 | ID | Required outcome | Evidence and issue |
 |---|---|---|
+| F-HOME-PREP | Start with two dedicated fresh Debian 13 hosts. Show roles, intended changes and selected resources for approval. Oikela installs, configures, verifies and maintains Incus on compute and OpenZFS on storage. | #191 #193 #194. Repeat from a clean baseline without manual package or pool setup. Interrupt preparation, restart and retry without duplicating effects. Reorder disks, put the OS on a non-first device and present existing data or an unfamiliar installation. Protect system disks and refuse ambiguous or unauthorized changes. Verify service health after restart and report maintenance failures. |
 | F-HOME-BOOT | After a single authorized bootstrap, create a core-only home and its controller from a browser. No guest, project, address or mount preparation per home. | #192 #193 #24 #59 #88. Lose the initiating device after allocation. Retry exactly once in effect. A changed target requires fresh checks. No stale success, duplicate resources or lost rollback. |
 | F-HOME-NET | Establish private connectivity for the intended home within delegated resources. | #193 #28 #29. Verify permitted and denied paths, restart and rollback. Show unrelated management and upstream access remain intact. |
 | F-HOME-SPACE | Show used, assigned, available and reserved capacity. Explain consequences and enforce changes on separate storage. | #194 #61 #93–95. Assign 500 GB and add 250 GB as examples. Verify actual access and backend limits. Race requests, fill a library and disconnect storage. Protect reserves, stop unsafe writes and recover without manual mounts. |
