@@ -29,6 +29,12 @@ For an explicitly assigned, reversible Class A/B change:
 
 No review grants a new assignment. Preserve explicit approval requirements, certification, release controls and all Class C and D decisions. Never submit a fabricated GitHub approval or present an AI assessment as a human review.
 
+## Peer engineering amendment · December 26, 2026
+
+The [December 26 owner decision](https://github.com/baldbandit01/oikela/issues/67#issuecomment-8107213820) extends the standing A/B delegation to Alex (Codex) and Antigravity as peers. Work can continue across capacity limits without duplicate writers or a new owner prompt per eligible ticket. The earlier shared-account review guidance remains relevant to historical work. For the new arrangement each engineer must use a distinct verified GitHub identity, separate from the owner. Preserve historical attribution. Follow the [working agreement](../engineering/peer-engineering.md) and [identity and kickoff checklist](https://github.com/baldbandit01/oikela/issues/242).
+
+Independent peer scrutiny is the minimum for routine changes. Add product review for consumer journeys and assurance review for infrastructure or recovery. Combine roles for mixed changes. Major architecture requires engineering, assurance and product scrutiny. Governance and consequential decisions require coordination, relevant reviewers and the owner. Keep stricter assignments, independent rechecks and formal protections. No change to certification, release, operational authority or unattended dispatch.
+
 ## Aging pull requests
 
 At seven days, coordination records the purpose, responsible role, disposition, evidence and next action for each open PR, including drafts. Keep research linked to its decision. Preserve useful history and identify the replacement before closing superseded work. Age alone triggers neither integration nor closure. Escalate only outstanding owner decisions and material blockers.

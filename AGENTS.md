@@ -1,5 +1,7 @@
 # Working on Oikela
 
+**Peer engineering kickoff is held.** Alex (Codex) and Antigravity have equal standing for eligible Class A/B engineering once separate GitHub identities are verified and the owner starts the arrangement. Check the [identity and kickoff checklist](https://github.com/baldbandit01/oikela/issues/242) and [working agreement](docs/engineering/peer-engineering.md) before starting or resuming. Neither engineer may use the owner's login. This document cannot activate a session.
+
 Confirm the assigned checkout, branch, local changes and intended base. Start new work from current main. Preserve existing work. Read [contribution rules](CONTRIBUTING.md) and the relevant requirements and decisions in the [project map](docs/project.md).
 
 Work independently within the assignment. Investigate, implement, test and fix failures. Use [development checks](docs/development.md) and synthetic fixtures. Distinguish runtime limits from missing authority. If blocked, continue independent work and ask only for the outstanding decision. Never reuse past infrastructure grants.
