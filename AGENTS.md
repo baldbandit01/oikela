@@ -1,6 +1,6 @@
 # Working on Oikela
 
-**Peer engineering kickoff is held.** Alex (Codex) and Chad (Antigravity) have equal standing for eligible Class A/B engineering once the staged identity, routing and integration prerequisites are verified and the owner starts the applicable phase. Reconciliation precedes new implementation, and merges remain held until separately qualified and activated. Check the [identity and kickoff checklist](https://github.com/baldbandit01/oikela/issues/242) and [working agreement](docs/engineering/peer-engineering.md) before starting or resuming. Neither engineer may use the owner's login. This document cannot activate a session.
+**Standing peer assignment.** Once adopted by the owner, Alex (Codex) and Chad (Antigravity) have equal standing for eligible A/B reconciliation and engineering in authorized active sessions without additional per-phase or per-ticket approvals. Verify the specific action's identity and permission; hold only the unsupported action. Respect actual pauses and withdrawals and use the [working agreement](docs/engineering/peer-engineering.md) and [identity checklist](https://github.com/baldbandit01/oikela/issues/242). Neither engineer may use the owner's credentials. Owner adoption does not automatically start a paused runner.
 
 Confirm the assigned checkout, branch, local changes and intended base. Start new work from current main. Preserve existing work. Read [contribution rules](CONTRIBUTING.md) and the relevant requirements and decisions in the [project map](docs/project.md).
 
