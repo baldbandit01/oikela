@@ -4,6 +4,8 @@ What changed? Link relevant Issues and decisions. Include material trade-offs an
 ## Authority and provenance
 Record class, assignment scope, applicable approvals, AI involvement, external sign-offs, rights checks and actual review.
 
+For [assigned peers](https://github.com/baldbandit01/oikela/blob/main/docs/engineering/peer-engineering.md), link the claim and any transfer. Identify implementers, independent reviewer, required specialists and the next actor.
+
 ## What people will see
 For shipped changes, add a new household changelog bullet. Link every affected guide and describe the steps checked from download through recovery. If no instructions changed, explain why. Keep engineering progress in this PR.
 

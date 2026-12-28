@@ -13,6 +13,10 @@ Use [development guidance](docs/development.md) for checks. Report sensitive con
 
 Apply both C and D when relevant. Reuse an existing decision within its scope. Reassess material changes. Approval of an experiment settles neither architecture nor infrastructure access.
 
+## Assigned engineering peers
+
+The [December 26 owner decision](https://github.com/baldbandit01/oikela/issues/67#issuecomment-8107213820) covers Alex and Antigravity in this repository. Follow the [peer agreement](docs/engineering/peer-engineering.md) for identity, claims, handoffs and review routing. Preserve narrower grants and all existing pauses. Assignment does not confer repository administration or infrastructure access.
+
 ## Integrate through pull requests
 
 Authorized maintainers and assigned agents may manage relevant Issues and Project items, push task branches and open PRs within granted permissions. Search first. Track work that survives a PR in Issues with outcome, acceptance criteria and evidence. Small fixes need only a PR. Use Projects for sequencing or cross-repository work and milestones for planned releases.
