@@ -116,3 +116,37 @@ func TestEmptyStorageCapacityReadsPrivateFileJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type changingCapacityAgent struct {
+	*fakeCapacityAgent
+	change func(*StorageMirrorState)
+}
+
+func (a changingCapacityAgent) ReadCapacity(ctx context.Context, pool string) (StorageCapacitySources, error) {
+	a.change(&a.state)
+	return a.fakeCapacityAgent.ReadCapacity(ctx, pool)
+}
+
+func TestEmptyStorageCapacityRejectsDriftDuringRead(t *testing.T) {
+	for name, change := range map[string]func(*StorageMirrorState){
+		"health": func(s *StorageMirrorState) { s.Health = "DEGRADED" },
+		"marker": func(s *StorageMirrorState) { s.OperationMarker = "other" },
+		"member": func(s *StorageMirrorState) { s.Members[0] = "other" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			plan, agent, store := capacityFixture(t)
+			original, saves := agent.state, store.saves
+			view, err := ObserveEmptyStorageCapacity(t.Context(), plan, changingCapacityAgent{agent, change}, store)
+			if err == nil || view != (EmptyStorageCapacity{}) {
+				t.Fatal("returned capacity after mirror changed during read")
+			}
+			agent.state = original
+			if _, err := ObserveEmptyStorageCapacity(t.Context(), plan, agent, store); err != nil {
+				t.Fatalf("retry after restoring mirror: %v", err)
+			}
+			if store.saves != saves {
+				t.Fatal("capacity observation changed the journal")
+			}
+		})
+	}
+}

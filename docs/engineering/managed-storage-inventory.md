@@ -8,7 +8,12 @@ It does not establish a storage grant, reserve policy or usable allocation.
 `oikela-host storage-capacity-observe --mirror-plan FILE` requires the original
 private mirror plan and completed private operation record. It rechecks the
 selected Debian storage host, protected disk identities, sole pool, ONLINE
-mirror, ownership marker and both members. Numeric `zpool` and `zfs` readback
+mirror, ownership marker and both members. After reading capacity, it checks
+mirror health, ownership and membership again. If that check fails, inspect
+the mirror before retrying with the original plan. These separate reads
+cannot detect changes that reverse between checks.
+
+Numeric `zpool` and `zfs` readback
 reports pool size, allocated and free separately from root dataset used and
 available. It reports assigned and reserved bytes as zero only when the root
 filesystem is the **only** ZFS object; any child dataset, volume or snapshot
