@@ -6,6 +6,7 @@
 
 - Setup stops if a Debian image checksum list is empty or does not name the expected image, so you can retry when the publisher's list is complete.
 - If setup cannot read a Debian image checksum list, it stops so you can retry; it no longer silently selects an older image.
+- Setup checks the compute machine again after checking the private network. It stops if a workload appeared or the machine’s capacity changed during the check.
 - After an interruption during engineering setup, Oikela can check its saved compute packages, compute workload pool and private-bridge routing-disabled steps together; it stops if the host or any step has changed.
 - After an interruption during engineering setup, Oikela checks that routing is still disabled on the private bridge and stops if the saved records disagree with the current network.
 - Oikela can now check the saved compute package and workload pool steps together after an interruption during engineering setup; it stops if either step or the host has changed.

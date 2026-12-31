@@ -157,3 +157,44 @@ func TestEmptyPlatformCheckpointRejectsUnprivilegedFileStoresWithoutEffects(t *t
 		t.Fatal("unprivileged status had an effect")
 	}
 }
+
+type platformNetworkProbe struct {
+	*fakeIsolationAgent
+	duringRead func()
+}
+
+func (a platformNetworkProbe) Observe(ctx context.Context) (ManagedNetworkObservation, error) {
+	a.duringRead()
+	return a.fakeIsolationAgent.Observe(ctx)
+}
+
+func TestEmptyPlatformCheckpointRejectsComputeDriftDuringNetworkRead(t *testing.T) {
+	for name, change := range map[string]func(*fakeComputeCapacityAgent){
+		"instance appeared": func(a *fakeComputeCapacityAgent) {
+			a.instances = []byte(`{"type":"sync","status_code":200,"metadata":[{}]}`)
+		},
+		"capacity changed": func(a *fakeComputeCapacityAgent) {
+			a.resources = []byte(`{"type":"sync","status_code":200,"metadata":{"cpu":{"total":4},"memory":{"total":25769803776}}}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPreparedComputeFixture(t)
+			network, agent, creation, isolation := completedIsolationFixture(t)
+			saves := func() int { return f.pkgStore.saves + f.poolStore.saves + creation.saves + isolation.saves }
+			before := saves()
+			observe := func(a ManagedNetworkIsolationAgent) (EmptyPlatformCheckpoint, error) {
+				return ObserveEmptyPlatformCheckpoint(t.Context(), f.packages, f.pool, network,
+					f.pkgAgent, f.compute, a, f.pkgStore, f.poolStore, creation, isolation)
+			}
+			original := *f.compute
+			status, err := observe(platformNetworkProbe{agent, func() { change(f.compute) }})
+			if err == nil || status != (EmptyPlatformCheckpoint{}) {
+				t.Fatal("accepted stale compute checkpoint")
+			}
+			*f.compute = original
+			if retry, err := observe(agent); err != nil || !retry.Completed || saves() != before {
+				t.Fatalf("retry failed or journals changed: %+v, %v", retry, err)
+			}
+		})
+	}
+}
