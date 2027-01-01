@@ -216,6 +216,9 @@ func (a *identityAccess) isManagedOwner(link identityLink) bool {
 
 func (p *providerControl) serveHomeOwner(w http.ResponseWriter, r *http.Request, host, csrf, method string, access *identityAccess) {
 	view := p.view("", nil)
+	if retireCompletedSetup(w, r, view) {
+		return
+	}
 	operation := view.State.HomePreparation
 	if operation == nil || operation.Phase != "owner-activation" || operation.Status != "waiting" {
 		http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)

@@ -121,6 +121,9 @@ func (p *providerControl) serveHomeRecovery(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	view := p.view("", nil)
+	if retireCompletedSetup(w, r, view) {
+		return
+	}
 	if view.State.HomePreparation == nil || view.State.HomePreparation.Phase != "recovery" {
 		http.Redirect(w, r, "/setup/prepare", http.StatusSeeOther)
 		return

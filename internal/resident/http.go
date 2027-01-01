@@ -444,6 +444,9 @@ func handlerWithIdentity(c *Controller, provider *providerControl, identity *ide
 			return
 		}
 		if (r.URL.Path == "/proxmox" || strings.HasPrefix(r.URL.Path, "/proxmox/setup/")) && provider != nil {
+			if strings.HasPrefix(r.URL.Path, "/proxmox/setup/") && retireCompletedSetup(w, r, provider.view("", nil)) {
+				return
+			}
 			model := struct {
 				Provider providerView
 				CSRF     string

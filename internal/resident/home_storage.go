@@ -214,6 +214,9 @@ func (p *providerControl) serveHomeStorage(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	view := p.view("", nil)
+	if retireCompletedSetup(w, r, view) {
+		return
+	}
 	if !view.environmentVerified() || view.State.Home == nil || view.State.HomeDNS == nil ||
 		view.State.HomeDNS.Domain != view.State.Home.Domain || view.State.HomeDNS.Phase != "verified" {
 		http.Redirect(w, r, "/setup/home", http.StatusSeeOther)

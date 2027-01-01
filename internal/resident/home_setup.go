@@ -129,6 +129,9 @@ func (p *providerControl) serveHomeSetup(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	view := p.view("", nil)
+	if retireCompletedSetup(w, r, view) {
+		return
+	}
 	if !view.environmentVerified() {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
