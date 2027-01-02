@@ -69,10 +69,16 @@ func ObserveEmptyStorageCapacity(ctx context.Context, plan StorageMirrorPlan, ag
 		!mirrorHostIdentityMatches(current.Host, plan) || len(current.Pools) != 1 || current.Pools[0] != plan.PoolName {
 		return EmptyStorageCapacity{}, fmt.Errorf("storage host or pool inventory changed")
 	}
-	state, err := agent.Readback(ctx, plan.PoolName)
-	if err != nil || state.PoolName != plan.PoolName || state.Health != "ONLINE" ||
-		state.OperationMarker != storageMirrorPoolMarker(plan) || !sameMirrorMembers(state.Members, plan.Disks) {
-		return EmptyStorageCapacity{}, fmt.Errorf("mirror ownership, health or members changed")
+	checkMirror := func() error {
+		state, err := agent.Readback(ctx, plan.PoolName)
+		if err != nil || state.PoolName != plan.PoolName || state.Health != "ONLINE" ||
+			state.OperationMarker != storageMirrorPoolMarker(plan) || !sameMirrorMembers(state.Members, plan.Disks) {
+			return fmt.Errorf("mirror ownership, health or members changed")
+		}
+		return nil
+	}
+	if err := checkMirror(); err != nil {
+		return EmptyStorageCapacity{}, err
 	}
 	sources, err := agent.ReadCapacity(ctx, plan.PoolName)
 	if err != nil {
@@ -91,6 +97,10 @@ func ObserveEmptyStorageCapacity(ctx context.Context, plan StorageMirrorPlan, ag
 	root, err := parseEmptyZFSRoot(sources.Root, plan.PoolName)
 	if err != nil || root.Used > pool.Allocated || root.Available > pool.Free {
 		return EmptyStorageCapacity{}, fmt.Errorf("root dataset capacity is ambiguous")
+	}
+	// The journal lock cannot prevent external changes between ZFS commands.
+	if err := checkMirror(); err != nil {
+		return EmptyStorageCapacity{}, err
 	}
 	return EmptyStorageCapacity{HostName: plan.HostName, MachineID: plan.MachineID, PoolName: plan.PoolName,
 		PoolSize: pool.Size, PoolAllocated: pool.Allocated, PoolFree: pool.Free,

@@ -4,6 +4,7 @@
 
 ### For households
 
+- Setup now withholds the empty storage mirror’s capacity if a final check finds a change in its health, ownership or disks. Check the mirror before retrying.
 - Setup stops if a Debian image checksum list is empty or does not name the expected image, so you can retry when the publisher's list is complete.
 - If setup cannot read a Debian image checksum list, it stops so you can retry; it no longer silently selects an older image.
 - After an interruption during engineering setup, Oikela can check its saved compute packages, compute workload pool and private-bridge routing-disabled steps together; it stops if the host or any step has changed.
