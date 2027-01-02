@@ -65,11 +65,14 @@ the root-owned records. Its default record directories are under
 `/var/lib/oikela`; `--package-state-dir`, `--pool-state-dir`,
 `--network-state-dir` and `--isolation-state-dir` select existing private
 records for qualification. Missing, changed or mismatched evidence stops
-without creating a record or changing the host.
+without creating a record or changing the host. After the network check,
+setup repeats the compute checks. If a workload appeared or physical capacity
+changed, inspect the host and retry with the original plans. Changes that
+reverse between reads may go undetected.
 
 This point-in-time engineering checkpoint is not an allocation, an effective
 access test or permission for a later effect. It does not prove browser setup,
-core-only home operation or replacement recovery. The currently prepared
-compute VM has older separate package records, so this combined checkpoint
-has synthetic source verification only until a new clean installation cycle.
+core-only home operation or replacement recovery. The [clean installation and restart rehearsal](https://github.com/baldbandit01/oikela/issues/193#issuecomment-8239731155)
+covered the earlier checkpoint. The added compute recheck has synthetic
+coverage only.
 Keep plans, returned host identity and raw operational evidence private.

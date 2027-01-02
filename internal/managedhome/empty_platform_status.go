@@ -41,6 +41,14 @@ func ObserveEmptyPlatformCheckpoint(ctx context.Context, packages DebianPackageP
 		compute.CPUThreads == 0 || compute.MemoryBytes == 0 {
 		return EmptyPlatformCheckpoint{}, fmt.Errorf("compute and private network identities or capacity changed")
 	}
+	// The network check runs after the compute journals have been unlocked.
+	current, err := ObservePreparedComputeCheckpoint(ctx, packages, pool, packageAgent, computeAgent, packageStore, poolStore)
+	if err != nil {
+		return EmptyPlatformCheckpoint{}, fmt.Errorf("compute recheck after network verification failed: %w", err)
+	}
+	if current != compute {
+		return EmptyPlatformCheckpoint{}, fmt.Errorf("compute capacity or identity changed during network verification")
+	}
 	return EmptyPlatformCheckpoint{MachineID: compute.MachineID, HostName: compute.HostName,
 		PoolName: compute.PoolName, NetworkName: isolation.NetworkName,
 		CPUThreads: compute.CPUThreads, MemoryBytes: compute.MemoryBytes, Completed: true}, nil
