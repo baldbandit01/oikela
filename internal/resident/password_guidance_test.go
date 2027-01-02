@@ -34,11 +34,15 @@ func TestOwnerAndRecoveryPagesExplainPasswordRoles(t *testing.T) {
 			"separate password to reach the Oikela controller if household sign-in is unavailable.",
 			"one-time activation password below",
 			"temporary setup recovery password (keep it until the Welcome page confirms it has been retired)",
+			"Keep your temporary setup recovery password until the Welcome page confirms it has been retired.",
 			"backup-service password from storage setup",
 		} {
 			if !strings.Contains(html, want) {
 				t.Fatalf("home-owner missing expected password guidance %q", want)
 			}
+		}
+		if strings.Contains(html, "until Oikela confirms your new independent recovery access") {
+			t.Fatal("home-owner still contains ambiguous setup recovery retirement phrasing")
 		}
 	})
 
