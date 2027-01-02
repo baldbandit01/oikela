@@ -2,7 +2,7 @@
 
 ## First engineering target
 
-Follow [managed family hosting](decisions/adr-managed-family-hosting.md). Bootstrap a persistent platform service on prepared Debian 13 and Incus compute with separate Debian 13 and OpenZFS storage. It provisions each home's controller, network, workloads and storage. Keep independently administered homes separate. Measure isolation and recovery before qualifying a deployment. See [control-plane decisions](control-plane-design.md) and [delivery gates](roadmap.md#managed-family-delivery).
+Follow [managed family hosting](decisions/adr-managed-family-hosting.md). Start with two dedicated machines running fresh Debian 13. Oikela installs and verifies Incus on compute and OpenZFS on storage, then bootstraps a persistent platform service. It provisions each home's controller, network, workloads and storage. Keep independently administered homes separate. Measure isolation and recovery before qualifying a deployment. See [control-plane decisions](control-plane-design.md) and [delivery gates](roadmap.md#managed-family-delivery).
 
 ## Earlier one-public-IP reference
 

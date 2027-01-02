@@ -11,7 +11,7 @@ default administration is private HTTPS with guided private away access.
 
 ## Managed profile
 
-Under [managed family hosting](decisions/adr-managed-family-hosting.md), separate the operator's one-time platform setup from an invited owner's first use. Oikela handles its internal addresses, controller creation and storage attachment. Ask how much space to give a home and who should own it. Verify actual service access before showing success. Existing alpha screens remain regression references.
+Under [managed family hosting](decisions/adr-managed-family-hosting.md), separate the operator's one-time platform setup from an invited owner's first use. Start with fresh Debian 13 on both machines. Explain which machine will run applications and which will store files. Show the selected disks and impact before approval. Oikela prepares Incus and OpenZFS, verifies readiness and handles its internal addresses, controller creation and storage attachment. Ask how much space to give a home and who should own it. Verify actual service access before showing success. Existing alpha screens remain regression references.
 
 ## Independent journey assessment
 

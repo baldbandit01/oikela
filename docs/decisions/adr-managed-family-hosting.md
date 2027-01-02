@@ -8,7 +8,15 @@ A family member can want control of a digital home while delegating the machines
 
 ## Decision
 
-Start with an operator-prepared Debian 13 compute host running Incus and a separate Debian 13 OpenZFS storage host. The operator supplies hardware, upstream connectivity, the initial supported base, authorized resource boundaries and an independent protection destination. Oikela bootstraps its management service, provisions its own controllers and workloads, and manages each home through the browser. Later appliance packaging automates initial host preparation using this same household lifecycle.
+### Fresh hosts first · Class C amendment, December 23, 2026
+
+The owner amended [#191](https://github.com/baldbandit01/oikela/issues/191) to move host preparation into the first delivery. Requiring preinstalled services makes the operator assemble the platform and hides steps a second operator must reproduce. One clean starting point lets us test the complete journey before supporting variations.
+
+The operator supplies two dedicated machines with fresh Debian 13, upstream connectivity, explicit access and resource boundaries, and an independent protection destination. Oikela previews changes, obtains approval, installs and configures Incus on compute and OpenZFS on storage, verifies both and manages their ongoing health and maintenance. It bootstraps persistent management and provisions each home through the browser.
+
+Identify hosts and disks again before applying changes. Exclude boot and system devices regardless of enumeration order. Stop on unexpected data, uncertain ownership or changed targets. Discovery confers no permission to erase. Resume only verified work from the same authorized operation. Defer adoption of existing installations, OS installation on blank hardware and appliance packaging. This replaces the December 21 prepared-host prerequisite only.
+
+### Household operation
 
 One installation represents one household. A trusted operator can host multiple independent installations on shared hardware in v1. Qualify one before adding the second. Keep identity, applications, capacity, backup, authorized recovery and departure distinct. An operator can assign resources without automatically becoming a household member. Explain privileged operator visibility and common hardware failures. Do not promise confidentiality from the host administrator. Allow household owners to delegate day-to-day work, choose a successor and leave independently.
 
