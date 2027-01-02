@@ -566,6 +566,12 @@
       <section class="dd-panel">
         <div class="dd-intro"><h1>Activate your owner account</h1><p>Sign in to {{.Home}} with the details below. You’ll choose your permanent password during sign-in.</p></div>
         {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
+        <section class="dd-info" aria-labelledby="password-roles-title">
+          <h2 id="password-roles-title">Which password is which</h2>
+          <p><strong>Everyday owner password:</strong> You’ll choose this on {{.Home}}’s sign-in page for daily household access. Oikela setup never asks for it.</p>
+          <p><strong>Independent recovery password:</strong> In the next step, you’ll create and check a separate password to reach the Oikela controller if household sign-in is unavailable.</p>
+          <p>Both are different from the one-time activation password below, your temporary setup recovery password (keep it until the Welcome page confirms it has been retired), and any backup-service password from storage setup.</p>
+        </section>
         <dl class="dd-secret">
           <div><dt>Owner sign-in name</dt><dd>{{.Username}}</dd></div>
           <div><dt>One-time activation password</dt><dd><input aria-label="One-time activation password" type="password" value="{{.Activation}}" readonly autocomplete="off"></dd></div>
@@ -582,7 +588,7 @@
         <p>Private access uses your home’s certificate. Trust it on devices you use to open your home.</p>
         <p><a href="/setup/household-ca">Download your home’s certificate</a></p>
         {{end}}
-        <p>Keep your setup recovery password until Oikela confirms your new independent recovery access.</p>
+        <p>Keep your temporary setup recovery password until the Welcome page confirms it has been retired.</p>
       </aside>
     </div>
   </main>
@@ -609,9 +615,9 @@
     <div class="dd-columns">
       <section class="dd-panel">
         <div class="dd-intro">
-          {{if .Confirmed}}<h1>Recovery password verified</h1><p>Oikela is restoring a copy of your first household backup. It will retire your temporary setup password after the backup is verified.</p>
-          {{else if .Trial}}<h1>Check your recovery password</h1><p>Enter the password you saved once more so you know it works before your first backup. This check works independently of household sign-in.</p>
-          {{else}}<h1>Set up independent recovery</h1><p>Your everyday password belongs on your household sign-in page. Choose a separate recovery password so you can reach Oikela if that sign-in is unavailable. You will check this recovery password once before your first backup.</p>{{end}}
+          {{if .Confirmed}}<h1>Recovery password verified</h1><p>Oikela is restoring a copy of your first household backup. Keep your temporary setup password until the Welcome page confirms it has been retired after backup verification and startup confirmation.</p>
+          {{else if .Trial}}<h1>Check your recovery password</h1><p>Enter the independent recovery password you saved once more so you know it works before your first backup. This check works independently of household sign-in.</p>
+          {{else}}<h1>Set up independent recovery</h1><p>Your everyday password belongs on your household sign-in page. Choose a separate recovery password so you can reach Oikela if that sign-in is unavailable. You will check this recovery password once before your first backup.</p><p class="dd-helper">This is different from your temporary setup recovery password (keep it until the Welcome page confirms it has been retired) and any backup-service password from storage setup.</p>{{end}}
         </div>
         {{if .Error}}<p class="dd-alert" role="alert">{{.Error}}</p>{{end}}
         {{if .Confirmed}}<div class="dd-actions"><a class="dd-button" href="/setup/prepare">Return to preparation</a></div>
