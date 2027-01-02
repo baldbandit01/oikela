@@ -231,8 +231,7 @@ func (p *providerControl) serveHomePrepare(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	view := p.view("", nil)
-	if view.State.HomePreparation != nil && view.State.HomePreparation.complete() {
-		http.Redirect(w, r, "/setup/welcome", http.StatusSeeOther)
+	if retireCompletedSetup(w, r, view) {
 		return
 	}
 	plan, ok := view.preparationPlan()

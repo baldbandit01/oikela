@@ -16,6 +16,25 @@ type homeHeader struct{ Name, Status string }
 
 var setupCheckpoint = template.Must(template.New("guided-setup").Parse(guidedHTML))
 
+// retireCompletedSetup closes onboarding routes once HomePreparation is complete
+// so stale bookmarks redirect home and replayed POST forms fail without effects.
+func retireCompletedSetup(w http.ResponseWriter, r *http.Request, view providerView) bool {
+	if view.State.HomePreparation == nil || !view.State.HomePreparation.complete() {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	switch r.Method {
+	case http.MethodGet:
+		http.Redirect(w, r, "/setup/welcome", http.StatusSeeOther)
+	case http.MethodPost:
+		http.Error(w, "Setup is complete. Manage your home from Welcome.", http.StatusConflict)
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	}
+	return true
+}
+
 func (p *providerControl) serveGuidedSetup(w http.ResponseWriter, r *http.Request, host, csrf string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		w.Header().Set("Allow", "GET, POST")
@@ -23,6 +42,9 @@ func (p *providerControl) serveGuidedSetup(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	view := p.view("", nil)
+	if retireCompletedSetup(w, r, view) {
+		return
+	}
 	if view.Target == nil {
 		http.Redirect(w, r, view.SetupPath(), http.StatusSeeOther)
 		return
