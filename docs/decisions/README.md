@@ -93,6 +93,8 @@ The owner approved both Class C decisions on December 21, 2026. They resolve the
 
 ## Architectural questions for owner review
 
+[Household access and sharing](household-access-options.md) records the three household scenarios for #229. Q5 and #60 retain the provider, default and tenancy choices.
+
 The [Lake Test](adr-lake-test.md) is binding across enrollment, management and
 all providers. Separate private HTTPS with narrow management routes and
 independent loopback rescue is accepted. Choose installer reachability separately from household access
