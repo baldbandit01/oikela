@@ -33,7 +33,7 @@ func TestOwnerAndRecoveryPagesExplainPasswordRoles(t *testing.T) {
 			"Independent recovery password:",
 			"separate password to reach the Oikela controller if household sign-in is unavailable.",
 			"one-time activation password below",
-			"temporary setup recovery password (retired after your first backup check)",
+			"temporary setup recovery password (keep it until the Welcome page confirms it has been retired)",
 			"backup-service password from storage setup",
 		} {
 			if !strings.Contains(html, want) {
@@ -43,16 +43,16 @@ func TestOwnerAndRecoveryPagesExplainPasswordRoles(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name  string
-		trial bool
-		wants []string
+		name             string
+		trial, confirmed bool
+		wants            []string
 	}{
 		{
 			name:  "home-recovery-setup",
 			trial: false,
 			wants: []string{
 				"Your everyday password belongs on your household sign-in page.",
-				"temporary setup recovery password (retired after your first backup check)",
+				"temporary setup recovery password (keep it until the Welcome page confirms it has been retired)",
 				"backup-service password from storage setup",
 			},
 		},
@@ -64,6 +64,13 @@ func TestOwnerAndRecoveryPagesExplainPasswordRoles(t *testing.T) {
 				"This check works independently of household sign-in.",
 			},
 		},
+		{
+			name:      "home-recovery-confirmed",
+			confirmed: true,
+			wants: []string{
+				"Keep your temporary setup password until the Welcome page confirms it has been retired after backup verification and startup confirmation.",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -72,9 +79,10 @@ func TestOwnerAndRecoveryPagesExplainPasswordRoles(t *testing.T) {
 				CSRF, Error      string
 				Trial, Confirmed bool
 			}{
-				Header: homeHeader{Name: "Cedar House", Status: "preparing"},
-				CSRF:   "fixture-csrf",
-				Trial:  tc.trial,
+				Header:    homeHeader{Name: "Cedar House", Status: "preparing"},
+				CSRF:      "fixture-csrf",
+				Trial:     tc.trial,
+				Confirmed: tc.confirmed,
 			})
 			if err != nil {
 				t.Fatal(err)
