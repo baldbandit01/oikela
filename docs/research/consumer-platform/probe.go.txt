@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package auth
+
+import (
+	"context"
+	"crypto/x509"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/lxc/incus/v6/internal/server/certificate"
+	"github.com/lxc/incus/v6/internal/server/request"
+	"github.com/lxc/incus/v6/internal/server/scriptlet/load"
+	u "github.com/lxc/incus/v6/internal/server/util"
+	"github.com/lxc/incus/v6/shared/api"
+)
+
+// Synthetic post-authentication contexts. Never install this incomplete policy.
+func TestHousehold(t *testing.T) {
+	cache := &certificate.Cache{}
+	cache.SetCertificatesAndProjects(map[certificate.Type]map[string]x509.Certificate{certificate.TypeClient: {"inspect": {}, "manage": {}}}, map[string][]string{"inspect": {"home"}, "manage": {"home"}})
+	tls := &TLS{certificates: cache}
+	err := load.AuthorizationSet(`
+def authorize(details, object, entitlement):
+    if details.Protocol != "tls" or details.ProjectName != "home" or details.IsAllProjectsRequest:
+        return False
+    if object == "instance:home/app" and entitlement == "can_view":
+        return details.Username in ["inspect", "manage"]
+    return details.Username == "manage" and object == "project:home" and entitlement == "can_create_instances"
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"inspect", "manage"} {
+		ctx := context.WithValue(context.Background(), request.CtxUsername, id)
+		ctx = context.WithValue(ctx, request.CtxProtocol, "tls")
+		r := httptest.NewRequest("GET", "/1.0/instances?project=home", nil).WithContext(ctx)
+		for _, c := range []struct {
+			o             Object
+			e             Entitlement
+			basic, policy bool
+		}{
+			{ObjectInstance("home", "app"), EntitlementCanView, true, true},
+			{ObjectProject("home"), EntitlementCanCreateInstances, true, id == "manage"},
+			{ObjectProject("other"), EntitlementCanCreateInstances, false, false},
+			{ObjectProject("home"), EntitlementCanEdit, false, false},
+			{ObjectInstance("home", "controller"), EntitlementCanEdit, true, false},
+		} {
+			a := tls.CheckPermission(ctx, r, c.o, c.e)
+			b := (&Scriptlet{}).CheckPermission(ctx, r, c.o, c.e)
+			t.Log(id, c.o, c.e, "TLS", a == nil, "script", b == nil)
+			if (a == nil) != c.basic || (b == nil) != c.policy {
+				t.Error(a, b)
+			}
+		}
+	}
+}
+
+func TestHouseholdVersion(t *testing.T) {
+	r := httptest.NewRequest("PUT", "/1.0/networks/home", nil)
+	net := func(address string) []any {
+		return []any{"home", true, "bridge", "", map[string]string{"ipv4.address": address}}
+	}
+	a, b := net("192.0.2.1/24"), net("198.51.100.1/24")
+	tag, err := u.EtagHash(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = u.EtagCheck(r, b); err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("If-Match", tag)
+	if err = u.EtagCheck(r, b); !api.StatusErrorCheck(err, 412) {
+		t.Fatal(err)
+	}
+	if err = u.EtagCheck(r, a); err != nil {
+		t.Fatal(err)
+	}
+	// Changing another resource, or replacing the network with identical fields,
+	// leaves the supplied network tuple unchanged.
+}
